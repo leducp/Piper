@@ -239,22 +239,18 @@ namespace piper
         nt.type     = typed_node_name<T>("pid");
         nt.category = "control";
         nt.help     = std::string("Discrete PID (") + data_type_string<T>()
-                    + "); kp/ki/kd as inputs so they can be wired to constants, "
-                      "presets, or live signals. dt is the per-tick time step.";
+                    + ") with wired gains and a finite-difference derivative on measurement. "
+                      "integral_antiwindup limits the magnitude of the integral correction.";
         nt.attributes = {
-            { "setpoint", data_type_string<T>(), AttributeSpec::Role::Input,  ""      },
-            { "measured", data_type_string<T>(), AttributeSpec::Role::Input,  ""      },
-            { "kp",       data_type_string<T>(), AttributeSpec::Role::Input,  ""      },
-            { "ki",       data_type_string<T>(), AttributeSpec::Role::Input,  ""      },
-            { "kd",       data_type_string<T>(), AttributeSpec::Role::Input,  ""      },
-            { "dt",       "float",               AttributeSpec::Role::Member, "0.001" },
-            { "dt_in",    data_type_string<T>(), AttributeSpec::Role::Input,  "", true },
-            // Output saturation + conditional integration. Defaults are
-            // ~unbounded so behavior is unchanged unless the user sets
-            // a real actuator limit.
-            { "out_min",  "float",               AttributeSpec::Role::Member, "-1e30" },
-            { "out_max",  "float",               AttributeSpec::Role::Member, "1e30"  },
-            { "out",      data_type_string<T>(), AttributeSpec::Role::Output, ""      },
+            { "setpoint",            data_type_string<T>(), AttributeSpec::Role::Input,  ""       },
+            { "measured",            data_type_string<T>(), AttributeSpec::Role::Input,  ""       },
+            { "kp",                  data_type_string<T>(), AttributeSpec::Role::Input,  ""       },
+            { "ki",                  data_type_string<T>(), AttributeSpec::Role::Input,  ""       },
+            { "kd",                  data_type_string<T>(), AttributeSpec::Role::Input,  ""       },
+            { "dt",                  "float",               AttributeSpec::Role::Member, "0.001" },
+            { "dt_in",               data_type_string<T>(), AttributeSpec::Role::Input,  "", true },
+            { "integral_antiwindup", "float",               AttributeSpec::Role::Member, "1e30"  },
+            { "out",                 data_type_string<T>(), AttributeSpec::Role::Output, ""       },
         };
         return nt;
     }

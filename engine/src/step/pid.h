@@ -1,20 +1,16 @@
 #ifndef PIPER_ENGINE_STEPS_PID_STEP_H
 #define PIPER_ENGINE_STEPS_PID_STEP_H
 
+#include <algorithm>
+#include <stdexcept>
 #include <string>
 
 #include "piper/engine/step.h"
 
 namespace piper::engine::step
 {
-    // Discrete PID with gains supplied as inputs.
-    // Derivative on measurement avoids a kick when the setpoint changes.
-    // A one-pole low-pass with tau = 10 * dt smooths the derivative.
-    // Output is clamped to [out_min, out_max]; the integral is frozen
-    // whenever the tentative output exceeds those limits.
-    //
-    //     out = clamp(kp*e + ki*integral - kd * lpf(d_m/dt),
-    //                 out_min, out_max)
+    // Discrete PID with derivative on measurement to avoid setpoint kick.
+    // Anti-windup limits the accumulated integral correction, including Ki.
     template<typename T>
     class Pid final : public Step
     {
@@ -36,74 +32,43 @@ namespace piper::engine::step
         void on_mode_change(HashedString) override
         {
             dt_member_ = std::stod(member("dt"));
-            out_min_   = std::stod(member("out_min"));
-            out_max_   = std::stod(member("out_max"));
+            double const limit = std::stod(member("integral_antiwindup"));
+            if (not (limit >= 0.0))
+            {
+                throw std::invalid_argument("integral_antiwindup must be nonnegative");
+            }
+            integral_antiwindup_ = limit;
         }
 
         void compute(HashedString) override
         {
-            T const sp = input<T>("setpoint");
-            T const m  = input<T>("measured");
-            T const kp = input<T>("kp");
-            T const ki = input<T>("ki");
-            T const kd = input<T>("kd");
+            double const target   = input<T>("setpoint");
+            double const measured = input<T>("measured");
+            double const kp       = input<T>("kp");
+            double const ki       = input<T>("ki");
+            double const kd       = input<T>("kd");
+            double const dt       = resolve_dt<T>(dt_member_);
+            double const err      = measured - target;
 
-            double const dt = resolve_dt<T>(dt_member_);
-
-            T const e = static_cast<T>(sp - m);
-
-            if (first_tick_)
+            double velocity = 0.0;
+            if (not first_tick_)
             {
-                prev_measured_  = m;
-                d_filtered_     = T{};
-                first_tick_     = false;
+                velocity = (measured - prev_measured_) / dt;
             }
-            T const d_raw =
-                static_cast<T>((m - prev_measured_) / static_cast<T>(dt));
-            prev_measured_ = m;
+            prev_measured_ = measured;
+            first_tick_ = false;
 
-            // 1-pole LPF on the derivative; alpha = dt / (tau + dt).
-            double const derivative_tau = 10.0 * dt;
-            double const alpha = dt / (derivative_tau + dt);
-            d_filtered_ = static_cast<T>(d_filtered_
-                                          + static_cast<T>(alpha)
-                                            * (d_raw - d_filtered_));
-
-            // Tentative integral + tentative output. If the result
-            // saturates, freeze the integral so it can't keep growing
-            // against an output limit (anti-windup).
-            T const next_integral =
-                static_cast<T>(integral_ + e * static_cast<T>(dt));
-            T const u_unsat =
-                static_cast<T>(kp * e + ki * next_integral - kd * d_filtered_);
-
-            T u = u_unsat;
-            bool saturated = false;
-            if (u_unsat > static_cast<T>(out_max_))
-            {
-                u         = static_cast<T>(out_max_);
-                saturated = true;
-            }
-            else if (u_unsat < static_cast<T>(out_min_))
-            {
-                u         = static_cast<T>(out_min_);
-                saturated = true;
-            }
-            if (not saturated)
-            {
-                integral_ = next_integral;
-            }
-            out_ = u;
+            integral_correction_ = std::clamp(integral_correction_ + ki * dt * err,
+                                              -integral_antiwindup_, integral_antiwindup_);
+            out_ = static_cast<T>(-kp * err - kd * velocity - integral_correction_);
         }
 
     private:
         T      out_{};
-        T      integral_{};
-        T      prev_measured_{};
-        T      d_filtered_{};
+        double integral_correction_{0.0};
+        double prev_measured_{0.0};
         double dt_member_{0.001};
-        double out_min_{-1e30};
-        double out_max_{1e30};
+        double integral_antiwindup_{};
         bool   first_tick_{true};
     };
 }

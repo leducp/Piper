@@ -22,13 +22,12 @@ Topology:
 Profiles (each sets every bank to the mode of the same name; each bank
 has the modes tight/loose/bypass and a value per mode):
 
-    tight  : kp=5,   ki=2,   kd=0.1
+    tight  : kp=5,   ki=2,   kd=0.05
     loose  : kp=1,   ki=0.2, kd=0
     bypass : kp=0.1, ki=0,   kd=0    (very weak P, plant dominates)
 
-The Pid step takes the derivative on the measurement (not the error),
-so a step setpoint does not kick the controller; a nonzero kd just
-adds damping against the plant's velocity.
+The PID computes velocity from successive measurements, so changing the
+setpoint avoids a derivative kick. A nonzero kd damps the plant's motion.
 
 Re-run after editing this file:
 
@@ -89,9 +88,10 @@ def main():
 
     kp_bank = make_gain_bank("kp_bank", at(-300,  100), 5.0, 1.0, 0.1)
     ki_bank = make_gain_bank("ki_bank", at(-300,  200), 2.0, 0.2, 0.0)
-    kd_bank = make_gain_bank("kd_bank", at(-300,  300), 0.1, 0.0, 0.0)
+    kd_bank = make_gain_bank("kd_bank", at(-300,  300), 0.05, 0.0, 0.0)
 
     pid = g.add_node(pid_f, "pid", "control", at(0, 100))
+    g.set_attr_value(pid, "integral_antiwindup", "1000")
 
     # ---- plant stage ------------------------------------------------
     plant = g.add_node(lp_f, "plant", "plant", at(300, 100))

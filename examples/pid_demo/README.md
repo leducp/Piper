@@ -32,16 +32,17 @@ The three `constant<float>` banks each have the modes
 mode of the same name, so switching profiles swaps all three gains
 atomically.
 
-| profile | kp  | ki  | kd  | comment                                       |
-|---------|-----|-----|-----|-----------------------------------------------|
-| tight   | 5.0 | 2.0 | 0.1 | snappy tracking, small steady error           |
-| loose   | 1.0 | 0.2 | 0   | slow tracking, larger overshoot               |
-| bypass  | 0.1 | 0.0 | 0   | very weak P, plant dominates                  |
+| profile | kp  | ki  | kd   | Response                         |
+| ------- | --- | --- | ---- | -------------------------------- |
+| tight   | 5.0 | 2.0 | 0.05 | Faster tracking                  |
+| loose   | 1.0 | 0.2 | 0    | Slower tracking                  |
+| bypass  | 0.1 | 0.0 | 0    | Weak proportional correction     |
 
-The bundled `pid<T>` step takes the derivative on the *measurement*
-(not the error), so a step setpoint does not kick the controller --
-nonzero `kd` is safe and just adds damping against the plant's
-velocity.
+The `pid<T>` step computes error as `measured - setpoint` and estimates
+velocity from successive measurements. This avoids derivative kick when the
+setpoint changes. The `integral_antiwindup` member caps the magnitude of
+the accumulated integral correction, including the integral gain. Setting
+`ki` to zero pauses accumulation and keeps the correction built up so far.
 
 ## Run
 
@@ -71,17 +72,15 @@ and switching profiles every 1 s of sim time:
 
 On `probe_measured` (the plant output):
 
-- **tight (profile 0)**: plant rises to ~0.85 of the setpoint inside
-  the first ~50 ms after each step, then converges.
-- **loose (profile 1)**: visibly slower, settles at a smaller fraction
-  of the setpoint within the second.
-- **bypass (profile 2)**: plant barely moves; the very low gain barely
-  drives the loop.
+- **tight (profile 0)** reaches about `0.76` in the first 50 ms, then
+  continues toward the setpoint of `1`.
+- **loose (profile 1)** responds more slowly and reaches about `-0.41`
+  before the next setpoint change to `1`.
+- **bypass (profile 2)** brings the plant back across zero, reaching about
+  `0.25` before the next profile switch.
 
-`probe_pid_out` shows the controller working hardest in `tight` and
-almost idle in `bypass`. The discontinuities at each 1-second
-boundary on `probe_pid_out` come from the gain change, not from
-the setpoint (which only flips at even seconds).
+`probe_pid_out` shows the controller working hardest in `tight`. The
+setpoint and profile change together at 1, 2, and 3 seconds.
 
 ## Regenerating the .piper
 

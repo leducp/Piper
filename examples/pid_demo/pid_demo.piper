@@ -218,7 +218,7 @@
               "data_type": "float",
               "mode_overloads": {
                 "bypass": 0.0,
-                "tight": 0.1
+                "tight": 0.05
               },
               "name": "value",
               "role": "member",
@@ -284,15 +284,9 @@
             },
             {
               "data_type": "float",
-              "name": "out_min",
+              "name": "integral_antiwindup",
               "role": "member",
-              "value": -1e+30
-            },
-            {
-              "data_type": "float",
-              "name": "out_max",
-              "role": "member",
-              "value": 1e+30
+              "value": 1000
             },
             {
               "data_type": "float",
