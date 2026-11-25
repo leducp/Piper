@@ -90,7 +90,7 @@ TEST(Example, PidDemoLoadsCleanly)
     EXPECT_EQ(loaded.graph.nodes().size(),         9u);
     EXPECT_EQ(loaded.graph.links().size(),         9u);
     EXPECT_EQ(loaded.graph.stages().size(),        3u);
-    EXPECT_EQ(loaded.graph.profiles().size(), 3u);
+    EXPECT_EQ(loaded.graph.profiles().size(), 2u);
 }
 
 TEST(Example, MotorControlDualJacobianLoadsCleanly)

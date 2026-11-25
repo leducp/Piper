@@ -2,9 +2,9 @@
 
 Keep the [PID demo](index.md#open-the-pid-demo) open as you read.
 
-In this pipeline, `command` supplies a target value. The `pid` controller
-compares that target with the measured output of the simulated `plant`, then
-uses the difference to decide how to drive the plant toward the target.
+In this pipeline, `command` supplies a target angle. The `pid` controller
+compares it with the measured angle of the simulated pendulum, `plant`, then
+applies torque to drive the pendulum toward the target. Zero means upright.
 
 ## From the canvas to a running pipeline
 
@@ -39,7 +39,7 @@ type to find the appropriate step implementation. The step uses that node's
 settings and connections. For `kp_bank`, the constant step publishes the
 configured `value` on `out`, where the controller can read it.
 
-![PID demo in Piper with the tight profile active and kp_bank selected. The Inspector shows the node's modes, its member default of 1.0, and the tight override of 5.0.](assets/pid-demo.png)
+![PID demo in Piper with the tight profile active and kp_bank selected. The Inspector shows the node's modes, its member default of 25.0, and the tight override of 100.0.](assets/pid-demo.png)
 
 ## How values move through the graph
 
@@ -78,8 +78,8 @@ For example, switching profiles changes the gain that `kp_bank` supplies to
 
 | Active profile | Mode selected on `kp_bank` | Effective `value` |
 | --- | --- | --- |
-| `loose` | `loose` | `1.0` from the member default |
-| `tight` | `tight` | `5.0` from the `tight` override |
+| `loose` | `loose` | `25.0` from the member default |
+| `tight` | `tight` | `100.0` from the `tight` override |
 
 The demo uses matching profile and mode names for its gain banks. You can
 also mix modes within a profile. For example, the `loose` profile can select

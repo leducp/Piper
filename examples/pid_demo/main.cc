@@ -1,4 +1,4 @@
-#include <cmath>
+#include <array>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -16,34 +16,15 @@
 
 namespace
 {
-    constexpr double tick_period = 0.001;   // matches the engine's hardcoded rate
-    constexpr int    tick_count  = 4000;    // 4 s of simulation
-    constexpr int    profile_period = 1000;    // switch profiles every 1 s
+    constexpr double tick_period = 0.01;  // Matches dt in the demo graph.
+    constexpr int ticks_per_profile = 600;
+    constexpr std::array profiles{ "tight", "loose" };
 
-    char const* profile_at(int tick)
+    float setpoint_at(int tick)
     {
-        int const phase = (tick / profile_period) % 4;
-        if (phase == 0) { return "tight"; }
-        if (phase == 1) { return "loose"; }
-        if (phase == 2) { return "bypass"; }
-        return "tight";
-    }
-
-    int profile_index(char const* name)
-    {
-        std::string const s{ name };
-        if (s == "tight")  { return 0; }
-        if (s == "loose")  { return 1; }
-        if (s == "bypass") { return 2; }
-        return -1;
-    }
-
-    // Square setpoint, period 2 s, amplitude 1.
-    float square_setpoint(double t)
-    {
-        double const phase = std::fmod(t, 2.0);
-        if (phase < 1.0) { return 1.0f; }
-        return -1.0f;
+        // Apply the same angle command from 1 to 3.5 seconds in each profile.
+        if (tick >= 100 and tick < 350) { return 0.15f; }
+        return 0.0f;
     }
 }
 
@@ -125,31 +106,29 @@ int main(int argc, char** argv)
 
     std::printf("pid_demo: loaded %s\n", pipeline_path.c_str());
     std::printf("  probes: %zu\n", std::size(probes));
-    std::printf("  profiles: tight(0) loose(1) bypass(2), 1 s each\n");
+    std::printf("  profiles: tight(0) loose(1), 6 s each\n");
 
-    char const* current_profile = nullptr;
-    for (int i = 0; i < tick_count; ++i)
+    int tick = 0;
+    for (std::size_t profile = 0; profile < profiles.size(); ++profile)
     {
-        char const* desired = profile_at(i);
-        if (desired != current_profile)
+        if (not engine.set_profile(profiles[profile]))
         {
-            engine.set_profile(desired);
-            current_profile = desired;
+            std::fprintf(stderr, "pid_demo: missing profile '%s'\n", profiles[profile]);
+            return 1;
         }
-
-        double const t = static_cast<double>(i) * tick_period;
-        *command = square_setpoint(t);
-
-        engine.play();
-
-        csv << i << ',' << t << ',' << profile_index(current_profile);
-        for (auto const& [_, p] : probes)
+        for (int phase_tick = 0; phase_tick < ticks_per_profile; ++phase_tick, ++tick)
         {
-            csv << ',' << *p;
+            *command = setpoint_at(phase_tick);
+            engine.play();
+            csv << tick << ',' << tick * tick_period << ',' << profile;
+            for (auto const& [_, p] : probes)
+            {
+                csv << ',' << *p;
+            }
+            csv << '\n';
         }
-        csv << '\n';
     }
 
-    std::printf("pid_demo: wrote %d samples to %s\n", tick_count, csv_path.c_str());
+    std::printf("pid_demo: wrote %d samples to %s\n", tick, csv_path.c_str());
     return 0;
 }

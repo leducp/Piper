@@ -18,6 +18,7 @@
 #include "step/low_pass.h"
 #include "step/multiply.h"
 #include "step/mux3.h"
+#include "step/pendulum.h"
 #include "step/pid.h"
 #include "step/random.h"
 #include "step/sin_wave.h"
@@ -52,6 +53,7 @@ namespace piper::engine
         {
             register_step<step::SinWave<T>>(sr);
             register_step<step::LowPass<T>>(sr);
+            register_step<step::Pendulum<T>>(sr);
             register_step<step::Pid<T>>    (sr);
         }
 

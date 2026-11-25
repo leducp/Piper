@@ -9,9 +9,9 @@ see the whole pipeline.
 ## Edit a member value
 
 1. Select `kp_bank` and open **Inspector**. Under **Members**, the `value`
-   field is the default (`1.0`). The row labeled `tight` overrides it with
-   `5.0`.
-2. Change the `tight` override to `3.0` and press **Enter**. Run the pipeline
+   field is the default (`25.0`). The row labeled `tight` overrides it with
+   `100.0`.
+2. Change the `tight` override to `45.0` and press **Enter**. Run the pipeline
    in the `tight` profile and change `command` in **Live** to see the effect.
    The `loose` mode still uses the default.
 
@@ -36,7 +36,7 @@ the active profile in the **Inspector**.
 1. Stop the pipeline. Right-click an empty part of the canvas and choose
    **Add node → external**, then select `external_output<float>`. Select the
    new node and set its **primary** stage to `probe` in the **Inspector**.
-2. Drag from `plant.out` to the new node's `in` pin. The existing link to
+2. Drag from `plant.theta` to the new node’s `in` pin. The existing link to
    `probe_measured` can stay wired to the same output.
 3. Under **External I/O** in the **Inspector**, enter `plant_copy` in the
    **External name** field and press **Enter**.

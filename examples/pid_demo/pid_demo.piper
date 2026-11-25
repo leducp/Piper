@@ -18,7 +18,7 @@
         {
           "data_type": "float",
           "from": {
-            "attr": "out",
+            "attr": "theta",
             "node": 6
           },
           "id": 2,
@@ -71,7 +71,7 @@
           },
           "id": 6,
           "to": {
-            "attr": "in",
+            "attr": "torque",
             "node": 6
           }
         },
@@ -102,7 +102,7 @@
         {
           "data_type": "float",
           "from": {
-            "attr": "out",
+            "attr": "theta",
             "node": 6
           },
           "id": 9,
@@ -125,13 +125,13 @@
               "data_type": "float",
               "name": "min",
               "role": "member",
-              "value": -1.0
+              "value": -0.2
             },
             {
               "data_type": "float",
               "name": "max",
               "role": "member",
-              "value": 1.0
+              "value": 0.2
             },
             {
               "data_type": "float",
@@ -153,12 +153,11 @@
             {
               "data_type": "float",
               "mode_overloads": {
-                "bypass": 0.1,
-                "tight": 5.0
+                "tight": 100.0
               },
               "name": "value",
               "role": "member",
-              "value": 1.0
+              "value": 25.0
             },
             {
               "data_type": "float",
@@ -169,8 +168,7 @@
           "id": 2,
           "modes": [
             "tight",
-            "loose",
-            "bypass"
+            "loose"
           ],
           "name": "kp_bank",
           "pos": [
@@ -185,12 +183,11 @@
             {
               "data_type": "float",
               "mode_overloads": {
-                "bypass": 0.0,
-                "tight": 2.0
+                "tight": 200.0
               },
               "name": "value",
               "role": "member",
-              "value": 0.2
+              "value": 50.0
             },
             {
               "data_type": "float",
@@ -201,8 +198,7 @@
           "id": 3,
           "modes": [
             "tight",
-            "loose",
-            "bypass"
+            "loose"
           ],
           "name": "ki_bank",
           "pos": [
@@ -217,12 +213,11 @@
             {
               "data_type": "float",
               "mode_overloads": {
-                "bypass": 0.0,
-                "tight": 0.05
+                "tight": 16.0
               },
               "name": "value",
               "role": "member",
-              "value": 0.0
+              "value": 10.0
             },
             {
               "data_type": "float",
@@ -233,8 +228,7 @@
           "id": 4,
           "modes": [
             "tight",
-            "loose",
-            "bypass"
+            "loose"
           ],
           "name": "kd_bank",
           "pos": [
@@ -275,7 +269,7 @@
               "data_type": "float",
               "name": "dt",
               "role": "member",
-              "value": 0.001
+              "value": 0.01
             },
             {
               "data_type": "float",
@@ -286,7 +280,7 @@
               "data_type": "float",
               "name": "integral_antiwindup",
               "role": "member",
-              "value": 1000
+              "value": 10
             },
             {
               "data_type": "float",
@@ -307,29 +301,42 @@
           "attrs": [
             {
               "data_type": "float",
-              "name": "in",
+              "name": "torque",
               "role": "input"
             },
             {
               "data_type": "float",
-              "name": "cutoff",
+              "name": "m",
               "role": "member",
-              "value": 2.0
+              "value": 1.0
+            },
+            {
+              "data_type": "float",
+              "name": "l",
+              "role": "member",
+              "value": 1.0
+            },
+            {
+              "data_type": "float",
+              "name": "nu_f",
+              "role": "member",
+              "value": 0.1
             },
             {
               "data_type": "float",
               "name": "dt",
               "role": "member",
-              "value": 0.001
+              "value": 0.01
             },
             {
               "data_type": "float",
-              "name": "dt_in",
-              "role": "input"
+              "name": "initial_theta",
+              "role": "member",
+              "value": 0.05
             },
             {
               "data_type": "float",
-              "name": "out",
+              "name": "theta",
               "role": "output"
             }
           ],
@@ -340,7 +347,7 @@
             100.0
           ],
           "stage": "plant",
-          "type": "low_pass<float>"
+          "type": "pendulum<float>"
         },
         {
           "attrs": [
@@ -471,47 +478,6 @@
             },
             {
               "mode": "loose",
-              "node": 4
-            },
-            {
-              "mode": "enable",
-              "node": 5
-            },
-            {
-              "mode": "enable",
-              "node": 6
-            },
-            {
-              "mode": "enable",
-              "node": 7
-            },
-            {
-              "mode": "enable",
-              "node": 8
-            },
-            {
-              "mode": "enable",
-              "node": 9
-            }
-          ]
-        },
-        {
-          "name": "bypass",
-          "per_node": [
-            {
-              "mode": "enable",
-              "node": 1
-            },
-            {
-              "mode": "bypass",
-              "node": 2
-            },
-            {
-              "mode": "bypass",
-              "node": 3
-            },
-            {
-              "mode": "bypass",
               "node": 4
             },
             {

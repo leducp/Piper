@@ -10,6 +10,7 @@ add_executable(piper_engine_test
     motor_control_smoke-t.cc
     multi_stage_tick-t.cc
     optional_input-t.cc
+    pendulum-t.cc
     pin_stage_typo_cycle-t.cc
     registry_parity-t.cc
     shared_step-t.cc

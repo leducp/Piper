@@ -109,6 +109,7 @@ and unsigned 8/16/32/64-bit integers -- so the type name is
 | `mux3`            | control | control    | all scalars      | 3-input mux, `int32_t` selector |
 | `clamp`           | control | control    | all scalars      | Saturate to [min, max] |
 | `pid`             | control | control    | `float`, `double`| Discrete PID |
+| `pendulum`        | simulation | simulation | `float`, `double` | Inverted pendulum with a torque input and an angle output in radians |
 | `external_input`  | io      | external   | all scalars      | Exposes a host-written `value` (ExternalInput) as the `out` pin |
 | `external_output` | io      | external   | all scalars      | Exposes the `in` pin to the host as `value` (ExternalOutput) |
 | `probe`           | example | probe      | all scalars      | Inspection sink (no engine impl) |

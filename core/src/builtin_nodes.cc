@@ -233,6 +233,26 @@ namespace piper
     }
 
     template<typename T>
+    NodeType make_pendulum()
+    {
+        NodeType nt;
+        nt.type = typed_node_name<T>("pendulum");
+        nt.category = "simulation";
+        nt.help = "Inverted pendulum. Torque is in N m and theta is in radians, with zero upright. "
+                  "m is in kg, l is in m, nu_f is in N m s/rad, and dt is in seconds.";
+        nt.attributes = {
+            { "torque",        data_type_string<T>(), AttributeSpec::Role::Input,  ""      },
+            { "m",             "float",               AttributeSpec::Role::Member, "1.0"   },
+            { "l",             "float",               AttributeSpec::Role::Member, "1.0"   },
+            { "nu_f",          "float",               AttributeSpec::Role::Member, "0.1"   },
+            { "dt",            "float",               AttributeSpec::Role::Member, "0.001" },
+            { "initial_theta", "float",               AttributeSpec::Role::Member, "0.0"   },
+            { "theta",         data_type_string<T>(), AttributeSpec::Role::Output, ""      },
+        };
+        return nt;
+    }
+
+    template<typename T>
     NodeType make_pid()
     {
         NodeType nt;
@@ -370,6 +390,7 @@ namespace piper
             reg.add("math",    make_sin_wave<T>());
             reg.add("math",    make_low_pass<T>());
             reg.add("control", make_pid<T>());
+            reg.add("simulation", make_pendulum<T>());
         }
 
         reg.add("control", make_mux3<T>());

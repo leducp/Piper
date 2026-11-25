@@ -1,93 +1,59 @@
-# pid_demo
+# PID demo
 
-Closed-loop PID controller driving a low-pass plant, with mode-keyed
-gain banks. The host (the `pid_demo` binary) drives a square-wave
-setpoint and switches profiles every second so the plot shows three
-distinct closed-loop responses side by side.
+A PID controller balances an inverted pendulum and follows a small angle
+command. Open `pid_demo.piper` in Piper to try the `tight` and `loose`
+profiles using the **Live** panel.
 
-## Pipeline
+## Plant and feedback
 
-```
-[control stage]                                        [plant stage]
-external_input<float> "command" ──► pid.setpoint
-constant<float> "kp_bank"       ──► pid.kp
-constant<float> "ki_bank"       ──► pid.ki                  ┌────────┐
-constant<float> "kd_bank"       ──► pid.kd       pid.out ──►│ plant  │
-                                    pid.measured ◄──────────│low_pass│
-                                                            │fc=2 Hz │
-[probe stage]                                               └────────┘
-probe_command, probe_pid_out, probe_measured
+The `pendulum<float>` node simulates the inverted pendulum. Its `torque`
+input is in N·m and its `theta` output is in radians, with zero upright.
+The step integrates the following equation using semi-implicit Euler.
+
+```text
+m l² θ̈ = m g sin(θ) + torque − nu_f θ̇
 ```
 
-Stage order is `control -> plant -> probe`. `pid.measured` is wired
-to `plant.out`, but `plant` runs *after* `control`, so each tick the
-PID reads the plant's *previous* output -- the n-1 break that closes
-the feedback loop without forming a same-stage cycle. See
-`docs/architecture.md` "Engine execution model".
+The plant uses the node defaults of `m = 1 kg`, `l = 1 m`, and
+`nu_f = 0.1 N·m·s/rad`, with `g = 9.81 m/s²`. The demo starts at `0.05 rad`
+with zero angular velocity. The controller and plant both use `dt = 0.01 s`.
 
-## Profiles
+Within each tick, `control` reads the previous pendulum angle and sends new
+torque to `plant`. The `plant` stage advances the simulation, and `probe`
+publishes the command, applied torque, and updated angle.
 
-The three `constant<float>` banks each have the modes
-`tight / loose / bypass`, with a value per mode. Each profile sets all three banks to the
-mode of the same name, so switching profiles swaps all three gains
-atomically.
+## Compare profiles
 
-| profile | kp  | ki  | kd   | Response                         |
-| ------- | --- | --- | ---- | -------------------------------- |
-| tight   | 5.0 | 2.0 | 0.05 | Faster tracking                  |
-| loose   | 1.0 | 0.2 | 0    | Slower tracking                  |
-| bypass  | 0.1 | 0.0 | 0    | Weak proportional correction     |
+| Profile | kp | ki | kd |
+| --- | ---: | ---: | ---: |
+| `tight` | 100 | 100 | 10 |
+| `loose` | 25 | 0 | 10 |
 
-The `pid<T>` step computes error as `measured - setpoint` and estimates
-velocity from successive measurements. This avoids derivative kick when the
-setpoint changes. The `integral_antiwindup` member caps the magnitude of
-the accumulated integral correction, including the integral gain. Setting
-`ki` to zero pauses accumulation and keeps the correction built up so far.
+Each profile selects the matching mode on all three gain banks. The PID’s
+`integral_antiwindup` member caps the integral correction at ±10 N·m. In
+the editor, start with a zero command and watch the pendulum recover from
+the initial tilt. Try a command of `0.15 rad`, then return to zero and
+repeat under the other profile. `loose` pauses integral accumulation and
+can settle with an angle error.
 
-## Run
+The standalone runner applies the same `0.15 rad` pulse under both profiles.
+Each profile runs for six simulated seconds, with the pulse between 1 and
+3.5 seconds of its interval. The plot shades the two intervals by profile.
 
-```
-cmake --build build -j
-./build/examples/pid_demo/pid_demo                       # writes ./pid_demo.csv
-python examples/pid_demo/plot.py pid_demo.csv            # writes ./pid_demo.png
-```
-
-The binary drives the host-side `external_input<float>` whose
-external name is `command` (the setpoint) and switches profiles on a timer; the plot
-script reads the `profile` column from the CSV and shades each region.
-
-The binary takes optional positional args:
-
-```
-pid_demo [pipeline.piper [output.csv]]
+```bash
+cmake --build build --target pid_demo --parallel
+./build/examples/pid_demo/pid_demo
+python examples/pid_demo/plot.py pid_demo.csv
 ```
 
-It runs 4000 ticks (4 s of simulation at the engine's 1 kHz
-`tick_period`), driving `command` with a ±1 square wave (period 2 s)
-and switching profiles every 1 s of sim time:
-`tight (0) → loose (1) → bypass (2) → tight (0)`. The CSV gets a
-`profile` integer column; `plot.py` shades time regions by profile.
+The runner accepts `pid_demo [pipeline.piper [output.csv]]`.
 
-## What to look for
+## Regenerate the pipeline
 
-On `probe_measured` (the plant output):
+With Python bindings enabled in the build, regenerate the checked-in graph
+from its source script.
 
-- **tight (profile 0)** reaches about `0.76` in the first 50 ms, then
-  continues toward the setpoint of `1`.
-- **loose (profile 1)** responds more slowly and reaches about `-0.41`
-  before the next setpoint change to `1`.
-- **bypass (profile 2)** brings the plant back across zero, reaching about
-  `0.25` before the next profile switch.
-
-`probe_pid_out` shows the controller working hardest in `tight`. The
-setpoint and profile change together at 1, 2, and 3 seconds.
-
-## Regenerating the .piper
-
-```
-cmake --build build --target piper_py -j
+```bash
+cmake --build build --target piper_py --parallel
 PYTHONPATH=build/py_bindings python examples/pid_demo/build_pipeline.py
 ```
-
-The generator is the source of truth; commit both the script and
-the resulting `.piper`.
