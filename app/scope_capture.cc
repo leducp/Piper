@@ -221,10 +221,16 @@ namespace piper::studio::scope
         resolve_source();
         pending_.reset();
         rearm_at_ = std::numeric_limits<double>::lowest();
-        if (single_ != Single::idle)
+        if (single_ == Single::idle)
         {
-            single_ = Single::armed;
+            return;
         }
+        if (source_index_ < 0)
+        {
+            cancel_single("no trigger source to arm on");
+            return;
+        }
+        single_ = Single::armed;
     }
 
     void Capture::check_source(std::span<std::string const> channels, std::span<std::string const> stages)

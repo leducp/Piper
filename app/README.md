@@ -78,7 +78,8 @@ the project root or from `build/`.
     a pre-trigger share and a holdoff. **Auto** free-runs when no
     trigger comes; **Normal** keeps the last capture. **Single**
     captures the first trigger after arming, then stops; Stop, a
-    mode change or an engine rebuild cancels it.
+    mode change, an engine rebuild or losing the last trigger source
+    cancels it, and the cancellation is logged.
   - Stopped, the screen browses the captured history: wheel zooms
     time around the pointer, drag pans, double-click or **Back to
     live** returns. Shift+wheel steps the vertical scales.

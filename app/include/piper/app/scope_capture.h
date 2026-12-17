@@ -158,7 +158,7 @@ namespace piper::studio::scope
         void set_mode(Mode mode);
 
         Trigger const& trigger() const { return trigger_; }
-        // Restarts the trigger search; a pending Single re-arms.
+        // Restarts the trigger search; a pending Single re-arms, or is cancelled without a source.
         void set_trigger(Trigger trigger);
         // Falls back to the first channel, else the first stage, when the
         // trigger source is not among these; logs the change.

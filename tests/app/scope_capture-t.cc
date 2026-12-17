@@ -299,6 +299,39 @@ TEST(ScopeCapture, MissingTriggerSourceFallsBackAndLogs)
     EXPECT_TRUE(capture.take_log().empty());
 }
 
+TEST(ScopeCapture, LosingTheLastSourceCancelsAnArmedSingle)
+{
+    Capture capture = triggered_on_a(Sweep::automatic);
+    capture.arm_single();
+    ASSERT_EQ(capture.single(), Single::armed);
+
+    capture.check_source({}, {});
+    EXPECT_EQ(capture.single(), Single::idle);
+    EXPECT_TRUE(capture.trigger().name.empty());
+    std::vector<LogEntry> const log = capture.take_log();
+    ASSERT_EQ(log.size(), 2u);
+    EXPECT_EQ(log[0].severity, piper::Diagnostic::Severity::Warning);
+    EXPECT_NE(log[1].text.find("single cancelled"), std::string::npos);
+}
+
+TEST(ScopeCapture, LosingTheLastSourceCancelsALatchedSingle)
+{
+    Capture capture = triggered_on_a(Sweep::automatic);
+    capture.arm_single();
+    feed(capture, tick, 0.75, [](double t) { return spike_at(t, 0.5); });
+    ASSERT_EQ(capture.single(), Single::triggered);
+
+    capture.check_source({}, {});
+    EXPECT_EQ(capture.single(), Single::idle);
+    std::vector<LogEntry> const log = capture.take_log();
+    ASSERT_EQ(log.size(), 2u);
+    EXPECT_NE(log[1].text.find("single cancelled"), std::string::npos);
+
+    feed(capture, 0.75 + tick, 2.0, [](double) { return 0.0; });
+    EXPECT_TRUE(capture.running());
+    EXPECT_TRUE(capture.take_log().empty());
+}
+
 TEST(ScopeCapture, FirstSourceIsPickedSilently)
 {
     Capture capture;
