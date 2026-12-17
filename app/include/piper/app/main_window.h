@@ -42,9 +42,10 @@ namespace piper::studio
         void log(Diagnostic::Severity severity, std::string message);
 
         // Returns false on a hard load error (missing file / malformed
-        // JSON / unsupported version). Soft drift is reported through
-        // the active document's diagnostics() and does not fail the
-        // load. The loaded graph appears as a new tab.
+        // JSON / unsupported version). Soft drift goes to the session log
+        // and does not fail the load; what describes the graph stays in
+        // the active document's diagnostics() until an edit resolves it.
+        // The loaded graph appears as a new tab.
         bool load_file(std::string const& path);
 
         std::vector<Diagnostic> const& diagnostics() const;

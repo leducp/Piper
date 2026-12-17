@@ -25,6 +25,7 @@
 #include "piper/app/bundled_fonts.h"
 #include "piper/app/bundled_licenses.h"
 #include "piper/app/live_engine.h"
+#include "piper/app/load_diagnostics.h"
 #include "piper/app/minimap.h"
 #include "piper/app/panels/mode_picker.h"
 #include "piper/app/node_packs.h"
@@ -268,21 +269,21 @@ namespace piper::studio
                 resolved_ids.push_back(d.node_id);
                 return true;
             };
-            std::size_t const before = doc->diagnostics.size();
-            doc->diagnostics.erase(
-                std::remove_if(doc->diagnostics.begin(),
-                                doc->diagnostics.end(),
+            std::size_t const before = doc->load_diagnostics.size();
+            doc->load_diagnostics.erase(
+                std::remove_if(doc->load_diagnostics.begin(),
+                                doc->load_diagnostics.end(),
                                 remove_resolved),
-                doc->diagnostics.end());
+                doc->load_diagnostics.end());
             for (NodeId id : resolved_ids)
             {
                 Node const* n = doc->graph.find_node(id);
                 if (n == nullptr) { continue; }
                 NodeType const* spec = registry_.find(n->type);
                 if (spec == nullptr) { continue; }
-                piper::v2::check_attribute_drift(*n, *spec, doc->diagnostics);
+                piper::v2::check_attribute_drift(*n, *spec, doc->load_diagnostics);
             }
-            if (doc->diagnostics.size() != before
+            if (doc->load_diagnostics.size() != before
                 or not resolved_ids.empty())
             {
                 doc->lint_dirty = true;
@@ -1025,7 +1026,7 @@ namespace piper::studio
                 std::string{"'"} + path + "' contained no pipelines");
             for (auto const& d : bundle.diagnostics)
             {
-                std::fprintf(stderr, "diagnostic: %s\n", d.message.c_str());
+                log(d.severity(), path + ": " + d.message);
             }
             return false;
         }
@@ -1056,7 +1057,15 @@ namespace piper::studio
             }
 
             target->graph         = std::move(p.graph);
-            target->diagnostics   = std::move(p.diagnostics);
+            target->load_diagnostics.clear();
+            for (auto const& d : p.diagnostics)
+            {
+                if (describes_graph(d.kind))
+                {
+                    target->load_diagnostics.push_back(d);
+                }
+            }
+            target->diagnostics   = target->load_diagnostics;
             target->loaded_path   = path;
             target->pipeline_name = std::move(p.name);
             target->dirty         = false;
@@ -1069,19 +1078,19 @@ namespace piper::studio
             target->adapter.rebuild();
             target->editor.request_fit();
 
-            for (auto const& d : target->diagnostics)
+            std::string source = path;
+            if (not target->pipeline_name.empty())
             {
-                if (d.kind == Diagnostic::Kind::LabelClusterRepaired)
-                {
-                    log(Diagnostic::Severity::Info, d.message);
-                    continue;
-                }
-                std::fprintf(stderr, "diagnostic: %s\n", d.message.c_str());
+                source += " [" + target->pipeline_name + "]";
+            }
+            for (auto const& d : p.diagnostics)
+            {
+                log(d.severity(), source + ": " + d.message);
             }
         }
         for (auto const& d : bundle.diagnostics)
         {
-            std::fprintf(stderr, "bundle diagnostic: %s\n", d.message.c_str());
+            log(d.severity(), path + ": " + d.message);
         }
         touch_recent_file(path);
         return true;
@@ -2022,6 +2031,7 @@ namespace piper::studio
 
     void MainWindow::recompute_lints(Document& doc)
     {
+        doc.diagnostics = still_applying(doc.load_diagnostics, doc.graph, registry_);
         doc.lint_diagnostics.clear();
 
         std::set<std::pair<NodeId, std::string>> connected;

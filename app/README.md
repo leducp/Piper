@@ -68,9 +68,14 @@ the project root or from `build/`.
 - **Problems (Check)**. Lints and load diagnostics grouped as errors,
   warnings and info, each group shown or hidden with its count
   button. Each row names its node; click it to select and centre the
-  node.
+  node. Both are checked against the current graph: a load diagnostic
+  disappears once an edit resolves it (e.g. rewiring a mismatched
+  link) and returns on undo. What the loader dropped or repaired
+  (duplicate ids, skipped entries, a replaced default profile) is in
+  the log only, so it does not block Run.
 - **Log (Check)**. Messages of the session with their time: saves,
-  loads, node packs, theme reloads, engine build failures. **Copy**
+  loads and every load diagnostic (with its file and pipeline), node
+  packs, theme reloads, engine build failures. **Copy**
   puts them on the clipboard; **Clear** empties the list.
 - **Status bar**. Current path (or `(unsaved)`), the run status,
   outside Check one problem count coloured by the worst severity
