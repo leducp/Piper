@@ -24,6 +24,7 @@
 #include "piper/app/autosave.h"
 #include "piper/app/bundled_fonts.h"
 #include "piper/app/bundled_licenses.h"
+#include "piper/app/live_engine.h"
 #include "piper/app/minimap.h"
 #include "piper/app/panels/mode_picker.h"
 #include "piper/app/node_packs.h"
@@ -1777,28 +1778,51 @@ namespace piper::studio
                 msg += "\n  - " + d.message;
             }
             push_toast(ToastLevel::Error, msg);
-            doc.engine.reset();
+            stop_live_engine(doc);
             return false;
         }
         // Apply the UI selection over the graph's default profile.
-        doc.engine->set_profile(doc.active_profile);
+        if (not apply_live_profile(doc))
+        {
+            return false;
+        }
         doc.engine_built_revision = doc.command_stack.revision();
         // Fresh capture: engine state restarts from scratch.
         doc.probe_history.clear();
         return true;
     }
 
+    void MainWindow::stop_live_engine(Document& doc)
+    {
+        // Keeps probe_history so the Live panel and canvas still show
+        // the last capture.
+        doc.engine_running        = false;
+        doc.engine.reset();
+        doc.engine_built_revision = 0;
+    }
+
+    bool MainWindow::apply_live_profile(Document& doc)
+    {
+        if (doc.engine == nullptr)
+        {
+            return true;
+        }
+        std::string const failure = activate_profile(*doc.engine, doc.active_profile);
+        if (failure.empty())
+        {
+            return true;
+        }
+        stop_live_engine(doc);
+        push_toast(ToastLevel::Error,
+                   "live engine stopped: profile '" + doc.active_profile + "' failed: " + failure);
+        return false;
+    }
+
     void MainWindow::toggle_engine_run(Document& doc)
     {
         if (doc.engine_running)
         {
-            // Stop: keep probe_history so the Live panel and canvas
-            // can keep showing the curves the user just captured. The
-            // engine itself is torn down so build() can run cleanly on
-            // the next Start.
-            doc.engine_running         = false;
-            doc.engine.reset();
-            doc.engine_built_revision  = 0;
+            stop_live_engine(doc);
             return;
         }
         if (not build_live_engine(doc, "engine build failed:"))
@@ -1847,7 +1871,6 @@ namespace piper::studio
         {
             if (not build_live_engine(doc, "live engine rebuild failed:"))
             {
-                doc.engine_running = false;
                 return;
             }
         }
@@ -1960,10 +1983,7 @@ namespace piper::studio
         doc.active_profile = doc.graph.default_profile_name();
         doc.adapter.set_active_profile(doc.active_profile);
         doc.adapter.rebuild();
-        if (doc.engine != nullptr)
-        {
-            doc.engine->set_profile(doc.active_profile);
-        }
+        apply_live_profile(doc);
     }
 
     void MainWindow::recompute_lints(Document& doc)

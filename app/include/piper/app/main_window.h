@@ -172,8 +172,12 @@ namespace piper::studio
         void toggle_engine_run(Document& doc);
         void tick_engine_live(Document& doc);
         // Builds doc.engine on the live timeline's clock; false after
-        // a toast when the build fails.
+        // a toast when the build or the active profile fails.
         bool build_live_engine(Document& doc, char const* failure);
+        void stop_live_engine(Document& doc);
+        // Applies doc.active_profile to a built engine. On failure the
+        // engine is stopped after an error toast.
+        bool apply_live_profile(Document& doc);
         void record_live_probes(Document& doc);
         void draw_live_inputs(Document& doc);
         void draw_live_probes(Document& doc);

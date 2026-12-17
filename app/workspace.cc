@@ -279,10 +279,7 @@ namespace piper::studio
                     doc.adapter.set_active_profile(doc.active_profile);
                     doc.adapter.rebuild();
                     doc.lint_dirty = true;
-                    if (doc.engine != nullptr)
-                    {
-                        doc.engine->set_profile(doc.active_profile);
-                    }
+                    apply_live_profile(doc);
                 }
             }
             ImGui::EndCombo();
@@ -566,9 +563,9 @@ namespace piper::studio
             doc.adapter.set_active_profile(doc.active_profile);
             doc.adapter.rebuild();
         }
-        if (doc.active_profile != previous_profile and doc.engine != nullptr)
+        if (doc.active_profile != previous_profile)
         {
-            doc.engine->set_profile(doc.active_profile);
+            apply_live_profile(doc);
         }
     }
 
