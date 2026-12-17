@@ -11,6 +11,7 @@
 #include "piper/app/canvas_overlay.h"
 #include "piper/app/main_window.h"
 #include "piper/app/minimap.h"
+#include "piper/app/rate_overlay.h"
 #include "piper/app/ui.h"
 
 namespace piper::studio
@@ -538,9 +539,23 @@ namespace piper::studio
         {
             log(Diagnostic::Severity::Info, "Fixed: " + shown.fixed);
         }
+        float map_reserve = 0.0f;
+        bool  map_hovered = false;
         if (minimap_visible_)
         {
-            draw_minimap(doc, canvas_layout_, dpi_scale_);
+            map_hovered = draw_minimap(doc, canvas_layout_);
+            map_reserve = ui::scaled(224.0f);
+        }
+        RateOverlayResult const rates = draw_rate_overlay(doc, theme_, colour_by_, map_reserve);
+        if (rates.colour_by.has_value())
+        {
+            set_colour_by(*rates.colour_by);
+        }
+        ImGuiIO const& io = ImGui::GetIO();
+        if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) and not io.KeyCtrl and not io.WantTextInput
+            and ImGui::IsKeyPressed(ImGuiKey_M, false))
+        {
+            minimap_visible_ = not minimap_visible_;
         }
 
         canvas::NodeId const hovered = doc.editor.hovered_node();
@@ -582,7 +597,7 @@ namespace piper::studio
 
         bool const has_help = hnt != nullptr and not hnt->help.empty();
         bool const has_note = hn != nullptr and not hn->note.empty();
-        if ((has_help or has_note) and not shown.hovered)
+        if ((has_help or has_note) and not shown.hovered and not rates.hovered and not map_hovered)
         {
             ImGui::BeginTooltip();
             ImGui::PushTextWrapPos(360.0f);
@@ -604,6 +619,16 @@ namespace piper::studio
             }
             ImGui::PopTextWrapPos();
             ImGui::EndTooltip();
+        }
+    }
+
+    void MainWindow::set_colour_by(ColourBy colour_by)
+    {
+        colour_by_ = colour_by;
+        for (auto& d : documents_)
+        {
+            d->adapter.set_colour_by(colour_by_);
+            d->adapter.rebuild();
         }
     }
 

@@ -8,6 +8,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "piper/app/rate_view.h"
 #include "piper/canvas/graph.h"
 #include "piper/canvas/ids.h"
 #include "piper/graph.h"
@@ -48,11 +49,11 @@ namespace piper::studio
         bool observed(NodeId id) const { return observed_.count(id) > 0; }
         bool disabled(NodeId id) const { return disabled_.count(id) > 0; }
 
-        // When true (default), pins are filled with their stage color;
-        // otherwise with their data-type color. Takes effect on the
-        // next rebuild().
-        void set_color_pins_by_stage(bool on) { color_pins_by_stage_ = on; }
-        bool color_pins_by_stage() const { return color_pins_by_stage_; }
+        // By rate (default): pins, wires and node headers take their stage
+        // colour; by type: pins and wires take their data-type colour.
+        // Takes effect on the next rebuild().
+        void     set_colour_by(ColourBy colour_by) { colour_by_ = colour_by; }
+        ColourBy colour_by() const                 { return colour_by_; }
 
         // Height of one external-output value row in the node body, in
         // canvas units. The app derives it from the current font so the
@@ -112,7 +113,7 @@ namespace piper::studio
         std::string                                           active_profile_;
         std::unordered_set<NodeId>                            observed_;
         std::unordered_set<NodeId>                            disabled_;
-        bool                                                  color_pins_by_stage_{true};
+        ColourBy                                              colour_by_{ColourBy::rate};
         float                                                 probe_row_height_{16.0f};
     };
 }

@@ -64,6 +64,7 @@ namespace piper::canvas
     // extension of the control points; longer links get a proportional
     // sweep.
     BezierPoints link_bezier(ImVec2 const& a, ImVec2 const& b, float strength);
+    ImVec2       bezier_at(BezierPoints const& bez, float t);
 }
 
 #endif

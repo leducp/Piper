@@ -112,6 +112,25 @@ the project root or from `build/`.
   (not run, outputs hold their last value); wires that carry nothing
   observed turn grey. In Edit and Run, errors and warnings show as a
   `!` on the node, their text on hover.
+- **Rate colours**. By default the canvas colours by rate: a wire
+  takes the colour of the stage its consumer pin runs on, pins their
+  stage colour and a node's header its home stage. A pin staged on
+  other stages carries a chip with one segment per stage it runs on
+  (hover it for the list). A wire whose consumer reads the value of
+  the previous tick is dashed, with a `prev tick` tag where it fits:
+  its pins share no stage and the producer's stages all run after the
+  consumer's first stage. Grey idle wires stay grey. The
+  legend at the canvas' bottom-left switches between **rate** and
+  **type** (also in the View menu) and lists each stage with its
+  live rate and jitter, e.g. `sample 50 Hz ±3 ticks`, or each data
+  type when colouring by type.
+- **Mini-map**. Bottom-right of the canvas: nodes tinted by their
+  home stage (faint outside the shown stage), a ring on the
+  selection and on nodes with an error or warning, a dot on nodes
+  whose output is shown in the scope, and the view rectangle. Click
+  to jump, drag to pan, wheel to zoom the canvas around that point.
+  It fades while the whole graph is in view. `M` over the canvas or
+  the View menu toggles it.
 - **Callouts (Edit)**. Each error gets a one-line callout next to its
   node; `x` dismisses it until its text changes. Clicking a node's `!`
   shows its problems as callouts again, warnings included. A callout
@@ -170,6 +189,7 @@ their splitters); each workspace keeps its own sizes for the session.
 | `F1` / `F2` / `F3`          | Edit / Run / Check workspace              |
 | `Ctrl+B`                    | toggle the inspector (Edit, Run)          |
 | `Ctrl+G`                    | toggle snap-to-grid                       |
+| `M` (canvas hovered)        | toggle the mini-map                       |
 | `Alt+Left` / `Alt+Right`    | previous / next stage                     |
 
 All app shortcuts use `ImGui::Shortcut` with `RouteAlways` so

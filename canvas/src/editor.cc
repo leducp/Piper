@@ -283,6 +283,44 @@ namespace piper::canvas
                            pin.label.data() + pin.label.size());
     }
 
+    void draw_dashed_bezier(ImDrawList* draw_list, BezierPoints const& bez, ImU32 color,
+                            float thickness, float dash, float gap)
+    {
+        constexpr int segments = 48;
+        ImVec2 prev = bez.a;
+        float  left = dash;
+        bool   on   = true;
+        for (int i = 1; i <= segments; ++i)
+        {
+            ImVec2 const next   = bezier_at(bez, float(i) / float(segments));
+            ImVec2       from   = prev;
+            float        length = std::hypot(next.x - from.x, next.y - from.y);
+            while (length > 0.0f)
+            {
+                float  const step = std::min(left, length);
+                float  const f    = step / length;
+                ImVec2 const to{ from.x + (next.x - from.x) * f, from.y + (next.y - from.y) * f };
+                if (on)
+                {
+                    draw_list->AddLine(from, to, color, thickness);
+                }
+                left   -= step;
+                length -= step;
+                from    = to;
+                if (left <= 0.0f)
+                {
+                    on   = not on;
+                    left = gap;
+                    if (on)
+                    {
+                        left = dash;
+                    }
+                }
+            }
+            prev = next;
+        }
+    }
+
     Editor::Editor(Graph& source)
         : source_(source)
     {
@@ -452,7 +490,15 @@ namespace piper::canvas
                 col       = style_.node_outline_selected;
                 thickness = link_thickness * 2.0f;
             }
-            draw_list->AddBezierCubic(bez.a, bez.c1, bez.c2, bez.b, col, thickness);
+            if (link.dashed)
+            {
+                draw_dashed_bezier(draw_list, bez, col, thickness,
+                                   6.0f * transform_.zoom, 4.0f * transform_.zoom);
+            }
+            else
+            {
+                draw_list->AddBezierCubic(bez.a, bez.c1, bez.c2, bez.b, col, thickness);
+            }
         }
 
         Aabb const viewport{ canvas_min, canvas_max };
@@ -1200,6 +1246,19 @@ namespace piper::canvas
         }
         transform_.pan.x = canvas_pos.x - (last_size_.x * 0.5f) / transform_.zoom;
         transform_.pan.y = canvas_pos.y - (last_size_.y * 0.5f) / transform_.zoom;
+    }
+
+    void Editor::zoom_around(ImVec2 const& canvas_pos, float steps)
+    {
+        if (transform_.zoom <= 0.0f or last_size_.x <= 0.0f or last_size_.y <= 0.0f)
+        {
+            return;
+        }
+        ImVec2 const screen = transform_.to_screen(canvas_pos, last_origin_);
+        transform_.zoom = std::clamp(transform_.zoom * std::pow(zoom_step, steps), zoom_min, zoom_max);
+        ImVec2 const after = transform_.to_canvas(screen, last_origin_);
+        transform_.pan.x += canvas_pos.x - after.x;
+        transform_.pan.y += canvas_pos.y - after.y;
     }
 
     void Editor::center_on(NodeId id)
