@@ -51,8 +51,9 @@ namespace piper::studio::scope
     void sync_channels(Scope& scope, std::vector<std::string> const& outputs);
     // Samples every reader for one base tick.
     void record(Scope& scope, double time, uint64_t fired);
-    // Toolbar, screen and channel list in the current ImGui window.
-    void draw(Scope& scope, std::vector<std::string> const& stages, Log const& log);
+    // Toolbar, screen and channel list in the current ImGui window; `acquiring`
+    // while the engine runs and feeds record().
+    void draw(Scope& scope, std::vector<std::string> const& stages, bool acquiring, Log const& log);
 }
 
 #endif

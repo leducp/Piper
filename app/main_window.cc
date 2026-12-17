@@ -1583,7 +1583,8 @@ namespace piper::studio
             stages.push_back(stage.name);
         }
         scope::sync_channels(doc.scope, outputs);
-        scope::draw(doc.scope, stages, [this](Diagnostic::Severity severity, std::string message)
+        bool const acquiring = doc.engine_running and doc.engine != nullptr;
+        scope::draw(doc.scope, stages, acquiring, [this](Diagnostic::Severity severity, std::string message)
         {
             log(severity, std::move(message));
         });

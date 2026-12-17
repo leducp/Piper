@@ -89,8 +89,8 @@ pixel column as the min/max of its samples, so a one-tick spike shows.
    same place on the screen; **pre** sets how much comes before it. A stage can
    be the source too: the screen then aligns on the ticks where it ran.
    **Normal** keeps the last capture when no trigger comes; **Auto** free-runs.
-3. Click **Single**, then move `command`: the scope captures that step once
-   and stops.
+3. With the engine running, click **Single**, then move `command`: the scope
+   captures that step once and stops.
 4. Stopped, the wheel zooms time around the pointer and a drag pans the
    captured history. **Back to live**, or a double-click, resumes.
 5. Choose **cursors → time** and drag the two cursors: the readout gives Δt,

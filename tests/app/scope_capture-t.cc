@@ -186,6 +186,35 @@ TEST(ScopeCapture, SingleWaitsForThePostTriggerPart)
     EXPECT_FALSE(capture.running());
 }
 
+TEST(ScopeCapture, SingleNeedsAnArmableSource)
+{
+    std::vector<std::string> stages;
+    for (int i = 0; i < 70; ++i)
+    {
+        stages.push_back("s" + std::to_string(i));
+    }
+    Capture capture;
+    capture.restart({ "a" }, stages);
+    Trigger trigger;
+    trigger.source = Source::stage;
+    trigger.name   = "s63";
+    capture.set_trigger(trigger);
+    EXPECT_TRUE(capture.source_blocker().empty());
+
+    trigger.name = "s64";
+    capture.set_trigger(trigger);
+    EXPECT_NE(capture.source_blocker().find("64"), std::string::npos);
+    capture.arm_single();
+    EXPECT_EQ(capture.single(), Single::idle);
+    std::vector<LogEntry> const log = capture.take_log();
+    ASSERT_EQ(log.size(), 1u);
+    EXPECT_EQ(log[0].severity, piper::Diagnostic::Severity::Warning);
+
+    trigger.name = "gone";
+    capture.set_trigger(trigger);
+    EXPECT_NE(capture.source_blocker().find("not in this run"), std::string::npos);
+}
+
 TEST(ScopeCapture, StopModeChangeAndRestartCancelSingle)
 {
     Capture capture = triggered_on_a(Sweep::automatic);

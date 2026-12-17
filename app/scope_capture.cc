@@ -302,11 +302,29 @@ namespace piper::studio::scope
         pin(shown);
     }
 
+    std::string Capture::source_blocker() const
+    {
+        if (source_index_ >= 0)
+        {
+            return {};
+        }
+        if (trigger_.name.empty())
+        {
+            return "Nothing to trigger on: no channel shown and no stage";
+        }
+        if (trigger_.source == Source::stage and history_.stage(trigger_.name) >= int(max_trigger_stages))
+        {
+            return "Stage '" + trigger_.name + "' cannot trigger: only the first 64 stages can";
+        }
+        return "Trigger source '" + trigger_.name + "' is not in this run";
+    }
+
     void Capture::arm_single()
     {
-        if (source_index_ < 0)
+        std::string const blocked = source_blocker();
+        if (not blocked.empty())
         {
-            log_.push_back({ Diagnostic::Severity::Warning, "Scope: single needs a trigger source" });
+            log_.push_back({ Diagnostic::Severity::Warning, "Scope: single not armed: " + blocked });
             return;
         }
         if (mode_ != Mode::triggered)
@@ -402,7 +420,7 @@ namespace piper::studio::scope
         if (trigger_.source == Source::stage)
         {
             int const s = history_.stage(trigger_.name);
-            if (s < 64)
+            if (s < int(max_trigger_stages))
             {
                 source_index_ = s;
             }

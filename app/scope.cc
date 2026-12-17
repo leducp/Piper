@@ -189,6 +189,15 @@ namespace piper::studio::scope
                                         + "/div, channel scales fitted once (auto range off)");
     }
 
+    std::string single_blocker(Capture const& capture, bool acquiring)
+    {
+        if (not acquiring)
+        {
+            return "Engine stopped: start it to capture a single";
+        }
+        return capture.source_blocker();
+    }
+
     std::string status_text(Scope const& scope, Window const& shown, ui::Tone& tone)
     {
         tone = ui::Tone::ok;
@@ -240,7 +249,7 @@ namespace piper::studio::scope
         return {};
     }
 
-    void draw_toolbar(Scope& scope, Window const& shown, Log const& log)
+    void draw_toolbar(Scope& scope, Window const& shown, bool acquiring, Log const& log)
     {
         Capture& capture = scope.capture;
         float const group_gap = ui::scaled(14.0f);
@@ -258,15 +267,7 @@ namespace piper::studio::scope
             capture.run();
         }
         ImGui::SameLine();
-        std::string_view single_reason;
-        if (capture.history().empty())
-        {
-            single_reason = "No run yet: start the engine first";
-        }
-        else if (capture.trigger().name.empty())
-        {
-            single_reason = "Nothing to trigger on: no channel shown and no stage";
-        }
+        std::string const single_reason = single_blocker(capture, acquiring);
         char const* single_label = "Single";
         if (capture.single() != Single::idle)
         {
@@ -408,16 +409,24 @@ namespace piper::studio::scope
                     changed        = true;
                 }
             }
-            for (auto const& s : stages)
+            for (std::size_t i = 0; i < stages.size(); ++i)
             {
+                std::string const& s = stages[i];
                 bool const current = trigger.source == Source::stage and trigger.name == s;
                 std::string const label = "stage " + s;
+                std::string_view reason;
+                if (i >= max_trigger_stages)
+                {
+                    reason = "Only the first 64 stages can trigger";
+                }
+                ui::begin_greyed(reason);
                 if (ImGui::Selectable(label.c_str(), current))
                 {
                     trigger.source = Source::stage;
                     trigger.name   = s;
                     changed        = true;
                 }
+                ui::end_greyed(reason);
             }
             ImGui::EndCombo();
         }
@@ -619,7 +628,7 @@ namespace piper::studio::scope
     void draw_stage_ticks(ImDrawList* drawing, Screen const& s, Window const& shown, std::string const& stage)
     {
         int const bit = shown.data->stage(stage);
-        if (bit < 0 or bit >= 64)
+        if (bit < 0 or bit >= int(max_trigger_stages))
         {
             return;
         }
@@ -1185,9 +1194,13 @@ namespace piper::studio::scope
         draw_channel_settings(*selected, shown);
     }
 
-    void draw(Scope& scope, std::vector<std::string> const& stages, Log const& log)
+    void draw(Scope& scope, std::vector<std::string> const& stages, bool acquiring, Log const& log)
     {
         Capture& capture = scope.capture;
+        if (not acquiring)
+        {
+            capture.cancel_single("the engine stopped");
+        }
         std::vector<std::string> shown_channels;
         for (auto const& c : scope.channels)
         {
@@ -1204,7 +1217,7 @@ namespace piper::studio::scope
 
         Window const shown = capture.window();
         update_scales(scope, shown);
-        draw_toolbar(scope, shown, log);
+        draw_toolbar(scope, shown, acquiring, log);
         if (capture.mode() == Mode::triggered)
         {
             draw_trigger_bar(scope, stages);

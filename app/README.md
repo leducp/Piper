@@ -77,9 +77,11 @@ the project root or from `build/`.
     level (rising or falling) or a stage running on that tick, with
     a pre-trigger share and a holdoff. **Auto** free-runs when no
     trigger comes; **Normal** keeps the last capture. **Single**
-    captures the first trigger after arming, then stops; Stop, a
-    mode change, an engine rebuild or losing the last trigger source
-    cancels it, and the cancellation is logged.
+    captures the first trigger after arming, then stops; it is greyed
+    while the engine is stopped or the source cannot trigger (only the
+    first 64 stages can; later ones are greyed in the source list).
+    Stop, a mode change, an engine rebuild or stop, or losing the last
+    trigger source cancels it, and the cancellation is logged.
   - Stopped, the screen browses the captured history: wheel zooms
     time around the pointer, drag pans, double-click or **Back to
     live** returns. Shift+wheel steps the vertical scales.

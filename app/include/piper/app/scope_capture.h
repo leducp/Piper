@@ -16,6 +16,8 @@ namespace piper::studio::scope
 {
     constexpr int horizontal_divisions = 10;
     constexpr int vertical_divisions   = 8;
+    // One `fired` bit per stage: later stages cannot trigger.
+    constexpr std::size_t max_trigger_stages = 64;
 
     // Base ticks of a run: one sample per tick for every channel. Bit i of
     // `fired` is set when stages[i] ran on that tick.
@@ -164,6 +166,9 @@ namespace piper::studio::scope
         // trigger source is not among these; logs the change.
         void check_source(std::span<std::string const> channels, std::span<std::string const> stages);
 
+        // Why the trigger source cannot be armed; empty when it can.
+        std::string source_blocker() const;
+
         bool   running() const { return not stopped_; }
         // Back to live: drops the held view and cancels a pending Single.
         void   run();
@@ -171,6 +176,8 @@ namespace piper::studio::scope
         void   stop();
         void   arm_single();
         Single single() const { return single_; }
+        // Logs why when a Single was pending.
+        void   cancel_single(char const* why);
 
         // Browsing a stopped capture.
         void zoom(double factor, double fraction);
@@ -186,7 +193,6 @@ namespace piper::studio::scope
         double post() const { return (1.0 - trigger_.pre) * span(); }
         void   resolve_source();
         void   trim();
-        void   cancel_single(char const* why);
         Window live_window() const;
         void   pin(Window const& shown);
 
