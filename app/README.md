@@ -87,8 +87,9 @@ the project root or from `build/`.
     around the centre, drag pans, double-click or **Back to live**
     returns. The s/div readout is always the one on screen; the live
     timebase is kept for Run. Shift+wheel steps the vertical scales.
-  - **cursors**: two time cursors (Δt, 1/Δt and the selected
-    channel's values, "—" off the data) or two level cursors on the
+  - **cursors**: two time cursors (Δt between the times under them,
+    1/Δt and the selected channel's values; "—" when a cursor is off
+    the data or in the scan gap) or two level cursors on the
     selected channel. The channel list shows min, max, pk-pk, mean,
     RMS and frequency of the selected channel over the screen.
   - **auto range** (on for new channels) grows the scale at once and

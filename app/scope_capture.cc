@@ -81,12 +81,28 @@ namespace piper::studio::scope
         for (auto const& s : segments)
         {
             double const t = s.origin + fraction * span;
-            if (t >= s.from and t <= s.to)
+            if (t < s.from or t > s.to)
             {
-                return t;
+                continue;
             }
+            if (data == nullptr or data->empty() or t < data->time.front() or t > data->time.back())
+            {
+                return std::nullopt;
+            }
+            return t;
         }
         return std::nullopt;
+    }
+
+    std::optional<double> Window::interval(double from, double to) const
+    {
+        std::optional<double> const a = time_at(from);
+        std::optional<double> const b = time_at(to);
+        if (not a or not b)
+        {
+            return std::nullopt;
+        }
+        return *b - *a;
     }
 
     std::pair<double, double> Window::range() const

@@ -77,6 +77,8 @@ namespace piper::studio::scope
 
         // Time drawn at screen fraction f; none in the scan gap or off the data.
         std::optional<double> time_at(double fraction) const;
+        // time_at(to) - time_at(from); none when either has no time.
+        std::optional<double> interval(double from, double to) const;
         // Contiguous time range on screen, for measurements.
         std::pair<double, double> range() const;
     };

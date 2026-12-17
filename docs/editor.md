@@ -97,6 +97,7 @@ pixel column as the min/max of its samples, so a one-tick spike shows.
    timebase.
 5. Choose **cursors → time** and drag the two cursors: the readout gives Δt,
    1/Δt and the selected channel's values, or "—" where there is no data.
+   In **Scan**, Δt is between the times under the cursors, across the sweep.
    The channel list gives min, max, pk-pk, mean, RMS and frequency over the
    screen.
 

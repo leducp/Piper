@@ -925,13 +925,18 @@ namespace piper::studio::scope
         char buf[192];
         if (scope.cursors == Cursors::time)
         {
-            double const dt = (scope.time_cursors[1] - scope.time_cursors[0]) * shown.span;
+            std::optional<double> const dt = shown.interval(scope.time_cursors[0], scope.time_cursors[1]);
+            std::string dt_text = format_reading(std::nullopt);
             std::optional<double> rate;
-            if (std::abs(dt) > 0.0)
+            if (dt)
             {
-                rate = 1.0 / std::abs(dt);
+                dt_text = format_seconds(*dt);
+                if (std::abs(*dt) > 0.0)
+                {
+                    rate = 1.0 / std::abs(*dt);
+                }
             }
-            std::snprintf(buf, sizeof(buf), "\xCE\x94t %s   1/\xCE\x94t %s Hz", format_seconds(dt).c_str(),
+            std::snprintf(buf, sizeof(buf), "\xCE\x94t %s   1/\xCE\x94t %s Hz", dt_text.c_str(),
                           format_reading(rate).c_str());
             ImGui::TextUnformatted(buf);
             if (channel == nullptr)

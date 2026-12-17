@@ -392,6 +392,31 @@ TEST(ScopeCapture, CursorOutsideDataHasNoValue)
     EXPECT_TRUE(w.time_at(0.99).has_value());
 }
 
+TEST(ScopeCapture, CursorIntervalUsesTheResolvedTimes)
+{
+    Capture capture;
+    capture.restart({ "a" }, {});
+    capture.set_timebase(0.1);
+    feed(capture, 1.0, 2.5, [](double t) { return t; });
+
+    // Scan at t = 2.5: 0.3 is on the new sweep (2.3), 0.6 on the old one (1.6).
+    Window const w = capture.window();
+    ASSERT_EQ(w.view, View::scan);
+    ASSERT_TRUE(w.interval(0.3, 0.6).has_value());
+    EXPECT_NEAR(*w.interval(0.3, 0.6), -0.7, 1e-9);
+    EXPECT_FALSE(w.interval(0.3, 0.51).has_value());
+
+    // Stopped and zoomed out past the data.
+    capture.set_mode(Mode::roll);
+    capture.stop();
+    capture.zoom(4.0, 1.0);
+    Window const z = capture.window();
+    EXPECT_FALSE(z.time_at(0.0).has_value());
+    EXPECT_FALSE(z.interval(0.0, 1.0).has_value());
+    ASSERT_TRUE(z.interval(0.75, 1.0).has_value());
+    EXPECT_NEAR(*z.interval(0.75, 1.0), 1.0, 1e-9);
+}
+
 TEST(ScopeCapture, MeasuresAKnownSine)
 {
     Capture capture;
