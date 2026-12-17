@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 
@@ -39,6 +40,16 @@ namespace piper::engine
     nanoseconds Step::now() const
     {
         return *io_->now;
+    }
+
+    bool Step::pin_active(std::string_view name, HashedString stage) const
+    {
+        auto it = io_->pin_stages.find(name);
+        if (it == io_->pin_stages.end())
+        {
+            throw std::out_of_range("Step::pin_active: unknown pin '" + std::string(name) + "'");
+        }
+        return std::find(it->second.begin(), it->second.end(), stage.id) != it->second.end();
     }
 
     OutputSlot& Step::output_slot(std::string_view name)
