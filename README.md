@@ -44,7 +44,7 @@ libraries your host links.
 git clone <repo>
 cd Piper
 ./setup_build.sh build           # generates Conan profile + installs deps
-cmake -S . -B build
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 
 ./build/app/piper-editor examples/filter_demo/filter_demo.piper
