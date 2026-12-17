@@ -62,7 +62,8 @@ the project root or from `build/`.
   sample per base tick, about 10 s of history. The engine's clock
   (`Step::now()`) is the live time, which advances one base tick per
   tick, paced on the wall clock; after a stall it catches up at most
-  100 ms and then lags the wall clock.
+  100 ms and then lags the wall clock. Every running document keeps
+  ticking and sampling while another tab is shown.
 - **Problems (Check)**. Lints and load diagnostics grouped as errors,
   warnings and info, each group shown or hidden with its count
   button. Each row names its node; click it to select and centre the

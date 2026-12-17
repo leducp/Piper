@@ -165,10 +165,10 @@ namespace piper::studio
         void toggle_stage_cycle();
         void tick_stage_cycle(Document& doc);
 
-        // Live engine control on the active document. Toggle starts
-        // and stops; tick rebuilds the engine if the graph has been
-        // mutated since the last build, then runs the base ticks due
-        // on the wall clock.
+        // Live engine control. Toggle starts and stops; tick rebuilds
+        // the engine if the graph has been mutated since the last
+        // build, then runs the base ticks due on the wall clock. Every
+        // running document ticks each frame, shown or not.
         void toggle_engine_run(Document& doc);
         void tick_engine_live(Document& doc);
         // Builds doc.engine on the live timeline's clock; false after

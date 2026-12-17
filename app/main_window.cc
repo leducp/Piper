@@ -2352,7 +2352,10 @@ namespace piper::studio
         poll_theme_reload();
         poll_autosave();
         tick_stage_cycle(doc);
-        tick_engine_live(doc);
+        for (auto& d : documents_)
+        {
+            tick_engine_live(*d);
+        }
         if (doc.lint_dirty)
         {
             recompute_lints(doc);
