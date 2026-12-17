@@ -152,6 +152,8 @@ namespace piper::studio::scope
 
         Samples const& history() const { return history_; }
         std::optional<float> latest(std::string_view channel) const;
+        // Changes whenever samples a window can show change.
+        uint64_t revision() const { return revision_; }
 
         double timebase() const { return timebase_; }
         double span() const     { return timebase_ * horizontal_divisions; }
@@ -211,6 +213,7 @@ namespace piper::studio::scope
         std::optional<double> last_time_;
         // Counts restarts: tells a held capture of an earlier run from the current history.
         uint64_t              run_{0};
+        uint64_t              revision_{0};
 
         bool                  stopped_{false};
         Samples               pinned_;
@@ -245,6 +248,16 @@ namespace piper::studio::scope
     };
 
     Measurements measure(Samples const& data, int channel, double t0, double t1);
+
+    struct Extent
+    {
+        std::size_t count{0};
+        double      min{0.0};
+        double      max{0.0};
+    };
+
+    // Min and max only, for ranging.
+    Extent extent(Samples const& data, int channel, double t0, double t1);
 
     // Per pixel column min/max, so a one-sample spike always reaches the screen.
     struct Column

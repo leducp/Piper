@@ -120,14 +120,22 @@ namespace piper::studio::scope
     void update_scales(Scope& scope, Window const& shown)
     {
         auto const [t0, t1] = shown.range();
+        uint64_t const revision = scope.capture.revision();
         for (auto& c : scope.channels)
         {
-            if (not c.auto_range)
+            if (not c.auto_range or not c.on)
             {
                 continue;
             }
-            Measurements const m = measure(*shown.data, shown.data->channel(c.name), t0, t1);
-            if (m.count >= 2 and c.range.update(m.min, m.max, ImGui::GetTime()))
+            bool const fresh = c.ranged and c.ranged->data == shown.data and c.ranged->revision == revision
+                               and c.ranged->t0 == t0 and c.ranged->t1 == t1;
+            if (not fresh)
+            {
+                c.ranged = Channel::Ranged{ shown.data, revision, t0, t1,
+                                            extent(*shown.data, shown.data->channel(c.name), t0, t1) };
+            }
+            Extent const& e = c.ranged->extent;
+            if (e.count >= 2 and c.range.update(e.min, e.max, ImGui::GetTime()))
             {
                 c.scale = c.range.scale();
             }

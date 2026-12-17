@@ -128,6 +128,7 @@ namespace piper::studio::scope
         history_.stages = std::move(stages);
         history_.values.resize(history_.names.size());
         ++run_;
+        ++revision_;
         last_time_.reset();
         pending_.reset();
         rearm_at_ = std::numeric_limits<double>::lowest();
@@ -137,6 +138,7 @@ namespace piper::studio::scope
 
     void Capture::record(double time, uint64_t fired, std::span<float const> values)
     {
+        ++revision_;
         history_.time.push_back(time);
         history_.fired.push_back(fired);
         for (std::size_t c = 0; c < history_.values.size(); ++c)
@@ -248,6 +250,7 @@ namespace piper::studio::scope
         {
             cancel_single("the sweep mode changed");
         }
+        ++revision_;
         mode_    = mode;
         stopped_ = false;
         pinned_  = Samples{};
@@ -329,6 +332,7 @@ namespace piper::studio::scope
     void Capture::run()
     {
         cancel_single("acquisition restarted");
+        ++revision_;
         stopped_ = false;
         pinned_  = Samples{};
         pinned_trigger_.reset();
@@ -374,6 +378,7 @@ namespace piper::studio::scope
         {
             set_mode(Mode::triggered);
         }
+        ++revision_;
         stopped_ = false;
         pinned_  = Samples{};
         pinned_trigger_.reset();
@@ -581,6 +586,7 @@ namespace piper::studio::scope
 
     void Capture::pin(Window const& shown)
     {
+        ++revision_;
         pinned_trigger_ = shown.trigger;
         pinned_span_    = shown.span;
         pinned_t0_      = 0.0;
@@ -605,6 +611,35 @@ namespace piper::studio::scope
             pinned_ = held_;
         }
         stopped_ = true;
+    }
+
+    Extent extent(Samples const& data, int channel, double t0, double t1)
+    {
+        Extent e;
+        if (channel < 0 or std::size_t(channel) >= data.values.size())
+        {
+            return e;
+        }
+        std::vector<float> const& v = data.values[std::size_t(channel)];
+        std::size_t const i0 = data.lower_bound(t0);
+        std::size_t const i1 = std::max(i0, data.upper_bound(t1));
+        for (std::size_t i = i0; i < i1; ++i)
+        {
+            double const x = v[i];
+            if (std::isnan(x))
+            {
+                continue;
+            }
+            if (e.count == 0)
+            {
+                e.min = x;
+                e.max = x;
+            }
+            e.min = std::min(e.min, x);
+            e.max = std::max(e.max, x);
+            ++e.count;
+        }
+        return e;
     }
 
     Measurements measure(Samples const& data, int channel, double t0, double t1)

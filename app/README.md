@@ -92,9 +92,10 @@ the project root or from `build/`.
     the data or in the scan gap) or two level cursors on the
     selected channel. The channel list shows min, max, pk-pk, mean,
     RMS and frequency of the selected channel over the screen.
-  - **auto range** (on for new channels) grows the scale at once and
-    shrinks it after 2 s inside a smaller one; setting a scale turns
-    it off. **Auto-set** picks the timebase and every scale once.
+  - **auto range** (on for new channels, shown channels only) grows
+    the scale at once and shrinks it after 2 s inside a smaller one;
+    setting a scale turns it off. It reads only min/max, again only
+    when the samples or the window on screen changed. **Auto-set** picks the timebase and every scale once.
   - A trigger source that is deleted or switched off falls back to
     the first shown channel, else a stage, and the change is logged.
 - **Problems (Check)**. Lints and load diagnostics grouped as errors,

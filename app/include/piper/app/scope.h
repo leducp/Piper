@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -20,6 +21,16 @@ namespace piper::studio::scope
         // Off once the scale is set by hand or by Auto-set.
         bool        auto_range{true};
         AutoRange   range;
+        // Extent auto range last read, and what it was read from.
+        struct Ranged
+        {
+            Samples const* data{nullptr};
+            uint64_t       revision{0};
+            double         t0{0.0};
+            double         t1{0.0};
+            Extent         extent;
+        };
+        std::optional<Ranged> ranged;
     };
 
     enum class Cursors

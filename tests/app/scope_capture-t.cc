@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <string>
 #include <vector>
@@ -433,6 +434,43 @@ TEST(ScopeCapture, MeasuresAKnownSine)
     EXPECT_NEAR(*m.frequency, 5.0, 0.01);
 
     EXPECT_EQ(measure(capture.history(), 0, 5.0, 6.0).count, 0u);
+}
+
+TEST(ScopeCapture, ExtentIsMinAndMaxWithoutGaps)
+{
+    Capture capture;
+    capture.restart({ "a", "b" }, {});
+    for (int k = 1; k <= 100; ++k)
+    {
+        float const v[] = { float(k), std::numeric_limits<float>::quiet_NaN() };
+        capture.record(k * tick, 0, v);
+    }
+    Extent const e = extent(capture.history(), 0, 0.0105, 0.0505);
+    EXPECT_EQ(e.count, 40u);
+    EXPECT_EQ(e.min, 11.0);
+    EXPECT_EQ(e.max, 50.0);
+    EXPECT_EQ(extent(capture.history(), 1, 0.0, 1.0).count, 0u);
+    EXPECT_EQ(extent(capture.history(), 2, 0.0, 1.0).count, 0u);
+}
+
+TEST(ScopeCapture, RevisionFollowsTheShownSamples)
+{
+    Capture capture;
+    capture.restart({ "a" }, {});
+    feed(capture, tick, 1.0, [](double t) { return t; });
+    uint64_t const live = capture.revision();
+    capture.window();
+    EXPECT_EQ(capture.revision(), live);
+    feed(capture, 1.0 + tick, 1.0 + tick, [](double t) { return t; });
+    EXPECT_NE(capture.revision(), live);
+
+    capture.stop();
+    uint64_t const stopped = capture.revision();
+    capture.zoom(0.5, 0.5);
+    capture.pan(0.1);
+    EXPECT_EQ(capture.revision(), stopped);
+    capture.run();
+    EXPECT_NE(capture.revision(), stopped);
 }
 
 TEST(ScopeCapture, ConstantSignalHasNoFrequency)
