@@ -130,6 +130,9 @@ namespace piper::studio
         // Writes the active document to `path` as V2 JSON. Updates the
         // document's loaded_path on success. Returns false on I/O error.
         bool save_to(Document& doc, std::string const& path);
+        // Saves to the document's path, asking for one when it has none.
+        // Returns false when cancelled or on I/O error.
+        bool save(Document& doc);
 
         // Recomputes lint_diagnostics on the active document. Cheap
         // O(N + L) sweep; called once per draw().

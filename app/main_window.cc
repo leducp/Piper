@@ -2198,6 +2198,23 @@ namespace piper::studio
         doc.adapter.rebuild();
     }
 
+    bool MainWindow::save(Document& doc)
+    {
+        if (not doc.loaded_path.empty())
+        {
+            return save_to(doc, doc.loaded_path);
+        }
+        auto picked = pfd::save_file(
+            "Save Piper file as",
+            dialog_start_dir(doc.loaded_path),
+            { "Piper graphs", "*.piper", "All files", "*" }).result();
+        if (picked.empty())
+        {
+            return false;
+        }
+        return save_to(doc, picked);
+    }
+
     bool MainWindow::save_to(Document& doc, std::string const& path)
     {
         if (path.empty())
@@ -2494,16 +2511,10 @@ namespace piper::studio
                         load_file(to_open);
                     }
                 }
-                std::string save_reason;
-                if (doc.loaded_path.empty())
+                if (ImGui::MenuItem("Save", "Ctrl+S"))
                 {
-                    save_reason = "Not saved to a file yet: use Save As (Ctrl+S asks for a path)";
+                    save(doc);
                 }
-                if (ImGui::MenuItem("Save", "Ctrl+S", false, save_reason.empty()))
-                {
-                    save_to(doc, doc.loaded_path);
-                }
-                ui::reason_tooltip(save_reason);
                 if (ImGui::MenuItem("Save As..."))
                 {
                     auto picked = pfd::save_file(
@@ -2800,18 +2811,7 @@ namespace piper::studio
                     ImGui::Separator();
                     if (ImGui::Button("Save"))
                     {
-                        if (cd.loaded_path.empty())
-                        {
-                            auto picked = pfd::save_file(
-                                "Save Piper file as",
-                                dialog_start_dir(cd.loaded_path),
-                                { "Piper graphs", "*.piper", "All files", "*" }).result();
-                            if (not picked.empty() and save_to(cd, picked))
-                            {
-                                pending_close_idx_ = confirm_close_idx_;
-                            }
-                        }
-                        else if (save_to(cd, cd.loaded_path))
+                        if (save(cd))
                         {
                             pending_close_idx_ = confirm_close_idx_;
                         }
@@ -2935,21 +2935,7 @@ namespace piper::studio
         if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S,
                             ImGuiInputFlags_RouteAlways))
         {
-            if (adoc.loaded_path.empty())
-            {
-                auto picked = pfd::save_file(
-                    "Save Piper file as",
-                    dialog_start_dir(adoc.loaded_path),
-                    { "Piper graphs", "*.piper", "All files", "*" }).result();
-                if (not picked.empty())
-                {
-                    save_to(adoc, picked);
-                }
-            }
-            else
-            {
-                save_to(adoc, adoc.loaded_path);
-            }
+            save(adoc);
         }
 
         if (font_picker_open_)

@@ -110,7 +110,7 @@ their splitters); each workspace keeps its own sizes for the session.
 | `Ctrl+C` / `Ctrl+V`         | copy / paste selection (preserves cluster |
 |                             | shape relative to the cursor)             |
 | `Ctrl+Z` / `Ctrl+Shift+Z`   | undo / redo                               |
-| `Ctrl+S`                    | save (Save As if no path)                 |
+| `Ctrl+S`                    | save (asks for a path if none)            |
 | `Ctrl+Q`                    | quit                                      |
 | `F1` / `F2` / `F3`          | Edit / Run / Check workspace              |
 | `Ctrl+B`                    | toggle the inspector (Edit, Run)          |
