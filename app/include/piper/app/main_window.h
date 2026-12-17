@@ -241,6 +241,9 @@ namespace piper::studio
         int                                    next_session_id_{1};
         std::chrono::steady_clock::time_point  autosave_last_check_{};
         std::vector<std::string>               recent_files_;
+        // Per recent file, why it cannot be opened; checked when Open Recent opens.
+        std::vector<std::string>               recent_reasons_;
+        bool                                   recent_menu_open_{false};
         // Index into documents_; -1 when the vector is empty (transient).
         int                                    active_doc_idx_{-1};
         // Set by request_close; consumed at end of frame.

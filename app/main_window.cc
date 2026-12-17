@@ -69,6 +69,17 @@ namespace piper::studio
         return abs.parent_path().string();
     }
 
+    // Empty when `path` can be opened.
+    std::string open_file_blocker(std::string const& path)
+    {
+        std::error_code ec;
+        if (not std::filesystem::exists(path, ec))
+        {
+            return "File not found";
+        }
+        return {};
+    }
+
     std::vector<std::string> scan_system_fonts()
     {
         std::vector<std::filesystem::path> roots;
@@ -998,6 +1009,12 @@ namespace piper::studio
 
     bool MainWindow::load_file(std::string const& path)
     {
+        std::string const blocker = open_file_blocker(path);
+        if (not blocker.empty())
+        {
+            log(Diagnostic::Severity::Error, "Could not open " + path + ": " + blocker);
+            return false;
+        }
         std::ifstream f(path);
         if (not f.is_open())
         {
@@ -2459,6 +2476,8 @@ namespace piper::studio
             }
         }
 
+        bool const recent_was_open = recent_menu_open_;
+        recent_menu_open_ = false;
         if (ImGui::BeginMenuBar())
         {
             if (ImGui::BeginMenu("File"))
@@ -2487,15 +2506,29 @@ namespace piper::studio
                 ui::reason_tooltip(recent_reason);
                 if (recent_open)
                 {
-                    std::string to_open;
-                    for (auto const& path : recent_files_)
+                    recent_menu_open_ = true;
+                    if (not recent_was_open or recent_reasons_.size() != recent_files_.size())
                     {
+                        recent_reasons_.clear();
+                        for (auto const& path : recent_files_)
+                        {
+                            recent_reasons_.push_back(open_file_blocker(path));
+                        }
+                    }
+                    std::string to_open;
+                    for (std::size_t i = 0; i < recent_files_.size(); ++i)
+                    {
+                        std::string const& path = recent_files_[i];
                         std::string const label =
                             std::filesystem::path(path).filename().string();
+                        ImGui::PushID(int(i));
+                        ui::begin_greyed(recent_reasons_[i]);
                         if (ImGui::MenuItem(label.c_str(), path.c_str()))
                         {
                             to_open = path;
                         }
+                        ui::end_greyed(recent_reasons_[i]);
+                        ImGui::PopID();
                     }
                     ImGui::Separator();
                     if (ImGui::MenuItem("Clear list"))

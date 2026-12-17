@@ -83,7 +83,8 @@ the project root or from `build/`.
   latest warning or error of the log (click it to open the log).
 - **Greyed controls**. A control that cannot act right now is greyed,
   never hidden; hover it to read why (e.g. Run with errors, Align
-  with fewer than two nodes selected, Delete on the default profile).
+  with fewer than two nodes selected, Delete on the default profile,
+  an Open Recent entry whose file no longer exists).
 
 The side panel, the inspector and the Live dock are resizable (drag
 their splitters); each workspace keeps its own sizes for the session.
