@@ -87,6 +87,7 @@ TEST(Theme, ThrowsOnMalformedJson)
 TEST(Theme, ThrowsOnUnsupportedVersion)
 {
     EXPECT_THROW(load_theme_from_string(R"({"version": 1})"),  std::runtime_error);
+    EXPECT_THROW(load_theme_from_string(R"({"version": 4})"),  std::runtime_error);
     EXPECT_THROW(load_theme_from_string(R"({"version": 99})"), std::runtime_error);
 }
 
@@ -150,4 +151,107 @@ TEST(Theme, WrongTypeSectionFiresSchemaError)
 {
     auto loaded = load_theme_from_string(R"({"version": 2, "types": "oops"})");
     EXPECT_TRUE(any_of_kind(loaded.diagnostics, Diagnostic::Kind::SchemaError));
+}
+
+TEST(Theme, UiTokensLoad)
+{
+    std::string text = R"({
+        "version": 3,
+        "ui": {
+            "colors": { "panel": "#202224FF", "accent": "#0080FFFF" },
+            "tones":  { "bad": { "text": "#FF0000FF", "border": "#800000FF", "fill": "#200000FF" } },
+            "metrics": { "frame_rounding": 3.0, "frame_padding": [6, 2], "label_width": 90 }
+        }
+    })";
+    auto loaded = load_theme_from_string(text);
+    EXPECT_TRUE(loaded.diagnostics.empty());
+
+    UiTheme const& ui = loaded.theme.ui;
+    UiTheme const defaults;
+    EXPECT_EQ(ui.panel.value,         0x202224FFu);
+    EXPECT_EQ(ui.accent.value,        0x0080FFFFu);
+    EXPECT_EQ(ui.ink,                 defaults.ink);
+    EXPECT_EQ(ui.tone_bad.text.value,   0xFF0000FFu);
+    EXPECT_EQ(ui.tone_bad.border.value, 0x800000FFu);
+    EXPECT_EQ(ui.tone_bad.fill.value,   0x200000FFu);
+    EXPECT_EQ(ui.tone_ok.text,        defaults.tone_ok.text);
+    EXPECT_EQ(ui.frame_rounding,      3.0f);
+    EXPECT_EQ(ui.frame_padding[0],    6.0f);
+    EXPECT_EQ(ui.frame_padding[1],    2.0f);
+    EXPECT_EQ(ui.label_width,         90.0f);
+    EXPECT_EQ(ui.window_rounding,     defaults.window_rounding);
+}
+
+TEST(Theme, Version2LoadsWithUiDefaults)
+{
+    auto loaded = load_theme_from_string(R"({"version": 2, "canvas": {"bg": "#101010FF"}})");
+    EXPECT_TRUE(loaded.diagnostics.empty());
+    EXPECT_EQ(loaded.theme.canvas_bg.value, 0x101010FFu);
+    EXPECT_EQ(loaded.theme.ui.panel, UiTheme{}.panel);
+}
+
+TEST(Theme, UiSectionNeedsVersion3)
+{
+    auto loaded = load_theme_from_string(R"({"version": 2, "ui": {"colors": {"panel": "#202224FF"}}})");
+    EXPECT_TRUE(any_of_kind(loaded.diagnostics, Diagnostic::Kind::SchemaError));
+    EXPECT_EQ(loaded.theme.ui.panel, UiTheme{}.panel);
+}
+
+TEST(Theme, UnknownUiKeyFiresSchemaError)
+{
+    auto colour = load_theme_from_string(R"({"version": 3, "ui": {"colors": {"pannel": "#202224FF"}}})");
+    EXPECT_TRUE(any_of_kind(colour.diagnostics, Diagnostic::Kind::SchemaError));
+
+    auto tone = load_theme_from_string(R"({"version": 3, "ui": {"tones": {"busy": {"text": "#FFFFFFFF"}}}})");
+    EXPECT_TRUE(any_of_kind(tone.diagnostics, Diagnostic::Kind::SchemaError));
+
+    auto metric = load_theme_from_string(R"({"version": 3, "ui": {"metrics": {"rounding": 2}}})");
+    EXPECT_TRUE(any_of_kind(metric.diagnostics, Diagnostic::Kind::SchemaError));
+}
+
+TEST(Theme, MalformedUiMetricFiresSchemaError)
+{
+    auto number = load_theme_from_string(R"({"version": 3, "ui": {"metrics": {"frame_rounding": "5"}}})");
+    EXPECT_TRUE(any_of_kind(number.diagnostics, Diagnostic::Kind::SchemaError));
+    EXPECT_EQ(number.theme.ui.frame_rounding, UiTheme{}.frame_rounding);
+
+    auto pair = load_theme_from_string(R"({"version": 3, "ui": {"metrics": {"item_spacing": [8]}}})");
+    EXPECT_TRUE(any_of_kind(pair.diagnostics, Diagnostic::Kind::SchemaError));
+    EXPECT_EQ(pair.theme.ui.item_spacing, UiTheme{}.item_spacing);
+}
+
+TEST(Theme, OutOfRangeUiMetricKeepsTheDefault)
+{
+    auto alpha = load_theme_from_string(R"({"version": 3, "ui": {"metrics": {"disabled_alpha": 1.5}}})");
+    EXPECT_TRUE(any_of_kind(alpha.diagnostics, Diagnostic::Kind::SchemaError));
+    EXPECT_EQ(alpha.theme.ui.disabled_alpha, UiTheme{}.disabled_alpha);
+
+    auto size = load_theme_from_string(R"({"version": 3, "ui": {"metrics": {"scrollbar_size": -4}}})");
+    EXPECT_TRUE(any_of_kind(size.diagnostics, Diagnostic::Kind::SchemaError));
+    EXPECT_EQ(size.theme.ui.scrollbar_size, UiTheme{}.scrollbar_size);
+
+    auto pad = load_theme_from_string(R"({"version": 3, "ui": {"metrics": {"frame_padding": [6, -1]}}})");
+    EXPECT_TRUE(any_of_kind(pad.diagnostics, Diagnostic::Kind::SchemaError));
+    EXPECT_EQ(pad.theme.ui.frame_padding, UiTheme{}.frame_padding);
+
+    auto huge = load_theme_from_string(R"({"version": 3, "ui": {"metrics": {"border_size": 1e300}}})");
+    EXPECT_TRUE(any_of_kind(huge.diagnostics, Diagnostic::Kind::SchemaError));
+    EXPECT_EQ(huge.theme.ui.border_size, UiTheme{}.border_size);
+
+    auto valid = load_theme_from_string(R"({"version": 3, "ui": {"metrics": {"disabled_alpha": 1.0, "border_size": 0}}})");
+    EXPECT_TRUE(valid.diagnostics.empty());
+    EXPECT_EQ(valid.theme.ui.disabled_alpha, 1.0f);
+    EXPECT_EQ(valid.theme.ui.border_size, 0.0f);
+}
+
+TEST(Theme, DataThemeJsonMatchesUiDefaults)
+{
+    std::string path = std::string(PIPER_SOURCE_DIR) + "/data/theme.json";
+    UiTheme const& ui = load_theme(path).theme.ui;
+    UiTheme const defaults;
+    EXPECT_EQ(ui.panel,          defaults.panel);
+    EXPECT_EQ(ui.accent,         defaults.accent);
+    EXPECT_EQ(ui.tone_info.fill, defaults.tone_info.fill);
+    EXPECT_EQ(ui.tone_idle.fill, defaults.tone_idle.fill);
+    EXPECT_EQ(ui.item_spacing,   defaults.item_spacing);
 }

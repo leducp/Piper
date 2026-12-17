@@ -5,6 +5,8 @@
 
 #include "piper/app/minimap.h"
 
+#include "piper/app/ui.h"
+
 namespace piper::studio
 {
     void draw_minimap(Document& doc,
@@ -60,8 +62,9 @@ namespace piper::studio
         };
 
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRectFilled(mm_min, mm_max, IM_COL32(0x10, 0x10, 0x10, 0xC8), 4.0f);
-        dl->AddRect(mm_min, mm_max, IM_COL32(0x55, 0x55, 0x55, 0xFF), 4.0f);
+        ui::Palette const& palette = ui::palette();
+        dl->AddRectFilled(mm_min, mm_max, ImGui::GetColorU32(palette.bar, 0.8f), 4.0f);
+        dl->AddRect(mm_min, mm_max, palette.line, 4.0f);
 
         struct EdgePoints { ImVec2 right; ImVec2 left; };
         std::unordered_map<piper::NodeId, EdgePoints> anchors;
@@ -79,7 +82,7 @@ namespace piper::studio
             dl->AddRectFilled(tl, br, n.header_color);
         }
 
-        ImU32 const link_col = IM_COL32(0x80, 0x80, 0x80, 0xC0);
+        ImU32 const link_col = palette.dim;
         for (auto const& l : doc.graph.links())
         {
             auto from_it = anchors.find(l.from.node);
@@ -106,7 +109,7 @@ namespace piper::studio
             vp_min.y = std::clamp(vp_min.y, mm_min.y, mm_max.y);
             vp_max.x = std::clamp(vp_max.x, mm_min.x, mm_max.x);
             vp_max.y = std::clamp(vp_max.y, mm_min.y, mm_max.y);
-            dl->AddRect(vp_min, vp_max, IM_COL32(0xFF, 0xC0, 0x40, 0xFF),
+            dl->AddRect(vp_min, vp_max, palette.accent,
                         0.0f, 0, 1.5f);
         }
 

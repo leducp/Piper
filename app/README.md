@@ -25,7 +25,7 @@ the project root or from `build/`.
 |              +--------------------------------------+ (Edit,    |
 |              | Live dock (Run only)                 |  Run)     |
 +--------------+--------------------------------------+-----------+
-| <path>   running - 1000 Hz base tick - N ticks   * N problems   |
+| <path>  * running ...  (N problems)  x y zoom  * latest warning |
 ```
 
 - **Workspaces**. `F1` / `F2` / `F3` (or the toolbar tabs, or the
@@ -35,9 +35,10 @@ the project root or from `build/`.
   - **Run**: **Stages** with their live timing on the left, the
     **Live** dock under the canvas, and the **Inspector** collapsed
     on the right (`Ctrl+B` or its arrow opens it for live tuning).
-  - **Check**: the **Problems** list on the left, nothing else.
+  - **Check**: **Problems** and **Log** on the left, nothing else.
 - **Toolbar**. The green **Run** starts the live engine on the base
-  tick and switches to Run; **Stop** tears it down. **profile**
+  tick and switches to Run; **Stop** tears it down. Run is greyed
+  while the pipeline has errors. **profile**
   selects the active profile. **show stage** only dims the canvas
   around one stage; **cycle** steps the shown stage every 2 s and
   never runs anything.
@@ -67,10 +68,23 @@ the project root or from `build/`.
 - **Problems (Check)**. Lints and load diagnostics grouped as errors,
   warnings and info, each group shown or hidden with its count
   button. Each row names its node; click it to select and centre the
-  node.
-- **Status bar**. Current path (or `(unsaved)`), the run status, and
-  outside Check one problem count coloured by the worst severity;
-  click it to open Check.
+  node. Both are checked against the current graph: a load diagnostic
+  disappears once an edit resolves it (e.g. rewiring a mismatched
+  link) and returns on undo. What the loader dropped or repaired
+  (duplicate ids, skipped entries, a replaced default profile) is in
+  the log only, so it does not block Run.
+- **Log (Check)**. Messages of the session with their time: saves,
+  loads and every load diagnostic (with its file and pipeline), node
+  packs, theme reloads, engine build failures. **Copy**
+  puts them on the clipboard; **Clear** empties the list.
+- **Status bar**. Current path (or `(unsaved)`), the run status,
+  outside Check one problem count coloured by the worst severity
+  (click it to open Check), the cursor position and zoom, then the
+  latest warning or error of the log (click it to open the log).
+- **Greyed controls**. A control that cannot act right now is greyed,
+  never hidden; hover it to read why (e.g. Run with errors, Align
+  with fewer than two nodes selected, Delete on the default profile,
+  an Open Recent entry whose file no longer exists).
 
 The side panel, the inspector and the Live dock are resizable (drag
 their splitters); each workspace keeps its own sizes for the session.
@@ -97,7 +111,7 @@ their splitters); each workspace keeps its own sizes for the session.
 | `Ctrl+C` / `Ctrl+V`         | copy / paste selection (preserves cluster |
 |                             | shape relative to the cursor)             |
 | `Ctrl+Z` / `Ctrl+Shift+Z`   | undo / redo                               |
-| `Ctrl+S`                    | save (Save As if no path)                 |
+| `Ctrl+S`                    | save (asks for a path if none)            |
 | `Ctrl+Q`                    | quit                                      |
 | `F1` / `F2` / `F3`          | Edit / Run / Check workspace              |
 | `Ctrl+B`                    | toggle the inspector (Edit, Run)          |
@@ -113,6 +127,15 @@ ImGui's default keyboard navigation never claims them first.
 once a second. Edit the file (e.g. tweak `types.float` or add a
 `mode_colors.passthrough` entry), save, and the canvas restyles
 within a frame. See `docs/v2_format.md` for the full schema.
+
+Version 3 adds a `ui` section for the studio chrome: `colors`
+(surfaces, text, accent and status colours), `tones` (text, border
+and fill of the ok / warn / bad / info / idle pills and boxes) and
+`metrics` (rounding, padding, spacing, borders). Version 2 files
+still load with the default chrome. Unknown keys under `ui` are
+reported in the log, as are metrics out of range (e.g.
+`disabled_alpha` outside 0 to 1, a negative padding), which keep
+their default.
 
 ## Examples
 

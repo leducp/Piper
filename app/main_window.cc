@@ -25,6 +25,7 @@
 #include "piper/app/bundled_fonts.h"
 #include "piper/app/bundled_licenses.h"
 #include "piper/app/live_engine.h"
+#include "piper/app/load_diagnostics.h"
 #include "piper/app/minimap.h"
 #include "piper/app/panels/mode_picker.h"
 #include "piper/app/node_packs.h"
@@ -32,6 +33,7 @@
 #include "piper/app/settings.h"
 #include "piper/app/bundled_theme.h"
 #include "piper/app/theme_loader.h"
+#include "piper/app/ui.h"
 #include "piper/builtin_nodes.h"
 #include "piper/builtin_types.h"
 #include "piper/canvas/event.h"
@@ -65,6 +67,17 @@ namespace piper::studio
             return std::string{};
         }
         return abs.parent_path().string();
+    }
+
+    // Empty when `path` can be opened.
+    std::string open_file_blocker(std::string const& path)
+    {
+        std::error_code ec;
+        if (not std::filesystem::exists(path, ec))
+        {
+            return "File not found";
+        }
+        return {};
     }
 
     std::vector<std::string> scan_system_fonts()
@@ -106,7 +119,7 @@ namespace piper::studio
         return out;
     }
 
-    void MainWindow::align_selection(Document& doc, AlignMode mode)
+    std::vector<std::pair<NodeId, Point>> MainWindow::selected_node_positions(Document const& doc) const
     {
         std::vector<std::pair<NodeId, Point>> targets;
         targets.reserve(doc.editor.selection_ids().size());
@@ -118,10 +131,26 @@ namespace piper::studio
                 targets.emplace_back(n->id, n->pos);
             }
         }
-        if (targets.size() < 2)
+        return targets;
+    }
+
+    std::string MainWindow::arrange_blocker(Document const& doc, std::size_t needed) const
+    {
+        std::size_t const selected = selected_node_positions(doc).size();
+        if (selected >= needed)
+        {
+            return {};
+        }
+        return "Select at least " + std::to_string(needed) + " nodes (" + std::to_string(selected) + " selected)";
+    }
+
+    void MainWindow::align_selection(Document& doc, AlignMode mode)
+    {
+        if (not arrange_blocker(doc, 2).empty())
         {
             return;
         }
+        std::vector<std::pair<NodeId, Point>> const targets = selected_node_positions(doc);
 
         float min_x = targets.front().second.x;
         float max_x = min_x;
@@ -167,19 +196,11 @@ namespace piper::studio
 
     void MainWindow::distribute_selection(Document& doc, bool horizontal)
     {
-        std::vector<std::pair<NodeId, Point>> targets;
-        for (canvas::NodeId const cn : doc.editor.selection_ids())
-        {
-            Node const* n = doc.graph.find_node(NodeId(cn.v));
-            if (n != nullptr)
-            {
-                targets.emplace_back(n->id, n->pos);
-            }
-        }
-        if (targets.size() < 3)
+        if (not arrange_blocker(doc, 3).empty())
         {
             return;
         }
+        std::vector<std::pair<NodeId, Point>> targets = selected_node_positions(doc);
         std::sort(targets.begin(), targets.end(),
                   [horizontal](auto const& a, auto const& b)
                   {
@@ -259,21 +280,21 @@ namespace piper::studio
                 resolved_ids.push_back(d.node_id);
                 return true;
             };
-            std::size_t const before = doc->diagnostics.size();
-            doc->diagnostics.erase(
-                std::remove_if(doc->diagnostics.begin(),
-                                doc->diagnostics.end(),
+            std::size_t const before = doc->load_diagnostics.size();
+            doc->load_diagnostics.erase(
+                std::remove_if(doc->load_diagnostics.begin(),
+                                doc->load_diagnostics.end(),
                                 remove_resolved),
-                doc->diagnostics.end());
+                doc->load_diagnostics.end());
             for (NodeId id : resolved_ids)
             {
                 Node const* n = doc->graph.find_node(id);
                 if (n == nullptr) { continue; }
                 NodeType const* spec = registry_.find(n->type);
                 if (spec == nullptr) { continue; }
-                piper::v2::check_attribute_drift(*n, *spec, doc->diagnostics);
+                piper::v2::check_attribute_drift(*n, *spec, doc->load_diagnostics);
             }
-            if (doc->diagnostics.size() != before
+            if (doc->load_diagnostics.size() != before
                 or not resolved_ids.empty())
             {
                 doc->lint_dirty = true;
@@ -309,13 +330,9 @@ namespace piper::studio
         save_settings(s);
     }
 
-    void MainWindow::push_toast(ToastLevel level, std::string message)
+    void MainWindow::log(Diagnostic::Severity severity, std::string message)
     {
-        Toast t;
-        t.level   = level;
-        t.message = std::move(message);
-        t.spawned = std::chrono::steady_clock::now();
-        toasts_.push_back(std::move(t));
+        log_.add(severity, std::move(message));
     }
 
     MainWindow::MainWindow(float dpi_scale)
@@ -340,17 +357,17 @@ namespace piper::studio
             NodePackLoadResult const r = auto_load_node_packs(registry_);
             if (r.added > 0)
             {
-                push_toast(ToastLevel::Info,
-                           "Loaded " + std::to_string(r.added)
-                               + " external node type(s)");
+                log(Diagnostic::Severity::Info,
+                    "Loaded " + std::to_string(r.added)
+                    + " external node type(s)");
             }
             for (auto const& w : r.warnings)
             {
-                push_toast(ToastLevel::Warn, w);
+                log(Diagnostic::Severity::Warning, w);
             }
             for (auto const& e : r.errors)
             {
-                push_toast(ToastLevel::Error, e);
+                log(Diagnostic::Severity::Error, e);
             }
         }
         try_load_theme();
@@ -374,9 +391,9 @@ namespace piper::studio
             std::error_code ec;
             if (not std::filesystem::exists(theme_.font_path, ec))
             {
-                push_toast(ToastLevel::Warn,
-                           "Saved font '" + theme_.font_path
-                               + "' not found, using default");
+                log(Diagnostic::Severity::Warning,
+                    "Saved font '" + theme_.font_path
+                    + "' not found, using default");
                 theme_.font_path.clear();
                 Settings cleared;
                 cleared.font_path = theme_.font_path;
@@ -906,42 +923,43 @@ namespace piper::studio
             ImGui::Text("Node: %s", node->name.c_str());
             ImGui::Separator();
 
-            if (ImGui::BeginMenu("Set stage"))
+            std::string const stage_reason = stages_blocker(*dp);
+            bool const stage_open = ImGui::BeginMenu("Set stage", stage_reason.empty());
+            ui::reason_tooltip(stage_reason);
+            if (stage_open)
             {
-                if (dp->graph.stages().empty())
+                bool const unset_sel = node->stage.empty();
+                if (ImGui::MenuItem("(unset)", nullptr, unset_sel)
+                    and not unset_sel)
                 {
-                    ImGui::TextDisabled("(no stages defined)");
+                    dp->command_stack.push(std::make_unique<SetNodeStageCommand>(
+                        node->id, std::string{}), dp->graph);
+                    dp->dirty      = true;
+                    dp->lint_dirty = true;
+                    dp->adapter.rebuild();
                 }
-                else
+                for (auto const& s : dp->graph.stages())
                 {
-                    bool const unset_sel = node->stage.empty();
-                    if (ImGui::MenuItem("(unset)", nullptr, unset_sel)
-                        and not unset_sel)
+                    bool const sel = (s.name == node->stage);
+                    if (ImGui::MenuItem(s.name.c_str(), nullptr, sel)
+                        and not sel)
                     {
                         dp->command_stack.push(std::make_unique<SetNodeStageCommand>(
-                            node->id, std::string{}), dp->graph);
+                            node->id, s.name), dp->graph);
                         dp->dirty      = true;
                         dp->lint_dirty = true;
                         dp->adapter.rebuild();
-                    }
-                    for (auto const& s : dp->graph.stages())
-                    {
-                        bool const sel = (s.name == node->stage);
-                        if (ImGui::MenuItem(s.name.c_str(), nullptr, sel)
-                            and not sel)
-                        {
-                            dp->command_stack.push(std::make_unique<SetNodeStageCommand>(
-                                node->id, s.name), dp->graph);
-                            dp->dirty      = true;
-                            dp->lint_dirty = true;
-                            dp->adapter.rebuild();
-                        }
                     }
                 }
                 ImGui::EndMenu();
             }
 
-            if (not dp->active_profile.empty())
+            if (dp->active_profile.empty())
+            {
+                ImGui::BeginMenu("Set mode", false);
+                ui::reason_tooltip("No active profile: add one under Profiles (Edit, F1)");
+            }
+            else
             {
                 std::string current_mode;
                 for (auto const& mp : dp->graph.profiles())
@@ -991,10 +1009,16 @@ namespace piper::studio
 
     bool MainWindow::load_file(std::string const& path)
     {
+        std::string const blocker = open_file_blocker(path);
+        if (not blocker.empty())
+        {
+            log(Diagnostic::Severity::Error, "Could not open " + path + ": " + blocker);
+            return false;
+        }
         std::ifstream f(path);
         if (not f.is_open())
         {
-            std::fprintf(stderr, "could not open %s\n", path.c_str());
+            log(Diagnostic::Severity::Error, "Could not open " + path);
             return false;
         }
         std::ostringstream buf;
@@ -1007,19 +1031,19 @@ namespace piper::studio
         catch (std::exception const& e)
         {
             std::fprintf(stderr, "load failed: %s\n", e.what());
-            push_toast(ToastLevel::Error,
-                       std::string{"Load failed: "} + e.what());
+            log(Diagnostic::Severity::Error,
+                std::string{"Load failed: "} + e.what());
             return false;
         }
 
         if (bundle.pipelines.empty())
         {
             std::fprintf(stderr, "load: %s contained no pipelines\n", path.c_str());
-            push_toast(ToastLevel::Warn,
-                       std::string{"'"} + path + "' contained no pipelines");
+            log(Diagnostic::Severity::Warning,
+                std::string{"'"} + path + "' contained no pipelines");
             for (auto const& d : bundle.diagnostics)
             {
-                std::fprintf(stderr, "diagnostic: %s\n", d.message.c_str());
+                log(d.severity(), path + ": " + d.message);
             }
             return false;
         }
@@ -1050,7 +1074,16 @@ namespace piper::studio
             }
 
             target->graph         = std::move(p.graph);
-            target->diagnostics   = std::move(p.diagnostics);
+            target->load_diagnostics.clear();
+            for (auto const& d : p.diagnostics)
+            {
+                if (describes_graph(d.kind))
+                {
+                    target->load_diagnostics.push_back(d);
+                }
+            }
+            target->diagnostics   = target->load_diagnostics;
+            target->lint_dirty    = true;
             target->loaded_path   = path;
             target->pipeline_name = std::move(p.name);
             target->dirty         = false;
@@ -1063,19 +1096,19 @@ namespace piper::studio
             target->adapter.rebuild();
             target->editor.request_fit();
 
-            for (auto const& d : target->diagnostics)
+            std::string source = path;
+            if (not target->pipeline_name.empty())
             {
-                if (d.kind == Diagnostic::Kind::LabelClusterRepaired)
-                {
-                    push_toast(ToastLevel::Info, d.message);
-                    continue;
-                }
-                std::fprintf(stderr, "diagnostic: %s\n", d.message.c_str());
+                source += " [" + target->pipeline_name + "]";
+            }
+            for (auto const& d : p.diagnostics)
+            {
+                log(d.severity(), source + ": " + d.message);
             }
         }
         for (auto const& d : bundle.diagnostics)
         {
-            std::fprintf(stderr, "bundle diagnostic: %s\n", d.message.c_str());
+            log(d.severity(), path + ": " + d.message);
         }
         touch_recent_file(path);
         return true;
@@ -1103,25 +1136,25 @@ namespace piper::studio
                 theme_mtime_ = std::filesystem::last_write_time(p, ec);
                 for (auto const& d : result.diagnostics)
                 {
-                    std::fprintf(stderr, "theme: %s\n", d.message.c_str());
+                    log(Diagnostic::Severity::Warning, std::string{"Theme "} + p + ": " + d.message);
                 }
                 return;
             }
             catch (std::exception const& e)
             {
-                std::fprintf(stderr, "theme load (%s) failed: %s\n", p, e.what());
+                log(Diagnostic::Severity::Error, std::string{"Theme "} + p + " not loaded: " + e.what());
             }
         }
         auto result = piper::load_theme_from_string(bundled_theme());
         theme_ = std::move(result.theme);
-        std::fprintf(stderr, "theme: no data/theme.json found, using the bundled theme\n");
+        log(Diagnostic::Severity::Info, "No data/theme.json found: using the bundled theme");
     }
 
     void MainWindow::apply_current_theme()
     {
         canvas_style_  = canvas::Style{};
         canvas_layout_ = canvas::LayoutMetrics{};
-        apply_theme(theme_, canvas_style_, ImGui::GetStyle());
+        apply_theme(theme_, canvas_style_, ImGui::GetStyle(), dpi_scale_);
 
         canvas_style_.grid_spacing         *= dpi_scale_;
         canvas_style_.node_rounding        *= dpi_scale_;
@@ -1194,14 +1227,13 @@ namespace piper::studio
             }
             for (auto const& d : result.diagnostics)
             {
-                std::fprintf(stderr, "theme reload: %s\n", d.message.c_str());
+                log(Diagnostic::Severity::Warning, "Theme reload: " + d.message);
             }
         }
         catch (std::exception const& e)
         {
-            std::fprintf(stderr, "theme reload failed: %s\n", e.what());
-            push_toast(ToastLevel::Error,
-                       std::string{"Theme reload failed: "} + e.what());
+            log(Diagnostic::Severity::Error,
+                std::string{"Theme reload failed: "} + e.what());
         }
     }
 
@@ -1362,13 +1394,22 @@ namespace piper::studio
         return true;
     }
 
+    std::string MainWindow::stages_blocker(Document const& doc) const
+    {
+        if (doc.graph.stages().empty())
+        {
+            return "This pipeline has no stages";
+        }
+        return {};
+    }
+
     void MainWindow::goto_next_stage(Document& doc)
     {
-        auto const& stages = doc.graph.stages();
-        if (stages.empty())
+        if (not stages_blocker(doc).empty())
         {
             return;
         }
+        auto const& stages = doc.graph.stages();
         int idx = -1;
         for (std::size_t i = 0; i < stages.size(); ++i)
         {
@@ -1390,11 +1431,11 @@ namespace piper::studio
 
     void MainWindow::goto_prev_stage(Document& doc)
     {
-        auto const& stages = doc.graph.stages();
-        if (stages.empty())
+        if (not stages_blocker(doc).empty())
         {
             return;
         }
+        auto const& stages = doc.graph.stages();
         int idx = -1;
         for (std::size_t i = 0; i < stages.size(); ++i)
         {
@@ -1443,11 +1484,9 @@ namespace piper::studio
         }
         else if (doc.probe_history.empty())
         {
-            ImGui::PushTextWrapPos(0.0f);
-            ImGui::TextDisabled("Click Run on the toolbar to start the engine. This panel "
-                                "drives every named external input and plots every named "
-                                "external output.");
-            ImGui::PopTextWrapPos();
+            ui::note("Click Run on the toolbar to start the engine. This panel "
+                     "drives every named external input and plots every named "
+                     "external output.");
             return;
         }
         else
@@ -1685,12 +1724,10 @@ namespace piper::studio
         LiveTimeline& timeline = doc.live_timeline;
         double const tick_s = to_seconds(timeline.tick_period());
 
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted("base tick");
-        ImGui::SameLine();
+        ui::row("base tick");
         float period_ms = static_cast<float>(tick_s * 1000.0);
         ImGui::SetNextItemWidth(90.0f * dpi_scale_);
-        if (ImGui::DragFloat("ms##base_tick", &period_ms, 0.01f, 0.1f, 100.0f, "%.2f",
+        if (ImGui::DragFloat("##base_tick", &period_ms, 0.01f, 0.1f, 100.0f, "%.2f ms",
                              ImGuiSliderFlags_AlwaysClamp))
         {
             timeline.set_tick_period(
@@ -1700,7 +1737,7 @@ namespace piper::studio
                               "Step::now() advances by one base tick per tick; the dt\n"
                               "member of time-stepped nodes is not tied to it.");
         ImGui::SameLine();
-        ImGui::TextDisabled("%s", format_rate(1.0 / tick_s).c_str());
+        ui::muted(format_rate(1.0 / tick_s).c_str());
 
         int index = 0;
         for (auto const& stage : doc.graph.stages())
@@ -1710,7 +1747,8 @@ namespace piper::studio
             StageTiming timing = timeline.timing(stage.name);
 
             ImGui::Spacing();
-            ImGui::TextDisabled("%d", index);
+            ImGui::Separator();
+            ui::muted(std::to_string(index).c_str());
             ImGui::SameLine();
             ImVec2 const p  = ImGui::GetCursorScreenPos();
             float  const sz = ImGui::GetTextLineHeight() * 0.7f;
@@ -1724,18 +1762,16 @@ namespace piper::studio
 
             float const field_w = 56.0f * dpi_scale_;
             bool changed = false;
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextDisabled("every");
-            ImGui::SameLine();
+            ui::row("every");
             ImGui::SetNextItemWidth(field_w);
             changed |= ImGui::InputInt("##every", &timing.period, 0, 0);
+            ImGui::SetItemTooltip("Base ticks between two runs");
             ImGui::SameLine();
-            ImGui::TextDisabled("+/-");
+            ui::muted("+/-");
             ImGui::SameLine();
             ImGui::SetNextItemWidth(field_w);
             changed |= ImGui::InputInt("##jitter", &timing.jitter, 0, 0);
-            ImGui::SameLine();
-            ImGui::TextDisabled("ticks");
+            ImGui::SetItemTooltip("Each run is drawn within this many base ticks of its nominal time");
             if (changed)
             {
                 timeline.set_timing(stage.name, timing);
@@ -1743,22 +1779,25 @@ namespace piper::studio
             }
 
             double const period_s = tick_s * timing.period;
+            char rate[96];
             if (timing.jitter > 0)
             {
-                ImGui::TextDisabled("%s (every %.4g ms +/- %.4g ms)",
-                                    format_rate(1.0 / period_s).c_str(), period_s * 1000.0,
-                                    tick_s * timing.jitter * 1000.0);
+                std::snprintf(rate, sizeof(rate), "%s (every %.4g ms +/- %.4g ms)",
+                              format_rate(1.0 / period_s).c_str(), period_s * 1000.0,
+                              tick_s * timing.jitter * 1000.0);
             }
             else
             {
-                ImGui::TextDisabled("%s (every %.4g ms)",
-                                    format_rate(1.0 / period_s).c_str(), period_s * 1000.0);
+                std::snprintf(rate, sizeof(rate), "%s (every %.4g ms)",
+                              format_rate(1.0 / period_s).c_str(), period_s * 1000.0);
             }
+            ui::row("rate");
+            ImGui::TextUnformatted(rate);
             ImGui::PopID();
         }
         if (doc.graph.stages().empty())
         {
-            ImGui::TextDisabled("(no stages)");
+            ui::muted("(no stages)");
         }
     }
 
@@ -1792,11 +1831,13 @@ namespace piper::studio
         if (not r.ok)
         {
             std::string msg = failure;
+            char const* separator = " ";
             for (auto const& d : r.diagnostics)
             {
-                msg += "\n  - " + d.message;
+                msg += separator + d.message;
+                separator = "; ";
             }
-            push_toast(ToastLevel::Error, msg);
+            log(Diagnostic::Severity::Error, msg);
             stop_live_engine(doc);
             return false;
         }
@@ -1836,8 +1877,8 @@ namespace piper::studio
             return true;
         }
         stop_live_engine(doc);
-        push_toast(ToastLevel::Error,
-                   "live engine stopped: profile '" + doc.active_profile + "' failed: " + failure);
+        log(Diagnostic::Severity::Error,
+            "Live engine stopped: profile '" + doc.active_profile + "' failed: " + failure);
         return false;
     }
 
@@ -1848,7 +1889,13 @@ namespace piper::studio
             stop_live_engine(doc);
             return;
         }
-        if (not build_live_engine(doc, "engine build failed:"))
+        std::string const blocked = run_blocker(doc);
+        if (not blocked.empty())
+        {
+            log(Diagnostic::Severity::Warning, "Run refused: " + blocked);
+            return;
+        }
+        if (not build_live_engine(doc, "Engine build failed:"))
         {
             return;
         }
@@ -1883,7 +1930,7 @@ namespace piper::studio
         // Graph edits trigger a rebuild, resetting integrals and filter history.
         if (doc.command_stack.revision() != doc.engine_built_revision)
         {
-            if (not build_live_engine(doc, "live engine rebuild failed:"))
+            if (not build_live_engine(doc, "Live engine rebuild failed, run stopped:"))
             {
                 return;
             }
@@ -2002,6 +2049,7 @@ namespace piper::studio
 
     void MainWindow::recompute_lints(Document& doc)
     {
+        doc.diagnostics = still_applying(doc.load_diagnostics, doc.graph, registry_);
         doc.lint_diagnostics.clear();
 
         std::set<std::pair<NodeId, std::string>> connected;
@@ -2167,6 +2215,23 @@ namespace piper::studio
         doc.adapter.rebuild();
     }
 
+    bool MainWindow::save(Document& doc)
+    {
+        if (not doc.loaded_path.empty())
+        {
+            return save_to(doc, doc.loaded_path);
+        }
+        auto picked = pfd::save_file(
+            "Save Piper file as",
+            dialog_start_dir(doc.loaded_path),
+            { "Piper graphs", "*.piper", "All files", "*" }).result();
+        if (picked.empty())
+        {
+            return false;
+        }
+        return save_to(doc, picked);
+    }
+
     bool MainWindow::save_to(Document& doc, std::string const& path)
     {
         if (path.empty())
@@ -2200,15 +2265,13 @@ namespace piper::studio
             std::ofstream f(tmp_path);
             if (not f.is_open())
             {
-                std::fprintf(stderr, "could not open %s for writing\n",
-                             tmp_path.string().c_str());
+                log(Diagnostic::Severity::Error, "Save failed: could not open " + tmp_path.string() + " for writing");
                 return false;
             }
             f << json;
             if (not f)
             {
-                std::fprintf(stderr, "write to %s failed\n",
-                             tmp_path.string().c_str());
+                log(Diagnostic::Severity::Error, "Save failed: could not write " + tmp_path.string());
                 return false;
             }
         }
@@ -2222,8 +2285,8 @@ namespace piper::studio
             std::filesystem::rename(target, bak_path, ec);
             if (ec)
             {
-                std::fprintf(stderr, "backup of %s failed: %s\n",
-                             target.string().c_str(), ec.message().c_str());
+                log(Diagnostic::Severity::Warning,
+                    "No backup of " + target.string() + " before saving: " + ec.message());
                 ec.clear();
             }
         }
@@ -2233,11 +2296,11 @@ namespace piper::studio
             std::string const msg = "rename " + tmp_path.string() + " -> "
                                   + target.string() + " failed: " + ec.message();
             std::fprintf(stderr, "%s\n", msg.c_str());
-            push_toast(ToastLevel::Error, "Save failed: " + ec.message());
+            log(Diagnostic::Severity::Error, "Save failed: " + ec.message());
             return false;
         }
 
-        push_toast(ToastLevel::Info, "Saved " + target.filename().string());
+        log(Diagnostic::Severity::Info, "Saved " + target.filename().string());
         doc.loaded_path = path;
         doc.dirty       = false;
         autosave_remove(doc);
@@ -2377,6 +2440,9 @@ namespace piper::studio
         ImGuiViewport const* vp = ImGui::GetMainViewport();
         ImGui::SetNextWindowPos(vp->WorkPos);
         ImGui::SetNextWindowSize(vp->WorkSize);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{ ui::scaled(8.0f), ui::scaled(6.0f) });
         ImGui::Begin("##piper_root",
                      nullptr,
                      ImGuiWindowFlags_NoTitleBar     |
@@ -2385,6 +2451,7 @@ namespace piper::studio
                      ImGuiWindowFlags_NoCollapse     |
                      ImGuiWindowFlags_NoBringToFrontOnFocus |
                      ImGuiWindowFlags_MenuBar);
+        ImGui::PopStyleVar(3);
 
         // Resolve any pending quit attempt now that we're inside the
         // root window scope: ImGui::OpenPopup needs a current window
@@ -2409,6 +2476,8 @@ namespace piper::studio
             }
         }
 
+        bool const recent_was_open = recent_menu_open_;
+        recent_menu_open_ = false;
         if (ImGui::BeginMenuBar())
         {
             if (ImGui::BeginMenu("File"))
@@ -2428,17 +2497,38 @@ namespace piper::studio
                         load_file(picked.front());
                     }
                 }
-                if (ImGui::BeginMenu("Open Recent", not recent_files_.empty()))
+                std::string recent_reason;
+                if (recent_files_.empty())
                 {
-                    std::string to_open;
-                    for (auto const& path : recent_files_)
+                    recent_reason = "No recent files";
+                }
+                bool const recent_open = ImGui::BeginMenu("Open Recent", recent_reason.empty());
+                ui::reason_tooltip(recent_reason);
+                if (recent_open)
+                {
+                    recent_menu_open_ = true;
+                    if (not recent_was_open or recent_reasons_.size() != recent_files_.size())
                     {
+                        recent_reasons_.clear();
+                        for (auto const& path : recent_files_)
+                        {
+                            recent_reasons_.push_back(open_file_blocker(path));
+                        }
+                    }
+                    std::string to_open;
+                    for (std::size_t i = 0; i < recent_files_.size(); ++i)
+                    {
+                        std::string const& path = recent_files_[i];
                         std::string const label =
                             std::filesystem::path(path).filename().string();
+                        ImGui::PushID(int(i));
+                        ui::begin_greyed(recent_reasons_[i]);
                         if (ImGui::MenuItem(label.c_str(), path.c_str()))
                         {
                             to_open = path;
                         }
+                        ui::end_greyed(recent_reasons_[i]);
+                        ImGui::PopID();
                     }
                     ImGui::Separator();
                     if (ImGui::MenuItem("Clear list"))
@@ -2454,10 +2544,9 @@ namespace piper::studio
                         load_file(to_open);
                     }
                 }
-                bool const save_enabled = not doc.loaded_path.empty();
-                if (ImGui::MenuItem("Save", "Ctrl+S", false, save_enabled))
+                if (ImGui::MenuItem("Save", "Ctrl+S"))
                 {
-                    save_to(doc, doc.loaded_path);
+                    save(doc);
                 }
                 if (ImGui::MenuItem("Save As..."))
                 {
@@ -2483,24 +2572,24 @@ namespace piper::studio
                             load_node_pack(picked.front(), registry_);
                         if (r.added > 0)
                         {
-                            push_toast(ToastLevel::Info,
-                                       "Loaded " + std::to_string(r.added)
-                                           + " node type(s)");
+                            log(Diagnostic::Severity::Info,
+                                "Loaded " + std::to_string(r.added)
+                                + " node type(s)");
                             refresh_after_pack_load();
                         }
                         if (r.skipped > 0)
                         {
-                            push_toast(ToastLevel::Warn,
-                                       std::to_string(r.skipped)
-                                           + " duplicate type(s) skipped");
+                            log(Diagnostic::Severity::Warning,
+                                std::to_string(r.skipped)
+                                + " duplicate type(s) skipped");
                         }
                         for (auto const& w : r.warnings)
                         {
-                            push_toast(ToastLevel::Warn, w);
+                            log(Diagnostic::Severity::Warning, w);
                         }
                         for (auto const& e : r.errors)
                         {
-                            push_toast(ToastLevel::Error, e);
+                            log(Diagnostic::Severity::Error, e);
                         }
                     }
                 }
@@ -2520,9 +2609,10 @@ namespace piper::studio
             if (ImGui::BeginMenu("Edit"))
             {
                 Document* d = active();
-                bool const have_sel =
-                    d != nullptr and d->editor.selection_ids().size() >= 2;
-                if (ImGui::BeginMenu("Align", have_sel))
+                std::string const align_reason = arrange_blocker(*d, 2);
+                bool const align_open = ImGui::BeginMenu("Align", align_reason.empty());
+                ui::reason_tooltip(align_reason);
+                if (align_open)
                 {
                     if (ImGui::MenuItem("Left"))                { align_selection(*d, AlignMode::Left);    }
                     if (ImGui::MenuItem("Right"))               { align_selection(*d, AlignMode::Right);   }
@@ -2533,9 +2623,10 @@ namespace piper::studio
                     if (ImGui::MenuItem("Center vertically"))   { align_selection(*d, AlignMode::CenterV); }
                     ImGui::EndMenu();
                 }
-                bool const can_distribute =
-                    d != nullptr and d->editor.selection_ids().size() >= 3;
-                if (ImGui::BeginMenu("Distribute", can_distribute))
+                std::string const distribute_reason = arrange_blocker(*d, 3);
+                bool const distribute_open = ImGui::BeginMenu("Distribute", distribute_reason.empty());
+                ui::reason_tooltip(distribute_reason);
+                if (distribute_open)
                 {
                     if (ImGui::MenuItem("Horizontally")) { distribute_selection(*d, true);  }
                     if (ImGui::MenuItem("Vertically"))   { distribute_selection(*d, false); }
@@ -2558,16 +2649,17 @@ namespace piper::studio
                     set_workspace(Workspace::Check);
                 }
                 ImGui::Separator();
-                bool const has_inspector = workspace_ != Workspace::Check;
+                std::string const inspector_reason = inspector_blocker();
                 bool inspector_open = false;
-                if (has_inspector)
+                if (inspector_reason.empty())
                 {
                     inspector_open = layouts_[std::size_t(workspace_)].inspector_open;
                 }
-                if (ImGui::MenuItem("Inspector", "Ctrl+B", inspector_open, has_inspector))
+                if (ImGui::MenuItem("Inspector", "Ctrl+B", inspector_open, inspector_reason.empty()))
                 {
                     toggle_inspector();
                 }
+                ui::reason_tooltip(inspector_reason);
                 if (Document* d = active(); d != nullptr)
                 {
                     if (ImGui::MenuItem("Fit view", "F"))
@@ -2752,18 +2844,7 @@ namespace piper::studio
                     ImGui::Separator();
                     if (ImGui::Button("Save"))
                     {
-                        if (cd.loaded_path.empty())
-                        {
-                            auto picked = pfd::save_file(
-                                "Save Piper file as",
-                                dialog_start_dir(cd.loaded_path),
-                                { "Piper graphs", "*.piper", "All files", "*" }).result();
-                            if (not picked.empty() and save_to(cd, picked))
-                            {
-                                pending_close_idx_ = confirm_close_idx_;
-                            }
-                        }
-                        else if (save_to(cd, cd.loaded_path))
+                        if (save(cd))
                         {
                             pending_close_idx_ = confirm_close_idx_;
                         }
@@ -2887,21 +2968,7 @@ namespace piper::studio
         if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S,
                             ImGuiInputFlags_RouteAlways))
         {
-            if (adoc.loaded_path.empty())
-            {
-                auto picked = pfd::save_file(
-                    "Save Piper file as",
-                    dialog_start_dir(adoc.loaded_path),
-                    { "Piper graphs", "*.piper", "All files", "*" }).result();
-                if (not picked.empty())
-                {
-                    save_to(adoc, picked);
-                }
-            }
-            else
-            {
-                save_to(adoc, adoc.loaded_path);
-            }
+            save(adoc);
         }
 
         if (font_picker_open_)
@@ -3276,7 +3343,7 @@ namespace piper::studio
                     std::filesystem::path(to_open).filename().string();
                 if (load_file(to_open))
                 {
-                    push_toast(ToastLevel::Info, "Recovered " + fname);
+                    log(Diagnostic::Severity::Info, "Recovered " + fname);
                     // Only drop the autosave once its contents are safely
                     // loaded -- a failed load must keep the sole copy.
                     std::error_code ec;
@@ -3291,8 +3358,8 @@ namespace piper::studio
                 }
                 else
                 {
-                    push_toast(ToastLevel::Error,
-                               "Could not recover " + fname + " -- autosave kept");
+                    log(Diagnostic::Severity::Error,
+                        "Could not recover " + fname + " -- autosave kept");
                 }
             }
             if (not to_discard.empty())
@@ -3715,66 +3782,6 @@ namespace piper::studio
             // Click-outside dismiss: persist the typed name.
             commit_label_rename();
             close_label_popup();
-        }
-
-        // ----- Toast stack (bottom-right) -----
-        {
-            constexpr auto ttl   = std::chrono::milliseconds{3500};
-            constexpr auto fade  = std::chrono::milliseconds{600};
-            auto const now       = std::chrono::steady_clock::now();
-            toasts_.erase(
-                std::remove_if(toasts_.begin(), toasts_.end(),
-                               [&](Toast const& t)
-                               {
-                                   return now - t.spawned > ttl;
-                               }),
-                toasts_.end());
-
-            ImGuiViewport const* toast_vp = ImGui::GetMainViewport();
-            float const margin = 12.0f;
-            float       y      = toast_vp->WorkPos.y + toast_vp->WorkSize.y - margin;
-            for (std::size_t i = 0; i < toasts_.size(); ++i)
-            {
-                Toast const& t   = toasts_[toasts_.size() - 1 - i];
-                auto const   age = now - t.spawned;
-                float        alpha = 1.0f;
-                if (age > ttl - fade)
-                {
-                    auto const remaining = ttl - age;
-                    alpha = float(remaining.count()) / float(fade.count());
-                    if (alpha < 0.0f) { alpha = 0.0f; }
-                }
-
-                ImVec4 bg{ 0.18f, 0.18f, 0.18f, 0.95f * alpha };
-                if (t.level == ToastLevel::Warn)
-                {
-                    bg = ImVec4{ 0.40f, 0.30f, 0.10f, 0.95f * alpha };
-                }
-                else if (t.level == ToastLevel::Error)
-                {
-                    bg = ImVec4{ 0.45f, 0.15f, 0.15f, 0.95f * alpha };
-                }
-
-                ImGui::PushStyleColor(ImGuiCol_WindowBg, bg);
-                ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
-                std::string const id = "##toast_" + std::to_string(i);
-                ImGui::SetNextWindowBgAlpha(0.95f * alpha);
-                ImGui::SetNextWindowPos(ImVec2{ toast_vp->WorkPos.x + toast_vp->WorkSize.x - margin, y },
-                                        ImGuiCond_Always, ImVec2{ 1.0f, 1.0f });
-                ImGui::Begin(id.c_str(), nullptr,
-                             ImGuiWindowFlags_NoDecoration
-                             | ImGuiWindowFlags_AlwaysAutoResize
-                             | ImGuiWindowFlags_NoSavedSettings
-                             | ImGuiWindowFlags_NoFocusOnAppearing
-                             | ImGuiWindowFlags_NoNav
-                             | ImGuiWindowFlags_NoInputs);
-                ImGui::TextUnformatted(t.message.c_str());
-                ImVec2 const sz = ImGui::GetWindowSize();
-                ImGui::End();
-                ImGui::PopStyleVar();
-                ImGui::PopStyleColor();
-                y -= sz.y + 6.0f;
-            }
         }
 
         process_pending_close();
