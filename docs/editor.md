@@ -20,28 +20,46 @@ selection and its view stay the same.
 
 ## Edit a member value
 
-1. In **Edit**, select `kp_bank` in the canvas. Under **Members**, the `value`
-   field is the default (`1.0`). The row labeled `tight` overrides it with
-   `5.0`.
-2. Change the `tight` override to `3.0` and press **Enter**. Run the pipeline
-   in the `tight` profile and change `command` in **Live** to see the effect.
-   The `loose` mode still uses the default.
+1. In **Edit**, select `kp_bank` in the canvas. In the **Inspector**,
+   **Mode in profile tight** shows the node's mode in the active profile and a
+   table with one row per member and one column per mode. The `tight` column
+   is highlighted: `tight` gives `value` `5.0`. The `loose` cell is empty, so
+   `loose` uses the default, shown under **Members** (`1.0`).
+2. Change the `tight` cell to `3.0` and press **Enter**. Run the pipeline in
+   the `tight` profile and change `command` in **Live** to see the effect.
 
-To add an override, use **+ value for mode** under the member. Piper starts
-the override with the current default. To add another mode to this node,
-enter its name under **Modes** and click **Add mode**.
+Clear a cell and press **Enter** to fall back to the default. To add another
+mode to this node, enter its name under **Modes** and click **Add mode**.
 
 ## Choose a mode in a profile
 
-In **Edit**, expand `loose` under **Profiles**. In the `kp_bank` row, select the `tight`
-mode. Activating `loose` now gives `kp_bank` the `tight` value while `ki_bank`
-and `kd_bank` still use `loose`. You can also edit a selected node's mode for
-the active profile in the **Inspector**.
+In **Edit**, each card under **Profiles** describes its profile relative to
+the ★ default, for example `loose — kp_bank: loose (value = 1.0); ...`, and
+lists the nodes it disables. Hover a card to outline the nodes it changes on
+the canvas.
 
-- **Set active** switches the current profile. The toolbar dropdown does the
-  same thing.
-- **Set default** chooses the startup profile saved in the pipeline file.
+In the `loose` card, set `kp_bank` to `tight`. Running `loose` now gives
+`kp_bank` the `tight` value while `ki_bank` and `kd_bank` still use `loose`.
+Every dropdown also offers `disable (not run)`: the engine skips the node and
+its outputs hold their last value. You can always set a disabled node back.
+
+- The cards list the nodes whose mode differs between profiles. **Show all
+  nodes** lists every node; **Add node to profiles...** adds one.
+- **★ Make default** chooses the startup profile saved in the pipeline file;
+  the other cards are then described relative to it.
+- **Duplicate** adds a copy of the profile; **Delete** removes it, except the
+  default.
 - **Add profile** creates a profile with each node's first mode selected.
+- The toolbar's **profile** dropdown switches the active profile. The
+  **Inspector** also sets the selected node's mode in the active profile.
+
+## See what a profile leaves idle
+
+The canvas follows the active profile. A disabled node carries an `off` tag.
+A node whose output reaches no named external output and no probe node, in
+that profile, carries an `idle` tag: it still runs, but nothing observed
+depends on it. Both fade, and wires that carry nothing observed turn grey.
+Disable `pid` in a profile to see `kp_bank`, `ki_bank` and `kd_bank` turn idle.
 
 ## Add an output probe
 
@@ -65,6 +83,13 @@ press `F3`, to open **Check**. Problems are grouped by severity; the count
 buttons at the top show or hide each group. Click a problem to select and
 centre its node. Problems follow the current graph: a problem found on load,
 such as a link between pins of different types, disappears once you fix it.
+
+In **Edit**, each error also gets a callout next to its node. **Fix** appears
+when the fix is unambiguous, for example naming an unnamed external output
+after its node; fixes undo with **Ctrl+Z**. `x` dismisses the callout until
+the problem's text changes. Warnings show as a `!` on the node, with the text
+on hover; click it to show the node's problems as callouts. Info appears in
+**Check** only.
 
 **Log**, next to **Problems**, lists the messages of the session: saves,
 loads with every message of the loader, engine build failures. What the

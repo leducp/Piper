@@ -8,6 +8,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <imgui.h>
@@ -111,6 +112,10 @@ namespace piper::studio
         std::vector<Diagnostic>     diagnostics;
         // Recomputed each frame from the current graph state.
         std::vector<Diagnostic>     lint_diagnostics;
+        // Canvas callouts by problem key: errors dismissed with the
+        // message they had (shown again once it changes), warnings pinned.
+        std::unordered_map<std::string, std::string> dismissed_problems;
+        std::unordered_set<std::string>              pinned_problems;
 
         // Set whenever a command is pushed; cleared on save.
         bool                        dirty = false;
