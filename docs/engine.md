@@ -144,9 +144,11 @@ it skips the ones disabled by the active profile, points the step at its
 I/O block, and calls `compute(stage)`. `play()` does the same for every
 stage in graph order, with a single clock read for the whole pass.
 
-The engine's loop does not allocate. Inside `compute()`, `input()` and
-`output()` look the pin up by name in a hash map and check its type, so
-read each input once per `compute()` rather than inside a tight loop.
+The engine's loop does not allocate, and neither do lookups by name:
+`input()`, `output()`, `has_input()` and `member()` search a hash map with
+the name as given. Each call still hashes the name, and `input()` and
+`output()` check the type, so read each input once per `compute()` rather
+than inside a tight loop.
 
 `build()` and `set_profile()` are the only calls that change modes or
 member values; ticking never does.
