@@ -34,13 +34,14 @@ namespace piper::engine::step
 
         void declare_io() override
         {
-            declare_input<T>("in");
+            in_ = declare_input<T>("in");
             declare_external_output<T>("value", last_);
         }
-        void compute(HashedString) override { last_ = input<T>("in"); }
+        void compute(HashedString) override { last_ = input(in_); }
 
     private:
-        T last_{};
+        InputRef<T> in_;
+        T           last_{};
     };
 }
 

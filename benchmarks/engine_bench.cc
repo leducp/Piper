@@ -43,6 +43,7 @@ namespace piper_bench
     using piper::Point;
     using piper::engine::Engine;
     using piper::engine::HashedString;
+    using piper::engine::InputRef;
     using piper::engine::Step;
     using piper::engine::StepRegistry;
     using SteadyClock = std::chrono::steady_clock;
@@ -1065,6 +1066,37 @@ namespace piper_bench
         double                   out_{0.0};
     };
 
+    class HandleSumStep final : public Step
+    {
+    public:
+        HandleSumStep(std::vector<std::string> names) : names_{std::move(names)} {}
+
+        void declare_io() override
+        {
+            handles_.clear();
+            for (auto const& n : names_)
+            {
+                handles_.push_back(declare_input<double>(n));
+            }
+            declare_output<double>("out", out_);
+        }
+
+        void compute(HashedString) override
+        {
+            double acc = 0.0;
+            for (auto h : handles_)
+            {
+                acc += input(h);
+            }
+            out_ = acc;
+        }
+
+    private:
+        std::vector<std::string>      names_;
+        std::vector<InputRef<double>> handles_;
+        double                        out_{0.0};
+    };
+
     // Resolves its inputs on the first compute(), then reads through pointers.
     class CachedSumStep final : public Step
     {
@@ -1245,9 +1277,10 @@ namespace piper_bench
             char const* label;
             int         kind;
         };
-        std::array<Variant, 3> const variants = {{
+        std::array<Variant, 4> const variants = {{
             { "input(name), short names", 0 },
             { "input(name), 40-char names", 1 },
+            { "input(handle)", 3 },
             { "pointers resolved once", 2 },
         }};
         for (auto const& v : variants)
@@ -1261,6 +1294,11 @@ namespace piper_bench
                 if (v.kind == 2)
                 {
                     SumPipeline<CachedSumStep> p{ reg, pin_names(k, false), type };
+                    r = measure([&](std::size_t) { p.engine.tick(stage); }, opt);
+                }
+                else if (v.kind == 3)
+                {
+                    SumPipeline<HandleSumStep> p{ reg, pin_names(k, false), type };
                     r = measure([&](std::size_t) { p.engine.tick(stage); }, opt);
                 }
                 else
