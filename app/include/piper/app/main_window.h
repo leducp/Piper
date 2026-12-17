@@ -189,11 +189,10 @@ namespace piper::studio
         bool build_live_engine(Document& doc, char const* failure);
         void stop_live_engine(Document& doc);
         // Applies doc.active_profile to a built engine. On failure the
-        // engine is stopped after an error toast.
+        // engine is stopped after logging an error.
         bool apply_live_profile(Document& doc);
-        void record_live_probes(Document& doc);
         void draw_live_inputs(Document& doc);
-        void draw_live_probes(Document& doc);
+        void draw_scope(Document& doc);
         void draw_stage_timing(Document& doc);
 
         // Workspace layout (workspace.cc).

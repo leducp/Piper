@@ -470,8 +470,8 @@ namespace piper::studio
             draw_live_inputs(doc);
             ImGui::EndChild();
             ImGui::SameLine();
-            ImGui::BeginChild("##live_probes", ImVec2{ 0.0f, 0.0f }, ImGuiChildFlags_None);
-            draw_live_probes(doc);
+            ImGui::BeginChild("##live_scope", ImVec2{ 0.0f, 0.0f }, ImGuiChildFlags_None);
+            draw_scope(doc);
             ImGui::EndChild();
             ImGui::EndChild();
         }

@@ -32,7 +32,12 @@ namespace piper::studio::ui
             tone_of(theme.tone_ok), tone_of(theme.tone_warn), tone_of(theme.tone_bad),
             tone_of(theme.tone_info), tone_of(theme.tone_idle),
             theme.label_width,
+            {},
         };
+        for (std::size_t i = 0; i < palette_.channels.size(); ++i)
+        {
+            palette_.channels[i] = to_imu32(theme.channels[i]);
+        }
         Palette const& p = palette_;
 
         style.WindowRounding    = scaled(theme.window_rounding);

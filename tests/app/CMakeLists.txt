@@ -3,10 +3,12 @@ add_executable(piper_app_test
     live_engine-t.cc
     live_timeline-t.cc
     load_diagnostics-t.cc
+    scope_capture-t.cc
     session_log-t.cc
     ${CMAKE_SOURCE_DIR}/app/live_engine.cc
     ${CMAKE_SOURCE_DIR}/app/live_timeline.cc
     ${CMAKE_SOURCE_DIR}/app/load_diagnostics.cc
+    ${CMAKE_SOURCE_DIR}/app/scope_capture.cc
     ${CMAKE_SOURCE_DIR}/app/session_log.cc
 )
 target_include_directories(piper_app_test PRIVATE ${CMAKE_SOURCE_DIR}/app/include)
