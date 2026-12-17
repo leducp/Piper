@@ -79,6 +79,13 @@ namespace piper::engine
         std::any    ref_any;
     };
 
+    // Hash for maps searched by std::string_view without building a std::string.
+    struct TransparentStringHash
+    {
+        using is_transparent = void;
+        std::size_t operator()(std::string_view s) const { return std::hash<std::string_view>{}(s); }
+    };
+
     // Per-step runtime block. Step::io points at this; Engine owns it.
     // unordered_map references stay valid across rehash, so producer
     // outputs reached via the wired ref_any are address-stable.
@@ -113,6 +120,9 @@ namespace piper::engine
         HashedString                                  current_mode{};
         // Owning Engine's tick time; null until build() wires it.
         nanoseconds const*                            now{nullptr};
+        // Stage ids (HashedString::id) on which each pin is active; set before declare_io().
+        std::unordered_map<std::string, std::vector<uint64_t>,
+                           TransparentStringHash, std::equal_to<>> pin_stages;
     };
 
     class Step
@@ -206,6 +216,12 @@ namespace piper::engine
         // Time on the engine's clock (Engine::set_clock), read once when the
         // current tick started: every step of a tick sees the same value.
         nanoseconds now() const;
+
+        // True iff pin `name` is active in `stage`: one of its own stages,
+        // or the node's stage when the pin has none. Lets a step tell which
+        // of its inputs a tick is about, e.g. reset on the stage that
+        // carries a new sample. Throws if `name` is not a pin of the node.
+        bool pin_active(std::string_view name, HashedString stage) const;
 
         // Inside declare_io(): declare the C++ type expected by an
         // input pin. Engine checks it against the upstream producer's

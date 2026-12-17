@@ -314,6 +314,54 @@ class TestClock(unittest.TestCase):
         self.assertGreater(eng.since_unix_epoch(), 1_700_000_000 * 10**9)
 
 
+class TestPinStages(unittest.TestCase):
+    def test_python_step_sees_pin_stages(self):
+        class Recorder(eng.Step):
+            def declare_io(self):
+                self.declare_input_double("in")
+                self.declare_output_double("out")
+                self.seen = []
+
+            def compute(self, stage):
+                self.seen.append((stage.name, self.now(),
+                                  self.pin_active("in", stage),
+                                  self.pin_active("out", stage)))
+
+        nr = piper.NodeRegistry()
+        piper.register_builtin_nodes(nr)
+        meta = piper.NodeType()
+        meta.type = "py_recorder"
+        meta.attributes = [
+            _attr("in",  "double", piper.AttributeSpec.Role.Input),
+            _attr("out", "double", piper.AttributeSpec.Role.Output),
+        ]
+        nr.add(meta)
+
+        g = piper.Graph()
+        g.add_stage(_make_stage("sample"))
+        g.add_stage(_make_stage("control"))
+        src_id = g.add_node(nr.find("constant<double>"), "src", "sample", piper.Point(0, 0))
+        rec_id = g.add_node(meta, "rec", "control", piper.Point(1, 0))
+        g.set_attr_stages(rec_id, "in", ["sample"])
+        g.add_link(piper.PinRef(src_id, "out"), piper.PinRef(rec_id, "in"), "double")
+
+        sr = eng.StepRegistry()
+        eng.register_builtin_steps(sr)
+        eng.register_step_type_py(sr, "py_recorder", Recorder)
+
+        e = eng.Engine()
+        clock = eng.ManualClock()
+        e.set_clock(clock)
+        self.assertTrue(e.build(g, sr).ok)
+
+        clock.time = 1_000
+        e.tick("sample")
+        clock.time = 2_000
+        e.tick("control")
+        self.assertEqual(e.step_for(rec_id).seen,
+                         [("sample", 1_000, True, False), ("control", 2_000, False, True)])
+
+
 def _attr(name, dtype, role, default=""):
     a = piper.AttributeSpec()
     a.name          = name
