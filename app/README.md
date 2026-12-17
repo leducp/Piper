@@ -132,7 +132,9 @@ Version 3 adds a `ui` section for the studio chrome: `colors`
 and fill of the ok / warn / bad / info / idle pills and boxes) and
 `metrics` (rounding, padding, spacing, borders). Version 2 files
 still load with the default chrome. Unknown keys under `ui` are
-reported in the log.
+reported in the log, as are metrics out of range (e.g.
+`disabled_alpha` outside 0 to 1, a negative padding), which keep
+their default.
 
 ## Examples
 

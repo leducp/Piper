@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <fstream>
 #include <initializer_list>
 #include <sstream>
@@ -82,8 +83,28 @@ namespace piper
         }
     }
 
+    struct MetricRange
+    {
+        float min;
+        float max;
+    };
+
+    bool metric_in_range(float value, MetricRange range)
+    {
+        return std::isfinite(value) and value >= range.min and value <= range.max;
+    }
+
+    Diagnostic out_of_range_error(char const* key, MetricRange range)
+    {
+        std::ostringstream text;
+        text << "'" << key << "' must be between " << range.min << " and " << range.max
+             << "; kept the default";
+        return schema_error(text.str());
+    }
+
     void parse_number_field(json const& obj,
                             char const* key,
+                            MetricRange range,
                             float& out,
                             std::vector<Diagnostic>& diags)
     {
@@ -97,11 +118,18 @@ namespace piper
             diags.push_back(schema_error(std::string("expected number for '") + key + "'"));
             return;
         }
-        out = it->get<float>();
+        float const value = it->get<float>();
+        if (not metric_in_range(value, range))
+        {
+            diags.push_back(out_of_range_error(key, range));
+            return;
+        }
+        out = value;
     }
 
     void parse_pair_field(json const& obj,
                           char const* key,
+                          MetricRange range,
                           std::array<float, 2>& out,
                           std::vector<Diagnostic>& diags)
     {
@@ -115,7 +143,13 @@ namespace piper
             diags.push_back(schema_error(std::string("expected [x, y] numbers for '") + key + "'"));
             return;
         }
-        out = { (*it)[0].get<float>(), (*it)[1].get<float>() };
+        std::array<float, 2> const value{ (*it)[0].get<float>(), (*it)[1].get<float>() };
+        if (not metric_in_range(value[0], range) or not metric_in_range(value[1], range))
+        {
+            diags.push_back(out_of_range_error(key, range));
+            return;
+        }
+        out = value;
     }
 
     void reject_unknown_keys(json const& obj,
@@ -236,18 +270,20 @@ namespace piper
                                      "tab_rounding", "window_padding", "frame_padding", "item_spacing",
                                      "scrollbar_size", "border_size", "disabled_alpha", "label_width" },
                                 "ui.metrics", diags);
-            parse_number_field(m, "window_rounding", out.window_rounding, diags);
-            parse_number_field(m, "popup_rounding",  out.popup_rounding,  diags);
-            parse_number_field(m, "frame_rounding",  out.frame_rounding,  diags);
-            parse_number_field(m, "grab_rounding",   out.grab_rounding,   diags);
-            parse_number_field(m, "tab_rounding",    out.tab_rounding,    diags);
-            parse_pair_field(m,   "window_padding",  out.window_padding,  diags);
-            parse_pair_field(m,   "frame_padding",   out.frame_padding,   diags);
-            parse_pair_field(m,   "item_spacing",    out.item_spacing,    diags);
-            parse_number_field(m, "scrollbar_size",  out.scrollbar_size,  diags);
-            parse_number_field(m, "border_size",     out.border_size,     diags);
-            parse_number_field(m, "disabled_alpha",  out.disabled_alpha,  diags);
-            parse_number_field(m, "label_width",     out.label_width,     diags);
+            MetricRange const rounding{ 0.0f, 32.0f };
+            MetricRange const spacing{ 0.0f, 64.0f };
+            parse_number_field(m, "window_rounding", rounding,           out.window_rounding, diags);
+            parse_number_field(m, "popup_rounding",  rounding,           out.popup_rounding,  diags);
+            parse_number_field(m, "frame_rounding",  rounding,           out.frame_rounding,  diags);
+            parse_number_field(m, "grab_rounding",   rounding,           out.grab_rounding,   diags);
+            parse_number_field(m, "tab_rounding",    rounding,           out.tab_rounding,    diags);
+            parse_pair_field(m,   "window_padding",  spacing,            out.window_padding,  diags);
+            parse_pair_field(m,   "frame_padding",   spacing,            out.frame_padding,   diags);
+            parse_pair_field(m,   "item_spacing",    spacing,            out.item_spacing,    diags);
+            parse_number_field(m, "scrollbar_size",  { 1.0f, 64.0f },    out.scrollbar_size,  diags);
+            parse_number_field(m, "border_size",     { 0.0f, 4.0f },     out.border_size,     diags);
+            parse_number_field(m, "disabled_alpha",  { 0.0f, 1.0f },     out.disabled_alpha,  diags);
+            parse_number_field(m, "label_width",     { 16.0f, 1024.0f }, out.label_width,     diags);
         }
     }
 

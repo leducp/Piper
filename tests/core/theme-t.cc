@@ -220,6 +220,30 @@ TEST(Theme, MalformedUiMetricFiresSchemaError)
     EXPECT_EQ(pair.theme.ui.item_spacing, UiTheme{}.item_spacing);
 }
 
+TEST(Theme, OutOfRangeUiMetricKeepsTheDefault)
+{
+    auto alpha = load_theme_from_string(R"({"version": 3, "ui": {"metrics": {"disabled_alpha": 1.5}}})");
+    EXPECT_TRUE(any_of_kind(alpha.diagnostics, Diagnostic::Kind::SchemaError));
+    EXPECT_EQ(alpha.theme.ui.disabled_alpha, UiTheme{}.disabled_alpha);
+
+    auto size = load_theme_from_string(R"({"version": 3, "ui": {"metrics": {"scrollbar_size": -4}}})");
+    EXPECT_TRUE(any_of_kind(size.diagnostics, Diagnostic::Kind::SchemaError));
+    EXPECT_EQ(size.theme.ui.scrollbar_size, UiTheme{}.scrollbar_size);
+
+    auto pad = load_theme_from_string(R"({"version": 3, "ui": {"metrics": {"frame_padding": [6, -1]}}})");
+    EXPECT_TRUE(any_of_kind(pad.diagnostics, Diagnostic::Kind::SchemaError));
+    EXPECT_EQ(pad.theme.ui.frame_padding, UiTheme{}.frame_padding);
+
+    auto huge = load_theme_from_string(R"({"version": 3, "ui": {"metrics": {"border_size": 1e300}}})");
+    EXPECT_TRUE(any_of_kind(huge.diagnostics, Diagnostic::Kind::SchemaError));
+    EXPECT_EQ(huge.theme.ui.border_size, UiTheme{}.border_size);
+
+    auto valid = load_theme_from_string(R"({"version": 3, "ui": {"metrics": {"disabled_alpha": 1.0, "border_size": 0}}})");
+    EXPECT_TRUE(valid.diagnostics.empty());
+    EXPECT_EQ(valid.theme.ui.disabled_alpha, 1.0f);
+    EXPECT_EQ(valid.theme.ui.border_size, 0.0f);
+}
+
 TEST(Theme, DataThemeJsonMatchesUiDefaults)
 {
     std::string path = std::string(PIPER_SOURCE_DIR) + "/data/theme.json";
