@@ -5,11 +5,29 @@
 
 #include "piper/app/panels/stages_panel.h"
 
+#include "piper/app/ui.h"
+
 #include "piper/commands.h"
 #include "piper/stage.h"
 
 namespace piper::studio
 {
+    std::string stage_add_blocker(piper::Graph const& graph, std::string const& name)
+    {
+        if (name.empty())
+        {
+            return "Type a stage name";
+        }
+        for (auto const& stage : graph.stages())
+        {
+            if (stage.name == name)
+            {
+                return "Stage '" + name + "' already exists";
+            }
+        }
+        return {};
+    }
+
     bool StagesPanel::draw(piper::Graph&        graph,
                             piper::CommandStack& stack,
                             std::string&         current_stage)
@@ -57,20 +75,36 @@ namespace piper::studio
         std::string drag_before;   // empty = move to end
         bool        drag_to_end = false;
 
-        for (auto const& s : graph.stages())
+        std::size_t const stage_count = graph.stages().size();
+        for (std::size_t i = 0; i < stage_count; ++i)
         {
+            piper::Stage const& s = graph.stages()[i];
             ImGui::PushID(s.name.c_str());
+            std::string up_reason;
+            if (i == 0)
+            {
+                up_reason = "Already first in run order";
+            }
+            ui::begin_greyed(up_reason);
             if (ImGui::ArrowButton("##up", ImGuiDir_Up))
             {
                 move_up = s.name;
             }
+            ui::end_greyed(up_reason);
             ImGui::SameLine();
+            std::string down_reason;
+            if (i + 1 == stage_count)
+            {
+                down_reason = "Already last in run order";
+            }
+            ui::begin_greyed(down_reason);
             if (ImGui::ArrowButton("##down", ImGuiDir_Down))
             {
                 move_down = s.name;
             }
+            ui::end_greyed(down_reason);
             ImGui::SameLine();
-            if (ImGui::SmallButton("x"))
+            if (ui::small_button("x", ui::Look::plain, {}, "Remove this stage"))
             {
                 to_remove = s.name;
             }
@@ -212,29 +246,16 @@ namespace piper::studio
         }
 
         ImGui::Separator();
-        ImGui::SetNextItemWidth(140.0f);
-        ImGui::InputText("##new_stage", add_buf_.data(), add_buf_.size());
+        ImGui::SetNextItemWidth(ui::scaled(140.0f));
+        ImGui::InputTextWithHint("##new_stage", "new stage", add_buf_.data(), add_buf_.size());
         ImGui::SameLine();
-        if (ImGui::Button("Add") and add_buf_[0] != '\0')
+        std::string const add_reason = stage_add_blocker(graph, add_buf_.data());
+        if (ui::button("Add", ui::Look::plain, add_reason))
         {
             piper::Stage s;
             s.name = add_buf_.data();
-            // Skip if the stage already exists; AddStageCommand
-            // would silently no-op but we don't want to bloat undo.
-            bool exists = false;
-            for (auto const& cur : graph.stages())
-            {
-                if (cur.name == s.name)
-                {
-                    exists = true;
-                    break;
-                }
-            }
-            if (not exists)
-            {
-                stack.push(std::make_unique<AddStageCommand>(s), graph);
-                dirty = true;
-            }
+            stack.push(std::make_unique<AddStageCommand>(s), graph);
+            dirty = true;
             add_buf_.fill('\0');
         }
         return dirty;

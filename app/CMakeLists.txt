@@ -72,8 +72,10 @@ add_executable(piper_editor
     ${CMAKE_CURRENT_SOURCE_DIR}/panels/mode_picker.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/panels/profiles_panel.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/panels/stages_panel.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/session_log.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/settings.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/theme_loader.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/workspace.cc
     ${PIPER_BUNDLED_FONTS_CC}
     ${PIPER_BUNDLED_LICENSES_CC}

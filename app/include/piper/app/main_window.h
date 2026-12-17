@@ -12,6 +12,7 @@
 #include "piper/app/panels/inspector_panel.h"
 #include "piper/app/panels/profiles_panel.h"
 #include "piper/app/panels/stages_panel.h"
+#include "piper/app/session_log.h"
 #include "piper/canvas/cull.h"
 #include "piper/canvas/style.h"
 #include "piper/diagnostic.h"
@@ -23,22 +24,22 @@
 
 namespace piper::studio
 {
-    enum class ToastLevel { Info, Warn, Error };
-
     enum class AlignMode { Left, Right, Top, Bottom, CenterH, CenterV };
 
     // Panels around the shared canvas: Edit (profiles, inspector), Run
     // (stages and timing, live panel, collapsible inspector), Check (problems).
     enum class Workspace { Edit, Run, Check };
 
+    enum class CheckTab { Problems, Log };
+
     class MainWindow
     {
     public:
         explicit MainWindow(float dpi_scale = 1.0f);
 
-        // Queues a transient bottom-right notification. Free-threaded
-        // not required: only the UI thread calls this.
-        void push_toast(ToastLevel level, std::string message);
+        // Adds to the session log; the status bar shows the latest
+        // warning or error. Only the UI thread calls this.
+        void log(Diagnostic::Severity severity, std::string message);
 
         // Returns false on a hard load error (missing file / malformed
         // JSON / unsupported version). Soft drift is reported through
@@ -141,6 +142,11 @@ namespace piper::studio
         std::vector<std::pair<NodeId, std::string>>
         unwired_required_inputs(Document const& doc) const;
 
+        // Selected nodes (labels excluded) with their positions: what
+        // align and distribute move.
+        std::vector<std::pair<NodeId, Point>> selected_node_positions(Document const& doc) const;
+        // Why align (2 nodes) or distribute (3 nodes) cannot run; empty when it can.
+        std::string arrange_blocker(Document const& doc, std::size_t needed) const;
         void align_selection(Document& doc, AlignMode mode);
         void distribute_selection(Document& doc, bool horizontal);
 
@@ -160,6 +166,7 @@ namespace piper::studio
 
         // Displayed-stage navigation on the active document; the cycle
         // advances it every 2 s.
+        std::string stages_blocker(Document const& doc) const;
         void goto_next_stage(Document& doc);
         void goto_prev_stage(Document& doc);
         void toggle_stage_cycle();
@@ -169,10 +176,12 @@ namespace piper::studio
         // the engine if the graph has been mutated since the last
         // build, then runs the base ticks due on the wall clock. Every
         // running document ticks each frame, shown or not.
+        // Why Run cannot start; empty when it can.
+        std::string run_blocker(Document const& doc) const;
         void toggle_engine_run(Document& doc);
         void tick_engine_live(Document& doc);
         // Builds doc.engine on the live timeline's clock; false after
-        // a toast when the build or the active profile fails.
+        // logging an error when the build or the active profile fails.
         bool build_live_engine(Document& doc, char const* failure);
         void stop_live_engine(Document& doc);
         // Applies doc.active_profile to a built engine. On failure the
@@ -190,9 +199,12 @@ namespace piper::studio
         void draw_inspector(Document& doc);
         void draw_profiles(Document& doc);
         void draw_run_side(Document& doc);
+        void draw_check_side(Document& doc);
         void draw_problems(Document& doc);
+        void draw_log();
         void draw_status_bar(Document& doc);
         void select_and_centre(Document& doc, NodeId id);
+        std::string inspector_blocker() const;
         void toggle_inspector();
 
         piper::Theme              theme_;
@@ -271,6 +283,8 @@ namespace piper::studio
         // Check: per-severity filter, and the problem last clicked.
         std::array<bool, 3>            problems_shown_{ true, true, true };
         std::string                    problem_selected_;
+        CheckTab                       check_tab_{CheckTab::Problems};
+        SessionLog                     log_;
 
         bool                minimap_visible_{true};
         bool                color_pins_by_stage_{true};
@@ -284,14 +298,6 @@ namespace piper::studio
         // sets running_ = false straight away.
         bool                quit_requested_{false};
         bool                quit_confirming_{false};
-
-        struct Toast
-        {
-            std::string                           message;
-            ToastLevel                            level{ToastLevel::Info};
-            std::chrono::steady_clock::time_point spawned{};
-        };
-        std::vector<Toast>  toasts_;
     };
 }
 

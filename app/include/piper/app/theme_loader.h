@@ -12,13 +12,14 @@
 namespace piper::studio
 {
     // Translates a domain-side piper::Theme into the canvas
-    // framework's Style and applies a set of ImGuiStyle overrides
-    // for a coherent app-wide look. The host is responsible for
+    // framework's Style and the studio chrome (ui::apply); chrome
+    // sizes are multiplied by scale. The host is responsible for
     // calling this every time the theme changes (including on hot
     // reload).
     void apply_theme(piper::Theme const& theme,
                      canvas::Style&      canvas_style,
-                     ImGuiStyle&         imgui_style);
+                     ImGuiStyle&         imgui_style,
+                     float               scale);
 
     // Looks up a type's color in the theme; falls back to a stable
     // pastel hue derived from the type name's hash so unknown types

@@ -2,11 +2,14 @@
 add_executable(piper_app_test
     live_engine-t.cc
     live_timeline-t.cc
+    session_log-t.cc
     ${CMAKE_SOURCE_DIR}/app/live_engine.cc
     ${CMAKE_SOURCE_DIR}/app/live_timeline.cc
+    ${CMAKE_SOURCE_DIR}/app/session_log.cc
 )
 target_include_directories(piper_app_test PRIVATE ${CMAKE_SOURCE_DIR}/app/include)
 target_link_libraries(piper_app_test PRIVATE
+    piper_core
     piper_engine
     GTest::gtest
     GTest::gtest_main

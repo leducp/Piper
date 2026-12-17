@@ -6,6 +6,7 @@
 
 #include "piper/app/panels/profiles_panel.h"
 #include "piper/app/panels/mode_picker.h"
+#include "piper/app/ui.h"
 
 #include "piper/commands.h"
 #include "piper/modes.h"
@@ -13,6 +14,22 @@
 
 namespace piper::studio
 {
+    std::string profile_add_blocker(piper::Graph const& graph, std::string const& name)
+    {
+        if (name.empty())
+        {
+            return "Type a profile name";
+        }
+        for (auto const& profile : graph.profiles())
+        {
+            if (profile.name == name)
+            {
+                return "Profile '" + name + "' already exists";
+            }
+        }
+        return {};
+    }
+
     bool ProfilesPanel::draw(piper::Graph&              graph,
                              piper::NodeRegistry const& registry,
                              piper::CommandStack&       stack,
@@ -20,28 +37,19 @@ namespace piper::studio
     {
         bool dirty = false;
 
-        ImGui::SetNextItemWidth(140.0f);
-        ImGui::InputText("##new_profile", add_buf_.data(), add_buf_.size());
+        ImGui::TextUnformatted("Profiles");
+        ImGui::Separator();
+        ImGui::SetNextItemWidth(ui::scaled(140.0f));
+        ImGui::InputTextWithHint("##new_profile", "new profile", add_buf_.data(), add_buf_.size());
         ImGui::SameLine();
-        if (ImGui::Button("Add profile") and add_buf_[0] != '\0')
+        std::string const add_reason = profile_add_blocker(graph, add_buf_.data());
+        if (ui::button("Add profile", ui::Look::plain, add_reason))
         {
             piper::Profile profile;
             profile.name = add_buf_.data();
-            bool exists = false;
-            for (auto const& cur : graph.profiles())
-            {
-                if (cur.name == profile.name)
-                {
-                    exists = true;
-                    break;
-                }
-            }
-            if (not exists)
-            {
-                fill_missing_modes(profile, graph, registry);
-                stack.push(std::make_unique<AddProfileCommand>(profile), graph);
-                dirty = true;
-            }
+            fill_missing_modes(profile, graph, registry);
+            stack.push(std::make_unique<AddProfileCommand>(profile), graph);
+            dirty = true;
             add_buf_.fill('\0');
         }
         ImGui::Separator();
@@ -70,27 +78,35 @@ namespace piper::studio
             }
             if (ImGui::CollapsingHeader(header.c_str(), header_flags))
             {
-                ImGui::BeginDisabled(is_active);
-                if (ImGui::SmallButton("Set active"))
+                std::string active_reason;
+                if (is_active)
+                {
+                    active_reason = "Already the active profile";
+                }
+                if (ui::small_button("Set active", ui::Look::plain, active_reason))
                 {
                     active_profile = profile.name;
                     dirty = true;
                 }
-                ImGui::EndDisabled();
                 bool const is_default = (profile.name == graph.default_profile_name());
-                ImGui::BeginDisabled(is_default);
+                std::string default_reason;
+                std::string delete_reason;
+                if (is_default)
+                {
+                    default_reason = "Already the default profile";
+                    delete_reason  = "The default profile cannot be deleted: make another profile the default first";
+                }
                 ImGui::SameLine();
-                if (ImGui::SmallButton("Set default"))
+                if (ui::small_button("Set default", ui::Look::plain, default_reason))
                 {
                     stack.push(std::make_unique<SetDefaultProfileCommand>(profile.name), graph);
                     dirty = true;
                 }
                 ImGui::SameLine();
-                if (ImGui::SmallButton("Delete"))
+                if (ui::small_button("Delete", ui::Look::plain, delete_reason))
                 {
                     to_remove = profile.name;
                 }
-                ImGui::EndDisabled();
 
                 ImGuiTableFlags const flags = ImGuiTableFlags_RowBg
                                             | ImGuiTableFlags_BordersInnerV

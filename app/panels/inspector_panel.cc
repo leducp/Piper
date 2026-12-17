@@ -12,6 +12,7 @@
 
 #include "piper/app/panels/inspector_panel.h"
 #include "piper/app/panels/mode_picker.h"
+#include "piper/app/ui.h"
 
 #include "piper/attribute.h"
 #include "piper/commands.h"
@@ -22,6 +23,23 @@
 
 namespace piper::studio
 {
+    std::string mode_name_blocker(std::vector<std::string> const& modes, std::string const& name)
+    {
+        if (name.empty())
+        {
+            return "Type a mode name";
+        }
+        if (name == "disable")
+        {
+            return "'disable' is reserved: every node has it";
+        }
+        if (std::find(modes.begin(), modes.end(), name) != modes.end())
+        {
+            return "Mode '" + name + "' already exists";
+        }
+        return {};
+    }
+
     bool InspectorPanel::draw(piper::Graph&              graph,
                               piper::NodeRegistry const& registry,
                               piper::CommandStack&       stack,
@@ -209,9 +227,11 @@ namespace piper::studio
             // Multi-element stages: freeze the row to avoid silent truncation.
             if (a.stages.size() > 1)
             {
-                ImGui::BeginDisabled();
+                std::string const reason = "On " + std::to_string(a.stages.size())
+                                         + " stages: this panel sets one stage only";
+                ui::begin_greyed(reason);
                 ImGui::LabelText(a.name.c_str(), "(multi: %zu stages)", a.stages.size());
-                ImGui::EndDisabled();
+                ui::end_greyed(reason);
             }
             else
             {
@@ -220,12 +240,16 @@ namespace piper::studio
                 {
                     current = a.stages.front();
                 }
-                char const* preview = "(inherit)";
+                std::string preview = "(inherit)";
+                if (not node->stage.empty())
+                {
+                    preview = "(inherit: " + node->stage + ")";
+                }
                 if (not current.empty())
                 {
-                    preview = current.c_str();
+                    preview = current;
                 }
-                if (ImGui::BeginCombo(a.name.c_str(), preview))
+                if (ImGui::BeginCombo(a.name.c_str(), preview.c_str()))
                 {
                     bool const inherit_sel = current.empty();
                     if (ImGui::Selectable("(inherit)", inherit_sel) and not inherit_sel)
@@ -414,11 +438,6 @@ namespace piper::studio
                                     piper::NodeType const* type)
     {
         std::vector<std::string> const modes = node.modes;
-        auto const is_valid_name = [&](std::string const& name)
-        {
-            return not name.empty() and name != "disable"
-               and std::find(modes.begin(), modes.end(), name) == modes.end();
-        };
 
         ImGui::Separator();
         if (not ImGui::CollapsingHeader("Modes", ImGuiTreeNodeFlags_DefaultOpen))
@@ -448,17 +467,20 @@ namespace piper::studio
                 buf[sizeof(buf) - 1] = '\0';
                 ImGui::SetNextItemWidth(160.0f);
                 if (ImGui::InputText("##mode", buf, sizeof(buf), ImGuiInputTextFlags_EnterReturnsTrue)
-                    and is_valid_name(buf))
+                    and mode_name_blocker(modes, buf).empty())
                 {
                     cmd = std::make_unique<RenameNodeModeCommand>(node.id, modes[i], std::string{ buf });
                 }
                 ImGui::SameLine();
-                ImGui::BeginDisabled(modes.size() == 1);
-                if (ImGui::SmallButton("x"))
+                std::string remove_reason;
+                if (modes.size() == 1)
+                {
+                    remove_reason = "A node keeps at least one mode besides 'disable'";
+                }
+                if (ui::small_button("x", ui::Look::plain, remove_reason, "Remove this mode"))
                 {
                     cmd = std::make_unique<RemoveNodeModeCommand>(node.id, modes[i]);
                 }
-                ImGui::EndDisabled();
             }
             ImGui::PopID();
         }
@@ -468,13 +490,11 @@ namespace piper::studio
         ImGui::InputTextWithHint("##new_mode", "new mode", new_mode_buf_.data(), new_mode_buf_.size());
         ImGui::SameLine();
         std::string const new_mode = new_mode_buf_.data();
-        ImGui::BeginDisabled(not is_valid_name(new_mode));
-        if (ImGui::Button("Add mode"))
+        if (ui::button("Add mode", ui::Look::plain, mode_name_blocker(modes, new_mode)))
         {
             cmd = std::make_unique<AddNodeModeCommand>(node.id, new_mode);
             new_mode_buf_.fill('\0');
         }
-        ImGui::EndDisabled();
 
         if (cmd == nullptr)
         {
@@ -541,21 +561,25 @@ namespace piper::studio
                 addable.push_back(mode);
             }
         }
-        if (not addable.empty())
+        std::string add_reason;
+        if (addable.empty())
         {
-            ImGui::SetNextItemWidth(160.0f);
-            if (ImGui::BeginCombo("##add_overload", "+ value for mode"))
-            {
-                for (auto const& mode : addable)
-                {
-                    if (ImGui::Selectable(mode.c_str()))
-                    {
-                        cmd = std::make_unique<SetModeOverloadCommand>(node.id, attr.name, mode, attr.value);
-                    }
-                }
-                ImGui::EndCombo();
-            }
+            add_reason = "Every mode of this node already has a value";
         }
+        ImGui::SetNextItemWidth(ui::scaled(160.0f));
+        ui::begin_greyed(add_reason);
+        if (ImGui::BeginCombo("##add_overload", "+ value for mode"))
+        {
+            for (auto const& mode : addable)
+            {
+                if (ImGui::Selectable(mode.c_str()))
+                {
+                    cmd = std::make_unique<SetModeOverloadCommand>(node.id, attr.name, mode, attr.value);
+                }
+            }
+            ImGui::EndCombo();
+        }
+        ui::end_greyed(add_reason);
         ImGui::Unindent();
 
         if (cmd == nullptr)

@@ -1,4 +1,7 @@
+#include <algorithm>
+#include <array>
 #include <fstream>
+#include <initializer_list>
 #include <sstream>
 #include <stdexcept>
 
@@ -12,7 +15,8 @@
 namespace piper
 {
     using nlohmann::json;
-    constexpr int theme_format_version = 2;
+    constexpr int theme_format_version = 3;
+    constexpr int theme_oldest_version = 2;
 
     void parse_color_field(json const& obj,
                            char const* key,
@@ -78,6 +82,175 @@ namespace piper
         }
     }
 
+    void parse_number_field(json const& obj,
+                            char const* key,
+                            float& out,
+                            std::vector<Diagnostic>& diags)
+    {
+        auto it = obj.find(key);
+        if (it == obj.end())
+        {
+            return;
+        }
+        if (not it->is_number())
+        {
+            diags.push_back(schema_error(std::string("expected number for '") + key + "'"));
+            return;
+        }
+        out = it->get<float>();
+    }
+
+    void parse_pair_field(json const& obj,
+                          char const* key,
+                          std::array<float, 2>& out,
+                          std::vector<Diagnostic>& diags)
+    {
+        auto it = obj.find(key);
+        if (it == obj.end())
+        {
+            return;
+        }
+        if (not it->is_array() or it->size() != 2 or not (*it)[0].is_number() or not (*it)[1].is_number())
+        {
+            diags.push_back(schema_error(std::string("expected [x, y] numbers for '") + key + "'"));
+            return;
+        }
+        out = { (*it)[0].get<float>(), (*it)[1].get<float>() };
+    }
+
+    void reject_unknown_keys(json const& obj,
+                             std::initializer_list<std::string_view> known,
+                             std::string const& section,
+                             std::vector<Diagnostic>& diags)
+    {
+        for (auto const& [key, value] : obj.items())
+        {
+            if (std::find(known.begin(), known.end(), key) == known.end())
+            {
+                diags.push_back(schema_error("unknown key '" + key + "' in '" + section + "'"));
+            }
+        }
+    }
+
+    void parse_ui(json const& ui, UiTheme& out, std::vector<Diagnostic>& diags)
+    {
+        reject_unknown_keys(ui, { "colors", "tones", "metrics" }, "ui", diags);
+
+        if (auto colors_it = ui.find("colors"); colors_it != ui.end())
+        {
+            if (not colors_it->is_object())
+            {
+                diags.push_back(schema_error("'ui.colors' must be an object"));
+            }
+            else
+            {
+                std::pair<char const*, rgba*> const colors[] = {
+                    { "background", &out.background },
+                    { "view",       &out.view },
+                    { "bar",        &out.bar },
+                    { "panel",      &out.panel },
+                    { "panel2",     &out.panel2 },
+                    { "panel3",     &out.panel3 },
+                    { "line",       &out.line },
+                    { "ink",        &out.ink },
+                    { "muted",      &out.muted },
+                    { "dim",        &out.dim },
+                    { "accent",     &out.accent },
+                    { "accent2",    &out.accent2 },
+                    { "ok",         &out.ok },
+                    { "warn",       &out.warn },
+                    { "bad",        &out.bad },
+                };
+                for (auto const& [key, value] : colors_it->items())
+                {
+                    rgba* target = nullptr;
+                    for (auto const& [name, slot] : colors)
+                    {
+                        if (key == name)
+                        {
+                            target = slot;
+                        }
+                    }
+                    if (target == nullptr)
+                    {
+                        diags.push_back(schema_error("unknown key '" + key + "' in 'ui.colors'"));
+                        continue;
+                    }
+                    parse_color_field(*colors_it, key.c_str(), *target, diags);
+                }
+            }
+        }
+
+        if (auto tones_it = ui.find("tones"); tones_it != ui.end())
+        {
+            if (not tones_it->is_object())
+            {
+                diags.push_back(schema_error("'ui.tones' must be an object"));
+            }
+            else
+            {
+                std::pair<char const*, ToneColors*> const tones[] = {
+                    { "ok",   &out.tone_ok },
+                    { "warn", &out.tone_warn },
+                    { "bad",  &out.tone_bad },
+                    { "info", &out.tone_info },
+                    { "idle", &out.tone_idle },
+                };
+                for (auto const& [key, value] : tones_it->items())
+                {
+                    ToneColors* target = nullptr;
+                    for (auto const& [name, slot] : tones)
+                    {
+                        if (key == name)
+                        {
+                            target = slot;
+                        }
+                    }
+                    if (target == nullptr)
+                    {
+                        diags.push_back(schema_error("unknown key '" + key + "' in 'ui.tones'"));
+                        continue;
+                    }
+                    if (not value.is_object())
+                    {
+                        diags.push_back(schema_error("'ui.tones." + key + "' must be an object"));
+                        continue;
+                    }
+                    reject_unknown_keys(value, { "text", "border", "fill" }, "ui.tones." + key, diags);
+                    parse_color_field(value, "text",   target->text,   diags);
+                    parse_color_field(value, "border", target->border, diags);
+                    parse_color_field(value, "fill",   target->fill,   diags);
+                }
+            }
+        }
+
+        if (auto metrics_it = ui.find("metrics"); metrics_it != ui.end())
+        {
+            if (not metrics_it->is_object())
+            {
+                diags.push_back(schema_error("'ui.metrics' must be an object"));
+                return;
+            }
+            json const& m = *metrics_it;
+            reject_unknown_keys(m, { "window_rounding", "popup_rounding", "frame_rounding", "grab_rounding",
+                                     "tab_rounding", "window_padding", "frame_padding", "item_spacing",
+                                     "scrollbar_size", "border_size", "disabled_alpha", "label_width" },
+                                "ui.metrics", diags);
+            parse_number_field(m, "window_rounding", out.window_rounding, diags);
+            parse_number_field(m, "popup_rounding",  out.popup_rounding,  diags);
+            parse_number_field(m, "frame_rounding",  out.frame_rounding,  diags);
+            parse_number_field(m, "grab_rounding",   out.grab_rounding,   diags);
+            parse_number_field(m, "tab_rounding",    out.tab_rounding,    diags);
+            parse_pair_field(m,   "window_padding",  out.window_padding,  diags);
+            parse_pair_field(m,   "frame_padding",   out.frame_padding,   diags);
+            parse_pair_field(m,   "item_spacing",    out.item_spacing,    diags);
+            parse_number_field(m, "scrollbar_size",  out.scrollbar_size,  diags);
+            parse_number_field(m, "border_size",     out.border_size,     diags);
+            parse_number_field(m, "disabled_alpha",  out.disabled_alpha,  diags);
+            parse_number_field(m, "label_width",     out.label_width,     diags);
+        }
+    }
+
     ThemeLoadResult load_theme_from_string(std::string_view text)
     {
         json doc;
@@ -91,11 +264,12 @@ namespace piper
         }
 
         int version = doc.value("version", 0);
-        if (version != theme_format_version)
+        if (version < theme_oldest_version or version > theme_format_version)
         {
             throw std::runtime_error(
                 "unsupported theme version " + std::to_string(version)
-                + " (expected " + std::to_string(theme_format_version) + ")");
+                + " (expected " + std::to_string(theme_oldest_version)
+                + " to " + std::to_string(theme_format_version) + ")");
         }
 
         ThemeLoadResult result;
@@ -151,6 +325,22 @@ namespace piper
         if (auto modes_it = doc.find("modes"); modes_it != doc.end() and modes_it->is_object())
         {
             parse_color_map(*modes_it, t.mode_colors, "mode", result.diagnostics);
+        }
+
+        if (auto ui_it = doc.find("ui"); ui_it != doc.end())
+        {
+            if (version < 3)
+            {
+                result.diagnostics.push_back(schema_error("'ui' needs theme version 3; ignored"));
+            }
+            else if (not ui_it->is_object())
+            {
+                result.diagnostics.push_back(schema_error("'ui' must be an object"));
+            }
+            else
+            {
+                parse_ui(*ui_it, t.ui, result.diagnostics);
+            }
         }
 
         return result;

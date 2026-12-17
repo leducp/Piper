@@ -1,20 +1,60 @@
 {
-    "version": 2,
+    "version": 3,
+    "ui": {
+        "colors": {
+            "background": "#0D0F12FF",
+            "view":       "#0B0C0EFF",
+            "bar":        "#121417FF",
+            "panel":      "#16191DFF",
+            "panel2":     "#1C2024FF",
+            "panel3":     "#252A30FF",
+            "line":       "#2F353CFF",
+            "ink":        "#E8EAEDFF",
+            "muted":      "#A3ABB6FF",
+            "dim":        "#6F7781FF",
+            "accent":     "#5AA2FFFF",
+            "accent2":    "#2C6BD0FF",
+            "ok":         "#4CC38AFF",
+            "warn":       "#F2A93BFF",
+            "bad":        "#FF6F61FF"
+        },
+        "tones": {
+            "ok":   { "text": "#9FE3C0FF", "border": "#285A40FF", "fill": "#15291FFF" },
+            "warn": { "text": "#F3D39BFF", "border": "#6B4B17FF", "fill": "#2A2417FF" },
+            "bad":  { "text": "#FFB4ACFF", "border": "#6D2A24FF", "fill": "#2E1512FF" },
+            "info": { "text": "#BCD7FBFF", "border": "#24466EFF", "fill": "#16263AFF" },
+            "idle": { "text": "#E8EAEDFF", "border": "#2F353CFF", "fill": "#121417E1" }
+        },
+        "metrics": {
+            "window_rounding": 8.0,
+            "popup_rounding":  6.0,
+            "frame_rounding":  5.0,
+            "grab_rounding":   4.0,
+            "tab_rounding":    6.0,
+            "window_padding":  [14.0, 12.0],
+            "frame_padding":   [8.0, 4.0],
+            "item_spacing":    [8.0, 6.0],
+            "scrollbar_size":  12.0,
+            "border_size":     1.0,
+            "disabled_alpha":  0.42,
+            "label_width":     112.0
+        }
+    },
     "canvas": {
-        "bg": "#1A1A1AFF",
-        "grid": { "color": "#2A2A2AFF", "spacing": 30 }
+        "bg": "#0B0C0EFF",
+        "grid": { "color": "#1A1D21FF", "spacing": 30 }
     },
     "node": {
-        "header_default":     "#3A3A3AFF",
-        "body_default":       "#2A2A2AFF",
-        "rounding":            4.0,
+        "header_default":     "#2F353CFF",
+        "body_default":       "#1C2024FF",
+        "rounding":            5.0,
         "body_alpha_disabled": 0.35,
         "pin_alpha_inactive":  0.25
     },
     "link": {
         "thickness":       2.0,
         "bezier_strength": 50.0,
-        "invalid":         "#FF4040FF"
+        "invalid":         "#FF6F61FF"
     },
     "types": {
         "float":       "#80C0FFFF",
