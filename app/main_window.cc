@@ -1092,6 +1092,15 @@ namespace piper::studio
         return true;
     }
 
+    void MainWindow::toggle_snap()
+    {
+        canvas_style_.snap_to_grid = not canvas_style_.snap_to_grid;
+        for (auto& d : documents_)
+        {
+            d->editor.set_style(canvas_style_);
+        }
+    }
+
     void MainWindow::try_load_theme()
     {
         char const* candidates[] = {
@@ -2623,18 +2632,22 @@ namespace piper::studio
             if (ImGui::BeginMenu("Edit"))
             {
                 Document* d = active();
+                std::vector<Action> const actions = menu_actions(*d);
+                action_menu_item(actions, "edit.undo");
+                action_menu_item(actions, "edit.redo");
+                ImGui::Separator();
                 std::string const align_reason = arrange_blocker(*d, 2);
                 bool const align_open = ImGui::BeginMenu("Align", align_reason.empty());
                 ui::reason_tooltip(align_reason);
                 if (align_open)
                 {
-                    if (ImGui::MenuItem("Left"))                { align_selection(*d, AlignMode::Left);    }
-                    if (ImGui::MenuItem("Right"))               { align_selection(*d, AlignMode::Right);   }
-                    if (ImGui::MenuItem("Top"))                 { align_selection(*d, AlignMode::Top);     }
-                    if (ImGui::MenuItem("Bottom"))              { align_selection(*d, AlignMode::Bottom);  }
+                    for (char const* id : { "align.left", "align.right", "align.top", "align.bottom" })
+                    {
+                        action_menu_item(actions, id);
+                    }
                     ImGui::Separator();
-                    if (ImGui::MenuItem("Center horizontally")) { align_selection(*d, AlignMode::CenterH); }
-                    if (ImGui::MenuItem("Center vertically"))   { align_selection(*d, AlignMode::CenterV); }
+                    action_menu_item(actions, "align.centre_h");
+                    action_menu_item(actions, "align.centre_v");
                     ImGui::EndMenu();
                 }
                 std::string const distribute_reason = arrange_blocker(*d, 3);
@@ -2642,65 +2655,24 @@ namespace piper::studio
                 ui::reason_tooltip(distribute_reason);
                 if (distribute_open)
                 {
-                    if (ImGui::MenuItem("Horizontally")) { distribute_selection(*d, true);  }
-                    if (ImGui::MenuItem("Vertically"))   { distribute_selection(*d, false); }
+                    action_menu_item(actions, "distribute.h");
+                    action_menu_item(actions, "distribute.v");
                     ImGui::EndMenu();
                 }
                 ImGui::EndMenu();
             }
             if (ImGui::BeginMenu("View"))
             {
-                if (ImGui::MenuItem("Edit workspace", "F1", workspace_ == Workspace::Edit))
+                std::vector<Action> const actions = menu_actions(*active());
+                for (char const* id : { "workspace.edit", "workspace.run", "workspace.check" })
                 {
-                    set_workspace(Workspace::Edit);
-                }
-                if (ImGui::MenuItem("Run workspace", "F2", workspace_ == Workspace::Run))
-                {
-                    set_workspace(Workspace::Run);
-                }
-                if (ImGui::MenuItem("Check workspace", "F3", workspace_ == Workspace::Check))
-                {
-                    set_workspace(Workspace::Check);
+                    action_menu_item(actions, id);
                 }
                 ImGui::Separator();
-                std::string const inspector_reason = inspector_blocker();
-                bool inspector_open = false;
-                if (inspector_reason.empty())
+                for (char const* id : { "view.inspector", "view.fit", "view.snap", "view.minimap",
+                                        "view.colour_rate", "view.colour_type", "view.find", "view.palette" })
                 {
-                    inspector_open = layouts_[std::size_t(workspace_)].inspector_open;
-                }
-                if (ImGui::MenuItem("Inspector", "Ctrl+B", inspector_open, inspector_reason.empty()))
-                {
-                    toggle_inspector();
-                }
-                ui::reason_tooltip(inspector_reason);
-                if (Document* d = active(); d != nullptr)
-                {
-                    if (ImGui::MenuItem("Fit view", "F"))
-                    {
-                        d->editor.zoom_to_fit(d->editor.selection_ids());
-                    }
-                }
-                if (ImGui::MenuItem("Snap to grid", "Ctrl+G",
-                                    canvas_style_.snap_to_grid))
-                {
-                    canvas_style_.snap_to_grid = not canvas_style_.snap_to_grid;
-                    for (auto& d : documents_)
-                    {
-                        d->editor.set_style(canvas_style_);
-                    }
-                }
-                if (ImGui::MenuItem("Mini-map", "M", minimap_visible_))
-                {
-                    minimap_visible_ = not minimap_visible_;
-                }
-                if (ImGui::MenuItem("Colour by rate", nullptr, colour_by_ == ColourBy::rate))
-                {
-                    set_colour_by(ColourBy::rate);
-                }
-                if (ImGui::MenuItem("Colour by type", nullptr, colour_by_ == ColourBy::type))
-                {
-                    set_colour_by(ColourBy::type);
+                    action_menu_item(actions, id);
                 }
                 if (ImGui::MenuItem("Font..."))
                 {
@@ -2710,6 +2682,7 @@ namespace piper::studio
             }
             if (ImGui::BeginMenu("Help"))
             {
+                if (ImGui::MenuItem("Command palette...", "Ctrl+K")) { toggle_palette(); }
                 if (ImGui::MenuItem("Shortcuts..."))    { shortcuts_open_ = true; }
                 if (ImGui::MenuItem("About Piper...")) { about_open_     = true; }
                 ImGui::EndMenu();
@@ -2948,11 +2921,12 @@ namespace piper::studio
         if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_G,
                             ImGuiInputFlags_RouteAlways))
         {
-            canvas_style_.snap_to_grid = not canvas_style_.snap_to_grid;
-            for (auto& d : documents_)
-            {
-                d->editor.set_style(canvas_style_);
-            }
+            toggle_snap();
+        }
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_K,
+                            ImGuiInputFlags_RouteAlways))
+        {
+            toggle_palette();
         }
         if (ImGui::Shortcut(ImGuiMod_Alt | ImGuiKey_LeftArrow,
                             ImGuiInputFlags_RouteAlways))
@@ -2967,15 +2941,23 @@ namespace piper::studio
         if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_F,
                             ImGuiInputFlags_RouteAlways))
         {
-            find_open_     = true;
-            find_focus_    = true;
-            find_buf_.clear();
-            find_selected_ = 0;
+            open_find();
         }
         if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S,
                             ImGuiInputFlags_RouteAlways))
         {
             save(adoc);
+        }
+
+        if (palette_.open)
+        {
+            std::vector<Action> const actions = palette_actions(adoc);
+            std::function<void()> const run = draw_palette(palette_, actions,
+                [this](Diagnostic::Severity severity, std::string message) { log(severity, std::move(message)); });
+            if (run)
+            {
+                run();
+            }
         }
 
         if (font_picker_open_)
@@ -3118,6 +3100,7 @@ namespace piper::studio
                 { "Ctrl+G",        "Toggle snap to grid"},
                 { "M",             "Toggle mini-map"    },
                 { "Ctrl+F",        "Find node"          },
+                { "Ctrl+K",        "Command palette"    },
             };
             ShortcutRow const stage_rows[] = {
                 { "Alt+Left",      "Previous stage"     },

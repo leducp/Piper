@@ -128,6 +128,16 @@ A control that cannot act is greyed rather than hidden. Hover it to read
 why, for example **Delete** on the default profile or **Align** with a
 single node selected.
 
+## Find any command
+
+Press **Ctrl+K** for the command palette. It lists every action with its
+shortcut: workspaces, run and stop, undo, align, view toggles, stages,
+profiles, `Probe pid.out` for every output pin, `go to` every node and
+`add node` for every type. Type to filter, for example `probe pid`; the arrows
+move the highlight and **Enter** in the search field runs it. **Esc** closes
+the palette. An action that cannot run right now is greyed with its reason,
+as in the menus.
+
 ## Read the scope
 
 In **Run**, the scope under the canvas shows every named external output as

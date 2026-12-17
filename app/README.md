@@ -180,6 +180,14 @@ the project root or from `build/`.
   shortcut hints and the `profile` label go; when even that does not
   fit, profile and stage move into the `...` menu. No control is
   clipped.
+- **Command palette (Ctrl+K)**. Lists every action with its shortcut:
+  workspaces, run / stop, file, undo, arrange, view toggles, stages,
+  profiles, `Probe <node.pin>` for every output pin, `go to <node>`
+  and `add node <type>`. Typing filters on every word; arrows move
+  the highlight; Enter in the search field runs it; Esc closes. An
+  action that cannot run shows greyed with its reason, and Enter on
+  it logs that reason. The menus draw the same actions
+  (`app/actions.h`), so labels, shortcuts and reasons match.
 - **Greyed controls**. A control that cannot act right now is greyed,
   never hidden; hover it to read why (e.g. Run with errors, Align
   with fewer than two nodes selected, Delete on the default profile,
@@ -220,6 +228,7 @@ their splitters); each workspace keeps its own sizes for the session.
 | `Ctrl+B`                    | toggle the inspector (Edit, Run)          |
 | `Ctrl+G`                    | toggle snap-to-grid                       |
 | `M` (canvas hovered)        | toggle the mini-map                       |
+| `Ctrl+K`                    | command palette                           |
 | `Alt+Left` / `Alt+Right`    | previous / next stage                     |
 
 All app shortcuts use `ImGui::Shortcut` with `RouteAlways` so

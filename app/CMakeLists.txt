@@ -59,6 +59,7 @@ add_custom_command(
 )
 
 add_executable(piper_editor
+    ${CMAKE_CURRENT_SOURCE_DIR}/actions.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/autosave.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/canvas_adapter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/canvas_overlay.cc
@@ -71,6 +72,7 @@ add_executable(piper_editor
     ${CMAKE_CURRENT_SOURCE_DIR}/map_view.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/minimap.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/node_packs.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/palette.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/panels/inspector_panel.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/panels/mode_picker.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/panels/profiles_panel.cc
@@ -85,6 +87,7 @@ add_executable(piper_editor
     ${CMAKE_CURRENT_SOURCE_DIR}/scope_capture.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/session_log.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/settings.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/studio_actions.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/theme_loader.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/ui.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/workspace.cc

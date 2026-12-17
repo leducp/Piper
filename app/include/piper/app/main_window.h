@@ -8,7 +8,9 @@
 #include <string>
 #include <vector>
 
+#include "piper/app/actions.h"
 #include "piper/app/document.h"
+#include "piper/app/palette.h"
 #include "piper/app/panels/inspector_panel.h"
 #include "piper/app/panels/profiles_panel.h"
 #include "piper/app/panels/stages_panel.h"
@@ -157,6 +159,16 @@ namespace piper::studio
 
         void poll_autosave();
 
+        // Studio actions (studio_actions.cc): menus and the command palette run the same ones.
+        std::vector<Action> menu_actions(Document& doc);
+        // Menu actions, then one per profile, stage, output pin, node and node type.
+        std::vector<Action> palette_actions(Document& doc);
+        void undo(Document& doc);
+        void redo(Document& doc);
+        void open_find();
+        void toggle_snap();
+        void toggle_palette();
+
         // Walk every open doc and clear UnknownNodeType diagnostics
         // whose type now resolves in the current registry, and mark
         // their adapter for rebuild + lint recompute. Called after a
@@ -239,6 +251,7 @@ namespace piper::studio
         bool                     autosave_recovery_open_{false};
         std::vector<std::string> autosave_pending_;
         bool                     shortcuts_open_{false};
+        PaletteState             palette_;
         bool                     find_open_{false};
         bool                     find_focus_{false};
         std::string              find_buf_;

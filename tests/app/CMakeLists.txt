@@ -1,5 +1,6 @@
 # The editor is an executable: build its ImGui-free units from source.
 add_executable(piper_app_test
+    actions-t.cc
     live_engine-t.cc
     live_timeline-t.cc
     load_diagnostics-t.cc
@@ -9,6 +10,7 @@ add_executable(piper_app_test
     rate_view-t.cc
     scope_capture-t.cc
     session_log-t.cc
+    ${CMAKE_SOURCE_DIR}/app/actions.cc
     ${CMAKE_SOURCE_DIR}/app/live_engine.cc
     ${CMAKE_SOURCE_DIR}/app/live_timeline.cc
     ${CMAKE_SOURCE_DIR}/app/load_diagnostics.cc
