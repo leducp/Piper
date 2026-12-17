@@ -15,7 +15,6 @@
 #include <utility>
 
 #include <imgui.h>
-#include <implot.h>
 #include <imgui_stdlib.h>
 #include <portable-file-dialogs.h>
 
@@ -720,14 +719,14 @@ namespace piper::studio
                     {
                         continue;
                     }
-                    auto const it = dp->probe_history.find(a.value);
-                    if (it == dp->probe_history.end() or it->second.empty())
+                    std::optional<float> const latest = dp->scope.capture.latest(a.value);
+                    if (not latest)
                     {
                         line += 1.0f;
                         continue;
                     }
                     char buf[32];
-                    std::snprintf(buf, sizeof(buf), "%.4g", it->second.back());
+                    std::snprintf(buf, sizeof(buf), "%.4g", *latest);
                     ImVec2 const text_pos{
                         rect_min.x + 8.0f * zoom,
                         rect_min.y + (text_dy + row_h * line) * zoom,
@@ -1482,16 +1481,16 @@ namespace piper::studio
         {
             ImGui::TextDisabled("running -- t = %.3f s", to_seconds(doc.live_timeline.time()));
         }
-        else if (doc.probe_history.empty())
+        else if (doc.scope.capture.history().empty())
         {
             ui::note("Click Run on the toolbar to start the engine. This panel "
-                     "drives every named external input and plots every named "
-                     "external output.");
+                     "drives every named external input; the scope shows every "
+                     "named external output.");
             return;
         }
         else
         {
-            ImGui::TextDisabled("stopped -- last captured curves shown");
+            ImGui::TextDisabled("stopped -- the scope keeps the last run");
         }
 
         // Use a bounded slider when matching min/max members exist;
@@ -1570,139 +1569,24 @@ namespace piper::studio
         }
     }
 
-    void MainWindow::draw_live_probes(Document& doc)
+    void MainWindow::draw_scope(Document& doc)
     {
-        ImGui::TextUnformatted("Probes");
-        ImGui::SameLine();
-        ImGui::Checkbox("merge", &doc.live_merge_probe_plots);
-
-        // High-contrast palette so adjacent probes differ at a glance
-        // without relying on ImPlot's default first-series blue, which
-        // is hard to read against the dark plot background.
-        static constexpr ImU32 probe_palette[] = {
-            IM_COL32(0x9C, 0xE6, 0x55, 0xFF),   // lime
-            IM_COL32(0xFF, 0xCC, 0x40, 0xFF),   // amber
-            IM_COL32(0x66, 0xCC, 0xFF, 0xFF),   // cyan
-            IM_COL32(0xFF, 0x80, 0x80, 0xFF),   // salmon
-            IM_COL32(0xC0, 0x9C, 0xFF, 0xFF),   // lavender
-            IM_COL32(0xFF, 0xB0, 0x60, 0xFF),   // peach
-        };
-        constexpr std::size_t palette_size =
-            sizeof(probe_palette) / sizeof(probe_palette[0]);
-
-        // Pre-collect probes so the header colors and the plot lines
-        // share the same palette index in one pass. References into
-        // doc.probe_history are stable for this draw.
-        struct ProbeView
-        {
-            std::string const* name;
-            std::vector<float> const* hist;
-            ImU32              color;
-        };
-        std::vector<ProbeView> probes;
-        std::vector<float> const empty;
+        std::vector<std::string> outputs;
         for_each_external(doc.graph, AttributeSpec::Role::ExternalOutput,
                           [&](Node const&, piper::Attribute const& ext)
         {
-            auto const it = doc.probe_history.find(ext.value);
-            ProbeView pv;
-            pv.name  = &ext.value;
-            pv.hist  = &empty;
-            if (it != doc.probe_history.end())
-            {
-                pv.hist = &it->second;
-            }
-            pv.color = probe_palette[probes.size() % palette_size];
-            probes.push_back(pv);
+            with_scalar_type(ext.data_type, [&]<typename T>() { outputs.push_back(ext.value); });
         });
-        if (probes.empty())
+        std::vector<std::string> stages;
+        for (auto const& stage : doc.graph.stages())
         {
-            ImGui::TextDisabled("(no named external outputs in the graph)");
-            return;
+            stages.push_back(stage.name);
         }
-
-        for (auto const& p : probes)
+        scope::sync_channels(doc.scope, outputs);
+        scope::draw(doc.scope, stages, [this](Diagnostic::Severity severity, std::string message)
         {
-            float last = 0.0f;
-            if (not p.hist->empty())
-            {
-                last = p.hist->back();
-            }
-            ImGui::SameLine(0.0f, 16.0f * dpi_scale_);
-            ImGui::PushStyleColor(ImGuiCol_Text, p.color);
-            ImGui::Text("%s = %.4g", p.name->c_str(), last);
-            ImGui::PopStyleColor();
-        }
-
-        constexpr ImPlotFlags     plot_flags = ImPlotFlags_NoTitle
-                                             | ImPlotFlags_NoLegend
-                                             | ImPlotFlags_NoMouseText;
-        constexpr ImPlotAxisFlags x_flags    = ImPlotAxisFlags_NoTickLabels;
-        constexpr ImPlotAxisFlags y_flags    = ImPlotAxisFlags_AutoFit;
-
-        // Fill the remaining height; drag the dock's splitter to grow the plots.
-        float const remaining_h = ImGui::GetContentRegionAvail().y;
-
-        if (doc.live_merge_probe_plots)
-        {
-            // Phase relationships (setpoint vs measured vs out,
-            // etc.) read immediately when the curves share an axis.
-            std::size_t longest = 0;
-            for (auto const& p : probes)
-            {
-                if (p.hist->size() > longest) { longest = p.hist->size(); }
-            }
-            float const h = std::max(80.0f, remaining_h);
-            if (ImPlot::BeginPlot("##probes_merged", ImVec2(-1.0f, h), plot_flags))
-            {
-                ImPlot::SetupAxes(nullptr, nullptr, x_flags, y_flags);
-                if (longest >= 2)
-                {
-                    ImPlot::SetupAxisLimits(ImAxis_X1, 0.0,
-                                            static_cast<double>(longest - 1),
-                                            ImPlotCond_Always);
-                    for (auto const& p : probes)
-                    {
-                        if (p.hist->size() < 2) { continue; }
-                        ImPlot::SetNextLineStyle(
-                            ImGui::ColorConvertU32ToFloat4(p.color), 1.6f);
-                        ImPlot::PlotLine(p.name->c_str(),
-                                         p.hist->data(),
-                                         static_cast<int>(p.hist->size()));
-                    }
-                }
-                ImPlot::EndPlot();
-            }
-            return;
-        }
-
-        // One plot per probe; split remaining height equally. Floor at
-        // 80 px so plots stay legible; the dock scrolls beyond.
-        float const spacing = ImGui::GetStyle().ItemSpacing.y;
-        float const slot_h  = remaining_h / float(probes.size()) - spacing;
-        float const per_h   = std::max(80.0f, slot_h);
-        for (std::size_t i = 0; i < probes.size(); ++i)
-        {
-            auto const& p = probes[i];
-            std::string const id = std::string("##plot_") + std::to_string(i);
-            if (ImPlot::BeginPlot(id.c_str(), ImVec2(-1.0f, per_h), plot_flags))
-            {
-                ImPlot::SetupAxes(nullptr, nullptr, x_flags, y_flags);
-                if (p.hist->size() >= 2)
-                {
-                    ImPlot::SetupAxisLimits(
-                        ImAxis_X1, 0.0,
-                        static_cast<double>(p.hist->size() - 1),
-                        ImPlotCond_Always);
-                    ImPlot::SetNextLineStyle(
-                        ImGui::ColorConvertU32ToFloat4(p.color), 1.6f);
-                    ImPlot::PlotLine(p.name->c_str(),
-                                     p.hist->data(),
-                                     static_cast<int>(p.hist->size()));
-                }
-                ImPlot::EndPlot();
-            }
-        }
+            log(severity, std::move(message));
+        });
     }
 
     std::string format_rate(double hz)
@@ -1801,27 +1685,10 @@ namespace piper::studio
         }
     }
 
-    void bind_live_probes(Document& doc)
-    {
-        doc.live_probes.clear();
-        for_each_external(doc.graph, AttributeSpec::Role::ExternalOutput,
-                          [&](Node const&, piper::Attribute const& ext)
-        {
-            with_scalar_type(ext.data_type, [&]<typename T>()
-            {
-                T const* out = doc.engine->output<T>(ext.value);
-                if (out == nullptr)
-                {
-                    return;
-                }
-                doc.live_probes.push_back(LiveProbe{ [out] { return static_cast<float>(*out); },
-                                                     &doc.probe_history[ext.value] });
-            });
-        });
-    }
-
     bool MainWindow::build_live_engine(Document& doc, char const* failure)
     {
+        // Readers point into the engine being replaced.
+        doc.scope.readers.clear();
         doc.engine = std::make_unique<piper::engine::Engine>();
         doc.engine->set_name(doc.pipeline_name);
         LiveTimeline const* timeline = &doc.live_timeline;
@@ -1847,9 +1714,28 @@ namespace piper::studio
             return false;
         }
         doc.engine_built_revision = doc.command_stack.revision();
-        // Fresh capture: engine state restarts from scratch.
-        doc.probe_history.clear();
-        bind_live_probes(doc);
+        // Fresh capture: engine state and time restart from scratch.
+        std::vector<std::string> channels;
+        piper::engine::Engine const& engine = *doc.engine;
+        for_each_external(doc.graph, AttributeSpec::Role::ExternalOutput,
+                          [&](Node const&, piper::Attribute const& ext)
+        {
+            with_scalar_type(ext.data_type, [&]<typename T>()
+            {
+                T const* out = engine.output<T>(ext.value);
+                if (out != nullptr)
+                {
+                    channels.push_back(ext.value);
+                    doc.scope.readers.push_back([out] { return static_cast<float>(*out); });
+                }
+            });
+        });
+        std::vector<std::string> stages;
+        for (auto const& stage : engine.stages())
+        {
+            stages.emplace_back(stage.name);
+        }
+        doc.scope.capture.restart(std::move(channels), std::move(stages));
         // Paced from here so a slow build does not start with a catch-up burst.
         doc.live_timeline.resume(wall_now());
         return true;
@@ -1857,10 +1743,10 @@ namespace piper::studio
 
     void MainWindow::stop_live_engine(Document& doc)
     {
-        // Keeps probe_history so the Live panel and canvas still show
-        // the last capture.
+        // Keeps the scope's history so the Live dock and canvas still
+        // show the last capture; its readers point into this engine.
         doc.engine_running        = false;
-        doc.live_probes.clear();
+        doc.scope.readers.clear();
         doc.engine.reset();
         doc.engine_built_revision = 0;
     }
@@ -1903,24 +1789,6 @@ namespace piper::studio
         set_workspace(Workspace::Run);
     }
 
-    void MainWindow::record_live_probes(Document& doc)
-    {
-        // About 10 s of history, trimmed in chunks to avoid a shift per tick.
-        constexpr double history_seconds = 10.0;
-        std::size_t const keep  = std::max<std::size_t>(
-            2, static_cast<std::size_t>(history_seconds / to_seconds(doc.live_timeline.tick_period())));
-        std::size_t const slack = keep / 4 + 1;
-        for (LiveProbe const& probe : doc.live_probes)
-        {
-            auto& h = *probe.history;
-            h.push_back(probe.read());
-            if (h.size() > keep + slack)
-            {
-                h.erase(h.begin(), h.begin() + static_cast<std::ptrdiff_t>(h.size() - keep));
-            }
-        }
-    }
-
     void MainWindow::tick_engine_live(Document& doc)
     {
         if (not doc.engine_running or doc.engine == nullptr)
@@ -1959,14 +1827,21 @@ namespace piper::studio
         for (uint64_t i = 0; i < due; ++i)
         {
             timeline.advance();
+            uint64_t fired = 0;
+            unsigned bit   = 0;
             for (auto const& stage : doc.engine->stages())
             {
                 if (timeline.fires(stage.name))
                 {
                     doc.engine->tick(stage);
+                    if (bit < 64)
+                    {
+                        fired |= uint64_t{ 1 } << bit;
+                    }
                 }
+                ++bit;
             }
-            record_live_probes(doc);
+            scope::record(doc.scope, to_seconds(timeline.time()), fired);
         }
     }
 

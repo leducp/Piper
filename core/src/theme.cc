@@ -3,8 +3,10 @@
 #include <cmath>
 #include <fstream>
 #include <initializer_list>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
+#include <string>
 
 #include <nlohmann/json.hpp>
 
@@ -168,7 +170,7 @@ namespace piper
 
     void parse_ui(json const& ui, UiTheme& out, std::vector<Diagnostic>& diags)
     {
-        reject_unknown_keys(ui, { "colors", "tones", "metrics" }, "ui", diags);
+        reject_unknown_keys(ui, { "colors", "tones", "channels", "metrics" }, "ui", diags);
 
         if (auto colors_it = ui.find("colors"); colors_it != ui.end())
         {
@@ -254,6 +256,33 @@ namespace piper
                     parse_color_field(value, "text",   target->text,   diags);
                     parse_color_field(value, "border", target->border, diags);
                     parse_color_field(value, "fill",   target->fill,   diags);
+                }
+            }
+        }
+
+        if (auto channels_it = ui.find("channels"); channels_it != ui.end())
+        {
+            if (not channels_it->is_array() or channels_it->size() > out.channels.size())
+            {
+                diags.push_back(schema_error("'ui.channels' must be an array of at most "
+                                             + std::to_string(out.channels.size()) + " colors"));
+            }
+            else
+            {
+                for (std::size_t i = 0; i < channels_it->size(); ++i)
+                {
+                    json const& value = (*channels_it)[i];
+                    std::optional<rgba> parsed;
+                    if (value.is_string())
+                    {
+                        parsed = parse_rgba(value.get<std::string>());
+                    }
+                    if (not parsed.has_value())
+                    {
+                        diags.push_back(schema_error("malformed color in 'ui.channels' at " + std::to_string(i)));
+                        continue;
+                    }
+                    out.channels[i] = *parsed;
                 }
             }
         }

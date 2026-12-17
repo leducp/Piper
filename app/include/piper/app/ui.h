@@ -1,6 +1,7 @@
 #ifndef PIPER_APP_UI_H
 #define PIPER_APP_UI_H
 
+#include <array>
 #include <string_view>
 
 #include <imgui.h>
@@ -40,6 +41,7 @@ namespace piper::studio::ui
         ToneColours tone_info;
         ToneColours tone_idle;
         float label_width;
+        std::array<ImU32, 8> channels;
     };
 
     // Sets the palette and the ImGui chrome; sizes are multiplied by scale.

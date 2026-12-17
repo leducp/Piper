@@ -53,7 +53,8 @@ the active profile in the **Inspector**.
 3. Under **External I/O** in the **Inspector**, enter `plant_copy` in the
    **External name** field and press **Enter**.
 4. Click **Run**: the studio switches to the Run workspace, and `plant_copy`
-   shows the same value as `probe_measured` in **Live**. Save with **Ctrl+S**.
+   appears in the scope as a channel tracing over `probe_measured`. Save with
+   **Ctrl+S**.
    Run is greyed while the pipeline has errors; hover it to see how many.
 
 ## Check the problems
@@ -73,6 +74,34 @@ warning or error; click it to open the log.
 A control that cannot act is greyed rather than hidden. Hover it to read
 why, for example **Delete** on the default profile or **Align** with a
 single node selected.
+
+## Read the scope
+
+In **Run**, the scope under the canvas shows every named external output as
+a channel. It samples every base tick, keeps 20 s of history, and draws each
+pixel column as the min/max of its samples, so a one-tick spike shows.
+
+1. Start the PID demo and move `command` in **Live**. In **Scan** the trace is
+   written left to right over the previous sweep; **Roll** scrolls instead.
+   `-` / `+` next to the timebase change the seconds per division.
+2. Choose **Trig**, then `probe_measured` as the source, **rise** and a level
+   between the old and new command. Each step of `command` now lands at the
+   same place on the screen; **pre** sets how much comes before it. A stage can
+   be the source too: the screen then aligns on the ticks where it ran.
+   **Normal** keeps the last capture when no trigger comes; **Auto** free-runs.
+3. Click **Single**, then move `command`: the scope captures that step once
+   and stops.
+4. Stopped, the wheel zooms time around the pointer and a drag pans the
+   captured history. **Back to live**, or a double-click, resumes.
+5. Choose **cursors → time** and drag the two cursors: the readout gives Δt,
+   1/Δt and the selected channel's values, or "—" where there is no data.
+   The channel list gives min, max, pk-pk, mean, RMS and frequency over the
+   screen.
+
+Each channel has a scale in units per division and an offset in divisions.
+**auto range** follows the signal calmly: it grows at once and shrinks only
+after the signal stayed 2 s inside a smaller scale. **Auto-set** fits the
+timebase and every scale once. Stopping the scope does not stop the engine.
 
 ## Time the stages
 

@@ -59,12 +59,38 @@ the project root or from `build/`.
   not saved in the file. **Edit stages** adds, removes, recolours and
   reorders stages.
 - **Live (Run)**. Inputs on the left drive every named external
-  input; plots on the right show every named external output, one
-  sample per base tick, about 10 s of history. The engine's clock
-  (`Step::now()`) is the live time, which advances one base tick per
-  tick, paced on the wall clock; after a stall it catches up at most
-  100 ms and then lags the wall clock. Every running document keeps
-  ticking and sampling while another tab is shown.
+  input; the scope on the right shows every named external output.
+  The engine's clock (`Step::now()`) is the live time, which advances
+  one base tick per tick, paced on the wall clock; after a stall it
+  catches up at most 100 ms and then lags the wall clock. Every
+  running document keeps ticking and sampling while another tab is
+  shown.
+- **Scope (Run)**. One sample per base tick for every channel, 20 s
+  of history. A fixed 10 x 8 division screen: the timebase in s/div
+  (1-2-5 steps) and, per channel, a scale in units/div and an offset
+  in divisions. Each pixel column draws the min/max of its samples,
+  so a one-tick spike stays visible.
+  - **Run / Stop** freezes or resumes the scope only, not the engine.
+  - **Scan** (default) sweeps left to right over the last sweep, a
+    small gap ahead of the write line. **Roll** is a strip chart.
+    **Trig** holds the screen on a trigger: a channel crossing a
+    level (rising or falling) or a stage running on that tick, with
+    a pre-trigger share and a holdoff. **Auto** free-runs when no
+    trigger comes; **Normal** keeps the last capture. **Single**
+    captures the first trigger after arming, then stops; Stop, a
+    mode change or an engine rebuild cancels it.
+  - Stopped, the screen browses the captured history: wheel zooms
+    time around the pointer, drag pans, double-click or **Back to
+    live** returns. Shift+wheel steps the vertical scales.
+  - **cursors**: two time cursors (Δt, 1/Δt and the selected
+    channel's values, "—" off the data) or two level cursors on the
+    selected channel. The channel list shows min, max, pk-pk, mean,
+    RMS and frequency of the selected channel over the screen.
+  - **auto range** (on for new channels) grows the scale at once and
+    shrinks it after 2 s inside a smaller one; setting a scale turns
+    it off. **Auto-set** picks the timebase and every scale once.
+  - A trigger source that is deleted or switched off falls back to
+    the first shown channel, else a stage, and the change is logged.
 - **Problems (Check)**. Lints and load diagnostics grouped as errors,
   warnings and info, each group shown or hidden with its count
   button. Each row names its node; click it to select and centre the
@@ -130,7 +156,8 @@ within a frame. See `docs/v2_format.md` for the full schema.
 
 Version 3 adds a `ui` section for the studio chrome: `colors`
 (surfaces, text, accent and status colours), `tones` (text, border
-and fill of the ok / warn / bad / info / idle pills and boxes) and
+and fill of the ok / warn / bad / info / idle pills and boxes),
+`channels` (up to eight scope channel colours, in channel order) and
 `metrics` (rounding, padding, spacing, borders). Version 2 files
 still load with the default chrome. Unknown keys under `ui` are
 reported in the log, as are metrics out of range (e.g.
