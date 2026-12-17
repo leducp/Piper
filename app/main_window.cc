@@ -1066,6 +1066,7 @@ namespace piper::studio
                 }
             }
             target->diagnostics   = target->load_diagnostics;
+            target->lint_dirty    = true;
             target->loaded_path   = path;
             target->pipeline_name = std::move(p.name);
             target->dirty         = false;
