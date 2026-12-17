@@ -116,6 +116,8 @@ namespace piper::studio
         // message they had (shown again once it changes), warnings pinned.
         std::unordered_map<std::string, std::string> dismissed_problems;
         std::unordered_set<std::string>              pinned_problems;
+        // Node whose problems the canvas popup lists.
+        NodeId                                       problem_popup{invalid_node_id};
 
         // Set whenever a command is pushed; cleared on save.
         bool                        dirty = false;

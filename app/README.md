@@ -68,6 +68,9 @@ the project root or from `build/`.
   reorders stages.
 - **Live (Run)**. Inputs on the left drive every named external
   input; the scope on the right shows every named external output.
+  The inputs column has its own splitter and collapses to its arrow;
+  when the dock is too narrow for both, the inputs stack above the
+  scope.
   The engine's clock (`Step::now()`) is the live time, which advances
   one base tick per tick, paced on the wall clock; after a stall it
   catches up at most 100 ms and then lags the wall clock. Every
@@ -131,21 +134,26 @@ the project root or from `build/`.
   to jump, drag to pan, wheel to zoom the canvas around that point.
   It fades while the whole graph is in view. `M` over the canvas or
   the View menu toggles it.
-- **Callouts (Edit)**. Each error gets a one-line callout next to its
-  node; `x` dismisses it until its text changes. Clicking a node's `!`
-  shows its problems as callouts again, warnings included. A callout
-  offers **Fix** when the fix is unambiguous: name an unnamed external
-  after its node, give a node missing a mode its first mode, put a
-  node without stage on the only stage. Fixes undo like any edit and
-  are logged.
+- **Callouts (Edit)**. Each error gets a one-line callout in free
+  space next to its node (right, left, above, then below), full text
+  on hover; `x` dismisses it until its text changes. A callout never
+  covers a node: with no room it collapses to the node's `!`, ringed,
+  and a click on it opens the full text with its fixes. Clicking a
+  node's `!` shows its problems as callouts again, warnings included;
+  such a pinned callout may cover node bodies but never a header.
+  **Fix** appears when the fix is unambiguous: name an unnamed
+  external after its node, give a node missing a mode its first
+  mode, put a node without stage on the only stage. Fixes undo like
+  any edit and are logged.
 - **Problems (Check)**. Lints and load diagnostics grouped as errors,
   warnings and info, each group shown or hidden with its count
   button. Each row names its node; click it to select and centre the
-  node. Both are checked against the current graph: a load diagnostic
-  disappears once an edit resolves it (e.g. rewiring a mismatched
-  link) and returns on undo. What the loader dropped or repaired
-  (duplicate ids, skipped entries, a replaced default profile) is in
-  the log only, so it does not block Run.
+  node. Rows carry the same **Fix** as the callouts. Both are checked
+  against the current graph: a load diagnostic disappears once an
+  edit resolves it (e.g. rewiring a mismatched link) and returns on
+  undo. What the loader dropped or repaired (duplicate ids, skipped
+  entries, a replaced default profile) is in the log only, so it does
+  not block Run.
 - **Log (Check)**. Messages of the session with their time: saves,
   loads and every load diagnostic (with its file and pipeline), node
   packs, theme reloads, engine build failures. **Copy**
@@ -153,7 +161,13 @@ the project root or from `build/`.
 - **Status bar**. Current path (or `(unsaved)`), the run status,
   outside Check one problem count coloured by the worst severity
   (click it to open Check), the cursor position and zoom, then the
-  latest warning or error of the log (click it to open the log).
+  latest warning or error of the log, if any (click it to open the
+  log).
+- **Toolbar**. On a narrow window the stage controls fold into one
+  `stage:` dropdown (stages, previous / next, cycle), then the
+  shortcut hints and the `profile` label go; when even that does not
+  fit, profile and stage move into the `...` menu. No control is
+  clipped.
 - **Greyed controls**. A control that cannot act right now is greyed,
   never hidden; hover it to read why (e.g. Run with errors, Align
   with fewer than two nodes selected, Delete on the default profile,

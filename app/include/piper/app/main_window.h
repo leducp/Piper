@@ -193,10 +193,15 @@ namespace piper::studio
         // engine is stopped after logging an error.
         bool apply_live_profile(Document& doc);
         void draw_live_inputs(Document& doc);
+        void draw_live_dock(Document& doc, ImVec2 size);
         void draw_scope(Document& doc);
         void draw_stage_timing(Document& doc);
 
         // Workspace layout (workspace.cc).
+        void select_profile(Document& doc, std::string const& name);
+        void select_stage(Document& doc, std::string const& name);
+        void draw_profile_combo(Document& doc, float width);
+        void draw_stage_menu(Document& doc);
         void draw_toolbar(Document& doc);
         void draw_workspace(Document& doc, ImVec2 origin, ImVec2 size);
         void draw_canvas(Document& doc);
@@ -284,6 +289,10 @@ namespace piper::studio
             float inspector_width{340.0f};
             bool  inspector_open{true};
             float dock_height{320.0f};
+            // Live inputs beside the scope, or above it when the dock is narrow.
+            float inputs_width{300.0f};
+            float inputs_height{110.0f};
+            bool  inputs_open{true};
         };
         Workspace                      workspace_{Workspace::Edit};
         std::array<WorkspaceLayout, 3> layouts_{};

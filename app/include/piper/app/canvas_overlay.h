@@ -22,9 +22,14 @@ namespace piper::studio
     };
 
     // Idle / off badges, problem badges and callouts over the canvas drawn
-    // just before, in the same window. Fixes go through the command stack.
+    // just before, in the same window. A callout covers no node; one with no
+    // room collapses to its node's badge. Fixes go through the command stack.
     OverlayResult draw_canvas_overlay(Document& doc, NodeRegistry const& registry,
                                       OverlayOptions const& options);
+
+    // The problem's Fix button, when it has one; returns the label of the fix applied.
+    std::string problem_fix_button(Document& doc, Diagnostic const& problem, NodeRegistry const& registry);
+    float problem_fix_width();
 }
 
 #endif

@@ -348,6 +348,8 @@ namespace piper::studio
             layout.side_width      *= dpi_scale_;
             layout.inspector_width *= dpi_scale_;
             layout.dock_height     *= dpi_scale_;
+            layout.inputs_width    *= dpi_scale_;
+            layout.inputs_height   *= dpi_scale_;
         }
         register_builtin_nodes(registry_);
         piper::engine::register_builtin_steps(step_registry_);
@@ -1496,7 +1498,7 @@ namespace piper::studio
 
         // Use a bounded slider when matching min/max members exist;
         // otherwise use an unbounded drag field.
-        ImGui::SeparatorText("Inputs");
+        ImGui::Separator();
         bool any_input = false;
         for_each_external(doc.graph, AttributeSpec::Role::ExternalInput,
                           [&](Node const& n, piper::Attribute const& ext)
