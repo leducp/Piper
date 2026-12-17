@@ -36,6 +36,23 @@ float apply_scale_override(float scale)
     return scale;
 }
 
+// 1 on Wayland and macOS, whose window coordinates are already scaled:
+// GLFW's own content scale would scale the UI twice there. Usable before
+// the ImGui GLFW backend is initialized, unlike the per-window helper.
+float primary_monitor_scale()
+{
+    float scale = 1.0f;
+    if (GLFWmonitor* monitor = glfwGetPrimaryMonitor())
+    {
+        scale = ImGui_ImplGlfw_GetContentScaleForMonitor(monitor);
+    }
+    if (scale <= 0.0f)
+    {
+        scale = 1.0f;
+    }
+    return apply_scale_override(scale);
+}
+
 constexpr std::string_view kBundledPrefix = "bundled:";
 constexpr char const*       kDefaultBundled = "DejaVuSansMono";
 
@@ -121,18 +138,7 @@ int main(int argc, char** argv)
     // so a first-run default size grows with HiDPI -- a fixed 1280x800
     // clips the DPI-scaled UI on a 2x display. A saved size already
     // reflects the user's choice, so only the default is scaled.
-    float init_scale = 1.0f;
-    if (GLFWmonitor* monitor = glfwGetPrimaryMonitor())
-    {
-        float sx = 1.0f;
-        float sy = 1.0f;
-        glfwGetMonitorContentScale(monitor, &sx, &sy);
-        if (sx > 0.0f)
-        {
-            init_scale = sx;
-        }
-    }
-    init_scale = apply_scale_override(init_scale);
+    float const init_scale = primary_monitor_scale();
     int const init_w = startup_settings.window_w.value_or(int(1280 * init_scale));
     int const init_h = startup_settings.window_h.value_or(int(800 * init_scale));
     GLFWwindow* window = glfwCreateWindow(init_w, init_h, "Piper", nullptr, nullptr);
@@ -161,15 +167,7 @@ int main(int argc, char** argv)
     // do not need ImGui's keyboard nav (Tab/gamepad traversal), so
     // leave it off.
 
-    float xscale = 1.0f;
-    float yscale = 1.0f;
-    glfwGetWindowContentScale(window, &xscale, &yscale);
-    float dpi_scale = xscale;
-    if (dpi_scale <= 0.0f)
-    {
-        dpi_scale = 1.0f;
-    }
-    dpi_scale = apply_scale_override(dpi_scale);
+    float const dpi_scale = primary_monitor_scale();
 
     ImGui::StyleColorsDark();
     ImGui::GetStyle().ScaleAllSizes(dpi_scale);

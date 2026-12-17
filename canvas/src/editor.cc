@@ -117,8 +117,9 @@ namespace piper::canvas
         if (pending_fit_)
         {
             pending_fit_ = false;
-            zoom_to_fit(pending_fit_ids_);
+            zoom_to_fit(pending_fit_ids_, pending_fit_max_zoom_);
             pending_fit_ids_.clear();
+            pending_fit_max_zoom_.reset();
         }
         ImVec2 const br{ origin.x + size.x, origin.y + size.y };
 
@@ -270,13 +271,14 @@ namespace piper::canvas
         }
     }
 
-    void Editor::request_fit(std::span<NodeId const> ids)
+    void Editor::request_fit(std::span<NodeId const> ids, std::optional<float> max_zoom)
     {
         pending_fit_ = true;
         pending_fit_ids_.assign(ids.begin(), ids.end());
+        pending_fit_max_zoom_ = max_zoom;
     }
 
-    void Editor::zoom_to_fit(std::span<NodeId const> ids)
+    void Editor::zoom_to_fit(std::span<NodeId const> ids, std::optional<float> max_zoom)
     {
         if (last_size_.x <= 0.0f or last_size_.y <= 0.0f)
         {
@@ -326,7 +328,12 @@ namespace piper::canvas
         float const target_w = last_size_.x * (1.0f - 2.0f * margin);
         float const target_h = last_size_.y * (1.0f - 2.0f * margin);
         float zoom = std::min(target_w / w, target_h / h);
-        zoom       = std::clamp(zoom, zoom_min, zoom_max);
+        float upper = zoom_max;
+        if (max_zoom.has_value())
+        {
+            upper = std::clamp(*max_zoom, zoom_min, zoom_max);
+        }
+        zoom = std::clamp(zoom, zoom_min, upper);
         transform_.zoom = zoom;
         ImVec2 const center{
             (merged.min.x + merged.max.x) * 0.5f,
