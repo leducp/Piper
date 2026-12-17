@@ -96,9 +96,10 @@ namespace piper::studio
         }
 
         uint64_t const period = static_cast<uint64_t>(s.timing.period);
+        uint64_t const jitter = static_cast<uint64_t>(s.timing.jitter);
         s.grid += period;
-        // Behind the grid after a stall or a timing change: restart it from here.
-        if (s.grid <= tick_)
+        // Window already in the past after a timing change: restart the grid from here.
+        if (s.grid + jitter <= tick_)
         {
             s.grid = tick_ + period;
         }

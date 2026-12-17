@@ -158,6 +158,31 @@ TEST(LiveTimeline, JitterNeverFiresTwiceOnOneTick)
     }
 }
 
+TEST(LiveTimeline, WideJitterDoesNotDriftFromTheGrid)
+{
+    for (StageTiming const timing : { StageTiming{ 2, 5 }, StageTiming{ 3, 3 }, StageTiming{ 1, 4 } })
+    {
+        LiveTimeline timeline{ 11 };
+        timeline.set_timing("wide", timing);
+        timeline.restart(0ns);
+
+        constexpr uint64_t ticks = 30'000;
+        std::vector<uint64_t> const fired = firing_ticks(timeline, "wide", ticks);
+        uint64_t const period = static_cast<uint64_t>(timing.period);
+        uint64_t const jitter = static_cast<uint64_t>(timing.jitter);
+        ASSERT_GE(fired.size(), (ticks - 1 - jitter) / period + 1);
+        ASSERT_LE(fired.size(), (ticks - 1 + jitter) / period + 1);
+        for (std::size_t k = 1; k < fired.size(); ++k)
+        {
+            int64_t const nominal = 1 + static_cast<int64_t>(k) * timing.period;
+            int64_t const offset  = static_cast<int64_t>(fired[k]) - nominal;
+            ASSERT_LE(offset,  timing.jitter) << "period " << timing.period << ", run " << k;
+            ASSERT_GE(offset, -timing.jitter) << "period " << timing.period << ", run " << k;
+            ASSERT_LT(fired[k - 1], fired[k]);
+        }
+    }
+}
+
 TEST(LiveTimeline, SeedMakesTheScheduleReproducible)
 {
     auto const schedule = [](uint32_t seed)
