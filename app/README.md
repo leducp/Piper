@@ -83,8 +83,10 @@ the project root or from `build/`.
     Stop, a mode change, an engine rebuild or stop, or losing the last
     trigger source cancels it, and the cancellation is logged.
   - Stopped, the screen browses the captured history: wheel zooms
-    time around the pointer, drag pans, double-click or **Back to
-    live** returns. Shift+wheel steps the vertical scales.
+    time around the pointer, `-` / `+` step it along the 1-2-5 ladder
+    around the centre, drag pans, double-click or **Back to live**
+    returns. The s/div readout is always the one on screen; the live
+    timebase is kept for Run. Shift+wheel steps the vertical scales.
   - **cursors**: two time cursors (Δt, 1/Δt and the selected
     channel's values, "—" off the data) or two level cursors on the
     selected channel. The channel list shows min, max, pk-pk, mean,

@@ -91,8 +91,10 @@ pixel column as the min/max of its samples, so a one-tick spike shows.
    **Normal** keeps the last capture when no trigger comes; **Auto** free-runs.
 3. With the engine running, click **Single**, then move `command`: the scope
    captures that step once and stops.
-4. Stopped, the wheel zooms time around the pointer and a drag pans the
-   captured history. **Back to live**, or a double-click, resumes.
+4. Stopped, the wheel zooms time around the pointer, `-` / `+` zoom around
+   the centre, and a drag pans the captured history. The s/div readout
+   follows the zoom. **Back to live**, or a double-click, resumes at the live
+   timebase.
 5. Choose **cursors → time** and drag the two cursors: the readout gives Δt,
    1/Δt and the selected channel's values, or "—" where there is no data.
    The channel list gives min, max, pk-pk, mean, RMS and frequency over the

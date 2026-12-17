@@ -303,29 +303,32 @@ namespace piper::studio::scope
             }
         }
 
-        std::string const per_division = format_seconds(capture.timebase()) + "/div";
+        double const shown_timebase = shown.span / horizontal_divisions;
+        std::string const per_division = format_seconds(shown_timebase) + "/div";
         flow(2.0f * button_width("+") + ImGui::CalcTextSize("500 ms/div").x + 2.0f * tight, group_gap);
         std::string_view faster_reason;
-        if (capture.timebase() <= Capture::min_timebase * 1.0001)
+        if (shown_timebase <= Capture::min_timebase * 1.0001)
         {
             faster_reason = "Already the fastest timebase";
         }
-        if (ui::small_button("-##faster", ui::Look::plain, faster_reason, "Faster timebase"))
+        if (ui::small_button("-##faster", ui::Look::plain, faster_reason,
+                             "Faster timebase; zooms in on a stopped capture"))
         {
-            capture.set_timebase(step_125(capture.timebase(), -1));
+            capture.step_timebase(-1);
         }
         ImGui::SameLine(0.0f, tight);
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(per_division.c_str());
         ImGui::SameLine(0.0f, tight);
         std::string_view slower_reason;
-        if (capture.timebase() >= Capture::max_timebase * 0.9999)
+        if (shown_timebase >= Capture::max_timebase * 0.9999)
         {
             slower_reason = "Already the slowest timebase: the history keeps 20 s";
         }
-        if (ui::small_button("+##slower", ui::Look::plain, slower_reason, "Slower timebase"))
+        if (ui::small_button("+##slower", ui::Look::plain, slower_reason,
+                             "Slower timebase; zooms out on a stopped capture"))
         {
-            capture.set_timebase(step_125(capture.timebase(), 1));
+            capture.step_timebase(1);
         }
 
         flow(button_width("Auto-set"), group_gap);

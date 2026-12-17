@@ -154,6 +154,9 @@ namespace piper::studio::scope
         double timebase() const { return timebase_; }
         double span() const     { return timebase_ * horizontal_divisions; }
         void   set_timebase(double seconds_per_division);
+        // Next 1-2-5 seconds per division of what is shown: the live timebase,
+        // or the stopped view zoomed around its centre.
+        void   step_timebase(int steps);
 
         Mode mode() const { return mode_; }
         // Back to live; cancels a pending Single.

@@ -199,6 +199,33 @@ namespace piper::studio::scope
         pending_.reset();
     }
 
+    void Capture::step_timebase(int steps)
+    {
+        if (steps == 0)
+        {
+            return;
+        }
+        double shown = timebase_;
+        if (stopped_)
+        {
+            shown = pinned_span_ / horizontal_divisions;
+        }
+        // A zoomed view sits between two ladder values: the first step lands on the nearer one.
+        constexpr double nudge = 1.0e-4;
+        double target = step_125(ceil_125(shown * (1.0 + nudge)), steps - 1);
+        if (steps < 0)
+        {
+            target = step_125(ceil_125(shown * (1.0 - nudge)), steps);
+        }
+        target = std::clamp(target, min_timebase, max_timebase);
+        if (not stopped_)
+        {
+            set_timebase(target);
+            return;
+        }
+        zoom(target / shown, 0.5);
+    }
+
     void Capture::set_mode(Mode mode)
     {
         if (mode != mode_)

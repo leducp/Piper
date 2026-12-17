@@ -445,6 +445,36 @@ TEST(ScopeCapture, BrowseZoomsAroundThePointer)
     EXPECT_EQ(capture.window().view, View::roll);
 }
 
+TEST(ScopeCapture, TimebaseStepsZoomAStoppedCapture)
+{
+    Capture capture;
+    capture.restart({ "a" }, {});
+    capture.set_mode(Mode::roll);
+    capture.set_timebase(0.1);
+    feed(capture, tick, 5.0, [](double t) { return t; });
+
+    capture.step_timebase(1);
+    EXPECT_DOUBLE_EQ(capture.timebase(), 0.2);
+    capture.step_timebase(-1);
+    EXPECT_DOUBLE_EQ(capture.timebase(), 0.1);
+
+    capture.stop();
+    capture.zoom(0.8, 0.5);
+    ASSERT_NEAR(capture.window().span, 0.8, 1e-12);
+    double const centre = capture.window().segments[0].from + 0.4;
+
+    capture.step_timebase(1);
+    Window w = capture.window();
+    EXPECT_NEAR(w.span, 1.0, 1e-12);
+    EXPECT_NEAR(w.segments[0].from + w.span / 2.0, centre, 1e-9);
+    capture.step_timebase(-1);
+    EXPECT_NEAR(capture.window().span, 0.5, 1e-12);
+    // The live timebase is untouched until Run.
+    EXPECT_DOUBLE_EQ(capture.timebase(), 0.1);
+    capture.run();
+    EXPECT_NEAR(capture.window().span, 1.0, 1e-12);
+}
+
 TEST(ScopeScale, OneTwoFiveLadder)
 {
     EXPECT_DOUBLE_EQ(ceil_125(0.3), 0.5);
