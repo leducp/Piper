@@ -177,6 +177,27 @@ namespace piper::engine
 
             block.current_profile = &current_profile_;
             block.now             = &now_;
+            for (auto const& attr : node.attrs)
+            {
+                if (not piper::is_pin(attr.role))
+                {
+                    continue;
+                }
+                std::vector<std::string> names = attr.stages;
+                if (names.empty())
+                {
+                    names.push_back(node.stage);
+                }
+                auto& ids = block.pin_stages[attr.name];
+                for (auto const& name : names)
+                {
+                    auto const idx = stage_index_of(name);
+                    if (idx < stage_data_.size())
+                    {
+                        ids.push_back(stage_data_[idx].id);
+                    }
+                }
+            }
             block.step->init(block);
             try
             {

@@ -157,7 +157,7 @@ Add a stage when:
 - You want the editor to visually separate phases of the
   pipeline.
 
-### Time
+### Time and multi-rate steps
 
 `Step::now()` returns the engine's time as `std::chrono::nanoseconds`,
 read once from its clock at the start of each `tick()` / `play()`, so
@@ -172,6 +172,12 @@ Keep absolute times in integer nanoseconds and convert only differences
 to seconds (`seconds_f`, a `double` duration): a `double` second count
 since a distant epoch cannot represent nanoseconds (about 0.2 us of
 resolution since 1970).
+
+A step active on several stages can ask which of its pins a tick is
+about with `Step::pin_active(pin, stage)`. Staging an input pin on an
+event stage (ticked when new data arrives) and the output on a periodic
+stage lets one step reset on each sample and resample in between, with
+no stage name written in the step.
 
 ### External I/O
 

@@ -266,6 +266,8 @@ void bind_engine(nb::module_ m)
         .def("on_mode_change", &eng::Step::on_mode_change, "new_mode"_a)
         .def("now", [](eng::Step const& s) { return s.now().count(); },
              "Tick time in integer nanoseconds on the engine's clock.")
+        .def("pin_active", &eng::Step::pin_active, "name"_a, "stage"_a,
+             "True if the pin is active on the given stage.")
         .def("current_mode",
              [](eng::Step const& s) { return std::string{ s.current_mode().name }; })
         .def("supported_modes",
