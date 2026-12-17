@@ -15,7 +15,7 @@ following commands from the repository root.
 
 ```bash
 ./setup_build.sh build
-cmake -S . -B build
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --target piper_editor --parallel
 ```
 
