@@ -11,30 +11,65 @@
 
 namespace piper::studio::scope
 {
-    void sync_channels(Scope& scope, std::vector<std::string> const& outputs)
+    std::size_t free_colour(std::vector<Channel> const& taken)
     {
-        bool same = scope.channels.size() == outputs.size();
-        for (std::size_t i = 0; same and i < outputs.size(); ++i)
+        std::size_t const count = ui::palette().channels.size();
+        for (std::size_t colour = 0; colour < count; ++colour)
         {
-            same = scope.channels[i].name == outputs[i];
+            auto const used = std::find_if(taken.begin(), taken.end(),
+                                           [&](Channel const& c) { return c.colour % count == colour; });
+            if (used == taken.end())
+            {
+                return colour;
+            }
+        }
+        return taken.size();
+    }
+
+    void sync_channels(Scope& scope, std::vector<std::string> const& outputs,
+                       std::vector<std::string> const& probes)
+    {
+        std::vector<std::pair<std::string, bool>> wanted;
+        for (auto const& name : outputs)
+        {
+            wanted.emplace_back(name, false);
+        }
+        for (auto const& name : probes)
+        {
+            wanted.emplace_back(name, true);
+        }
+        bool same = scope.channels.size() == wanted.size();
+        for (std::size_t i = 0; same and i < wanted.size(); ++i)
+        {
+            same = scope.channels[i].name == wanted[i].first and scope.channels[i].probe == wanted[i].second;
         }
         if (same)
         {
             return;
         }
-        std::vector<Channel> next;
-        for (auto const& name : outputs)
+        std::vector<Channel>     next;
+        std::vector<Channel>     coloured;
+        std::vector<std::size_t> fresh;
+        for (auto const& [name, probe] : wanted)
         {
             auto const it = std::find_if(scope.channels.begin(), scope.channels.end(),
-                                         [&](Channel const& c) { return c.name == name; });
+                                         [&](Channel const& c) { return c.name == name and c.probe == probe; });
             if (it != scope.channels.end())
             {
-                next.push_back(std::move(*it));
+                next.push_back(*it);
+                coloured.push_back(*it);
                 continue;
             }
-            Channel fresh;
-            fresh.name = name;
-            next.push_back(std::move(fresh));
+            Channel channel;
+            channel.name  = name;
+            channel.probe = probe;
+            fresh.push_back(next.size());
+            next.push_back(std::move(channel));
+        }
+        for (std::size_t const i : fresh)
+        {
+            next[i].colour = free_colour(coloured);
+            coloured.push_back(next[i]);
         }
         scope.channels = std::move(next);
         scope.selected = std::clamp(scope.selected, 0, std::max(0, int(scope.channels.size()) - 1));
@@ -84,10 +119,10 @@ namespace piper::studio::scope
         return buf;
     }
 
-    ImU32 channel_colour(std::size_t index)
+    ImU32 channel_colour(Channel const& channel)
     {
         auto const& colours = ui::palette().channels;
-        return colours[index % colours.size()];
+        return colours[channel.colour % colours.size()];
     }
 
     ImU32 faded(ImU32 colour, float alpha)
@@ -547,14 +582,70 @@ namespace piper::studio::scope
         }
     }
 
-    void tag(ImDrawList* drawing, ImVec2 centre, char const* text, ImU32 fill)
+    std::pair<ImVec2, ImVec2> tag_box(ImVec2 centre, char const* text)
     {
         ImVec2 const size = ImGui::CalcTextSize(text);
-        ImVec2 const pad{ ui::scaled(3.0f), 0.0f };
-        ImVec2 const min{ centre.x - size.x / 2.0f - pad.x, centre.y - size.y / 2.0f };
-        ImVec2 const max{ centre.x + size.x / 2.0f + pad.x, centre.y + size.y / 2.0f };
+        float const pad = ui::scaled(3.0f);
+        return { ImVec2{ centre.x - size.x / 2.0f - pad, centre.y - size.y / 2.0f },
+                 ImVec2{ centre.x + size.x / 2.0f + pad, centre.y + size.y / 2.0f } };
+    }
+
+    void tag(ImDrawList* drawing, ImVec2 centre, char const* text, ImU32 fill)
+    {
+        auto const [min, max] = tag_box(centre, text);
         drawing->AddRectFilled(min, max, fill, ui::scaled(2.0f));
-        drawing->AddText(ImVec2{ min.x + pad.x, min.y }, ui::palette().view, text);
+        drawing->AddText(ImVec2{ min.x + ui::scaled(3.0f), min.y }, ui::palette().view, text);
+    }
+
+    // Number tag of a channel on the screen's left edge, at the channel's zero.
+    ImVec2 channel_tag_centre(Screen const& s, Channel const& c)
+    {
+        float const half_line = ImGui::GetFontSize() / 2.0f;
+        return ImVec2{ s.min.x + ui::scaled(8.0f), std::clamp(s.y(c, 0.0), s.min.y + half_line, s.max.y - half_line) };
+    }
+
+    // Index of the channel whose screen tag is under `at`; -1 when none.
+    int channel_tag_at(Scope const& scope, Screen const& s, ImVec2 at)
+    {
+        for (std::size_t i = scope.channels.size(); i-- > 0;)
+        {
+            Channel const& c = scope.channels[i];
+            if (not c.on)
+            {
+                continue;
+            }
+            std::string const number = std::to_string(i + 1);
+            auto const [min, max] = tag_box(channel_tag_centre(s, c), number.c_str());
+            if (at.x >= min.x and at.x <= max.x and at.y >= min.y and at.y <= max.y)
+            {
+                return int(i);
+            }
+        }
+        return -1;
+    }
+
+    char const* channel_close_tip(Channel const& c)
+    {
+        if (c.probe)
+        {
+            return "Probe of an output pin. Middle-click here, or click its clip on the wire, to remove it.";
+        }
+        return "Named external output of the pipeline: a channel as long as it is named. "
+               "Uncheck it to hide the trace.";
+    }
+
+    // Middle press and release over the same channel closes it; returns it then.
+    std::string middle_close(Scope& scope, std::string const& over)
+    {
+        if (not over.empty() and ImGui::IsMouseClicked(ImGuiMouseButton_Middle))
+        {
+            scope.middle_press = over;
+        }
+        if (over.empty() or over != scope.middle_press or not ImGui::IsMouseReleased(ImGuiMouseButton_Middle))
+        {
+            return {};
+        }
+        return over;
     }
 
     void draw_graticule(ImDrawList* drawing, Screen const& s)
@@ -716,9 +807,8 @@ namespace piper::studio::scope
             {
                 continue;
             }
-            float const y = std::clamp(s.y(c, 0.0), s.min.y + half_line, s.max.y - half_line);
             std::string const number = std::to_string(i + 1);
-            tag(drawing, ImVec2{ s.min.x + ui::scaled(8.0f), y }, number.c_str(), channel_colour(i));
+            tag(drawing, channel_tag_centre(s, c), number.c_str(), channel_colour(c));
         }
 
         if (scope.cursors == Cursors::time)
@@ -780,10 +870,28 @@ namespace piper::studio::scope
         }
     }
 
-    void handle_screen_input(Scope& scope, Screen const& s, bool hovered, bool active, bool clicked)
+    void handle_screen_input(Scope& scope, Screen const& s, bool hovered, bool active, bool clicked,
+                             std::string& close)
     {
         ImGuiIO const& io = ImGui::GetIO();
         Capture& capture  = scope.capture;
+        if (hovered)
+        {
+            int const over = channel_tag_at(scope, s, io.MousePos);
+            std::string name;
+            if (over >= 0)
+            {
+                Channel const& c = scope.channels[std::size_t(over)];
+                name = c.name;
+                ImGui::SetTooltip("%d  %s\n%s", over + 1, c.name.c_str(), channel_close_tip(c));
+            }
+            close = middle_close(scope, name);
+        }
+        // A middle press on a tag is a close, never a pan.
+        if (not scope.middle_press.empty())
+        {
+            return;
+        }
         double const fx = std::clamp(double(io.MousePos.x - s.min.x) / double(s.width()), 0.0, 1.0);
         double const fy = std::clamp(double(s.centre() - io.MousePos.y) / double(s.division()),
                                      -vertical_divisions / 2.0, vertical_divisions / 2.0);
@@ -969,7 +1077,7 @@ namespace piper::studio::scope
                           format_reading(at[0]).c_str(), format_reading(at[1]).c_str(),
                           format_reading(delta).c_str());
             ImGui::SameLine(0.0f, ui::scaled(18.0f));
-            ImGui::PushStyleColor(ImGuiCol_Text, channel_colour(std::size_t(scope.selected)));
+            ImGui::PushStyleColor(ImGuiCol_Text, channel_colour(scope.channels[std::size_t(scope.selected)]));
             ImGui::TextUnformatted(buf);
             ImGui::PopStyleColor();
             return;
@@ -984,7 +1092,7 @@ namespace piper::studio::scope
             std::snprintf(buf, sizeof(buf), "%s   1: %s   2: %s   \xCE\x94 %s", channel->name.c_str(),
                           format_reading(v[0]).c_str(), format_reading(v[1]).c_str(),
                           format_reading(v[1] - v[0]).c_str());
-            ImGui::PushStyleColor(ImGuiCol_Text, channel_colour(std::size_t(scope.selected)));
+            ImGui::PushStyleColor(ImGuiCol_Text, channel_colour(scope.channels[std::size_t(scope.selected)]));
             ImGui::TextUnformatted(buf);
             ImGui::PopStyleColor();
             return;
@@ -1032,7 +1140,7 @@ namespace piper::studio::scope
         ImGui::SetItemTooltip("Viewing captured history. Double-click the screen also goes back to live.");
     }
 
-    void draw_screen(Scope& scope, Window const& shown)
+    void draw_screen(Scope& scope, Window const& shown, std::string& close)
     {
         float const below = ImGui::GetTextLineHeight() + ui::scaled(4.0f) + ImGui::GetTextLineHeightWithSpacing();
         ImVec2 const at    = ImGui::GetCursorScreenPos();
@@ -1047,7 +1155,7 @@ namespace piper::studio::scope
         bool const active  = ImGui::IsItemActive();
         bool const clicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
         ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);
-        handle_screen_input(scope, s, hovered, active, clicked);
+        handle_screen_input(scope, s, hovered, active, clicked, close);
 
         ImDrawList* drawing = ImGui::GetWindowDrawList();
         draw_graticule(drawing, s);
@@ -1056,7 +1164,7 @@ namespace piper::studio::scope
         {
             if (scope.channels[i].on)
             {
-                draw_trace(drawing, s, shown, scope.channels[i], channel_colour(i));
+                draw_trace(drawing, s, shown, scope.channels[i], channel_colour(scope.channels[i]));
             }
         }
         draw_markers(drawing, s, scope, shown);
@@ -1147,12 +1255,12 @@ namespace piper::studio::scope
         draw_measurements(c, shown);
     }
 
-    void draw_channels(Scope& scope, Window const& shown)
+    void draw_channels(Scope& scope, Window const& shown, std::string& close)
     {
         ImGui::TextUnformatted("Channels");
         if (scope.channels.empty())
         {
-            ui::note("Every named external output becomes a channel.");
+            ui::note("Every named external output becomes a channel. In Run, click a wire on the canvas to probe it.");
             return;
         }
         float const swatch = ImGui::GetFrameHeight();
@@ -1160,6 +1268,7 @@ namespace piper::studio::scope
         {
             Channel& c = scope.channels[i];
             ImGui::PushID(int(i));
+            ImVec2 const row_min = ImGui::GetCursorScreenPos();
             ImGui::Checkbox("##on", &c.on);
             ImGui::SetItemTooltip("Show on the screen");
             ImGui::SameLine(0.0f, ui::scaled(4.0f));
@@ -1167,7 +1276,7 @@ namespace piper::studio::scope
             ImGui::Dummy(ImVec2{ swatch, swatch });
             std::string const number = std::to_string(i + 1);
             tag(ImGui::GetWindowDrawList(), ImVec2{ at.x + swatch / 2.0f, at.y + swatch / 2.0f }, number.c_str(),
-                channel_colour(i));
+                channel_colour(c));
             ImGui::SameLine(0.0f, ui::scaled(4.0f));
             std::optional<double> latest;
             if (std::optional<float> const v = scope.capture.latest(c.name))
@@ -1192,8 +1301,20 @@ namespace piper::studio::scope
             {
                 ImGui::PopStyleColor();
             }
+            ImGui::SetItemTooltip("%s", channel_close_tip(c));
             ImGui::SameLine();
             ui::muted(value.c_str());
+            ImVec2 const row_max{ row_min.x + ImGui::GetWindowContentRegionMax().x, ImGui::GetItemRectMax().y };
+            std::string over;
+            if (ImGui::IsWindowHovered() and ImGui::IsMouseHoveringRect(row_min, row_max))
+            {
+                over = c.name;
+            }
+            std::string const closed = middle_close(scope, over);
+            if (not closed.empty())
+            {
+                close = closed;
+            }
             ImGui::PopID();
         }
 
@@ -1204,14 +1325,15 @@ namespace piper::studio::scope
         }
         ImGui::Spacing();
         ImGui::Separator();
-        ImGui::PushStyleColor(ImGuiCol_Text, channel_colour(std::size_t(scope.selected)));
+        ImGui::PushStyleColor(ImGuiCol_Text, channel_colour(scope.channels[std::size_t(scope.selected)]));
         ImGui::TextUnformatted(selected->name.c_str());
         ImGui::PopStyleColor();
         draw_channel_settings(*selected, shown);
     }
 
-    void draw(Scope& scope, std::vector<std::string> const& stages, bool acquiring, Log const& log)
+    std::string draw(Scope& scope, std::vector<std::string> const& stages, bool acquiring, Log const& log)
     {
+        std::string close;
         Capture& capture = scope.capture;
         if (not acquiring)
         {
@@ -1244,11 +1366,16 @@ namespace piper::studio::scope
         float const list_w   = std::min(ui::scaled(250.0f), avail.x * 0.4f);
         ImGui::BeginChild("##scope_screen", ImVec2{ avail.x - list_w - spacing, avail.y }, ImGuiChildFlags_None,
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-        draw_screen(scope, shown);
+        draw_screen(scope, shown, close);
         ImGui::EndChild();
         ImGui::SameLine();
         ImGui::BeginChild("##scope_channels", ImVec2{ 0.0f, avail.y }, ImGuiChildFlags_None);
-        draw_channels(scope, shown);
+        draw_channels(scope, shown, close);
         ImGui::EndChild();
+        if (ImGui::IsMouseReleased(ImGuiMouseButton_Middle))
+        {
+            scope.middle_press.clear();
+        }
+        return close;
     }
 }

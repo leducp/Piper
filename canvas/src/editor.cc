@@ -345,6 +345,25 @@ namespace piper::canvas
         return r_canvas;
     }
 
+    std::optional<ImVec2> Editor::pin_screen_pos(PinId id) const
+    {
+        auto const it = pin_index_.find(id);
+        if (it == pin_index_.end())
+        {
+            return std::nullopt;
+        }
+        return transform_.to_screen(it->second.center, last_origin_);
+    }
+
+    PinId Editor::dragged_output() const
+    {
+        if (not connecting_ or connect_from_kind_ != PinKind::Output)
+        {
+            return invalid_pin_id;
+        }
+        return connect_from_pin_id_;
+    }
+
     LinkId Editor::hit_test_link_at(ImVec2 mouse_screen, ImVec2 const& origin,
                                      float tolerance) const
     {
@@ -658,12 +677,17 @@ namespace piper::canvas
         }
 
         last_hovered_node_ = NodeId{};
+        last_hovered_link_ = invalid_link_id;
         if (hovered)
         {
             auto const hit = hit_test_node(nodes, cursor_canvas, layout_);
             if (hit.has_value())
             {
                 last_hovered_node_ = *hit;
+            }
+            else if (not hit_test_pin(nodes, cursor_canvas, layout_, pin_hit_radius()).has_value())
+            {
+                last_hovered_link_ = hit_test_link_at(io.MousePos, origin, 8.0f);
             }
             if (ImGui::IsKeyPressed(ImGuiKey_Delete, false)
                 or ImGui::IsKeyPressed(ImGuiKey_Backspace, false))

@@ -192,6 +192,16 @@ namespace piper::studio
         // Applies doc.active_profile to a built engine. On failure the
         // engine is stopped after logging an error.
         bool apply_live_profile(Document& doc);
+        // Probes: scope channels reading output pins, never part of the graph.
+        void add_probe(Document& doc, Probe const& probe);
+        void remove_probe(Document& doc, Probe const& probe);
+        // Starts reading a probe added while the engine runs.
+        void attach_probe(Document& doc, Probes::Entry const& entry);
+        // Follows renames and drops probes whose pin is gone, in the scope too.
+        void refresh_probes(Document& doc);
+        // Per pipeline file, in the studio settings.
+        void save_probes(Document const& doc);
+        void restore_probes(Document& doc);
         void draw_live_inputs(Document& doc);
         void draw_live_dock(Document& doc, ImVec2 size);
         void draw_scope(Document& doc);
@@ -301,6 +311,10 @@ namespace piper::studio
         std::string                    problem_selected_;
         CheckTab                       check_tab_{CheckTab::Problems};
         SessionLog                     log_;
+        // Screen rect of the scope in the last frame, empty outside Run: an
+        // output pin dragged onto it gets probed.
+        ImVec2                         scope_drop_min_{};
+        ImVec2                         scope_drop_max_{};
 
         bool                minimap_visible_{true};
         ColourBy            colour_by_{ColourBy::rate};

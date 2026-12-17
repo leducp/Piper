@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <utility>
@@ -131,6 +132,12 @@ namespace piper::canvas
         float  zoom() const               { return transform_.zoom; }
         // Node currently under the cursor (last draw); invalid when none.
         NodeId hovered_node() const       { return last_hovered_node_; }
+        // Link under the cursor when no node or pin is (last draw); invalid when none.
+        LinkId hovered_link() const       { return last_hovered_link_; }
+        // Screen position of a pin as of the last draw, drag offset included.
+        std::optional<ImVec2> pin_screen_pos(PinId id) const;
+        // Output pin a drag-to-connect started from; invalid when none.
+        PinId  dragged_output() const;
         LinkId selected_link() const      { return selected_link_; }
         // Pin under the cursor when the context menu was opened;
         // invalid when the right-click did not land on a pin. Hosts
@@ -231,6 +238,7 @@ namespace piper::canvas
 
         // Node under the cursor at the end of the last draw().
         NodeId              last_hovered_node_{};
+        LinkId              last_hovered_link_{};
 
         // Currently selected link, if any. Cleared when the user clicks
         // on a node, pin, or empty canvas; cleared by Delete after the

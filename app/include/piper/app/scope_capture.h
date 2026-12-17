@@ -149,6 +149,11 @@ namespace piper::studio::scope
         void restart(std::vector<std::string> channels, std::vector<std::string> stages);
         // values[i] is channels[i]; bit i of fired is stages[i].
         void record(double time, uint64_t fired, std::span<float const> values);
+        // Joins the run with no samples before now; returns its index.
+        std::size_t add_channel(std::string name);
+        // Returns the index the channel had; -1 when absent.
+        int  remove_channel(std::string_view name);
+        void rename_channel(std::string_view from, std::string to);
 
         Samples const& history() const { return history_; }
         std::optional<float> latest(std::string_view channel) const;

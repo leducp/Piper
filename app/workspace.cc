@@ -11,6 +11,7 @@
 #include "piper/app/canvas_overlay.h"
 #include "piper/app/main_window.h"
 #include "piper/app/minimap.h"
+#include "piper/app/probe_overlay.h"
 #include "piper/app/problem_fix.h"
 #include "piper/app/rate_overlay.h"
 #include "piper/app/ui.h"
@@ -569,6 +570,11 @@ namespace piper::studio
         float const max_panel   = std::max(min_panel, size.x * 0.45f);
         bool  const run         = workspace_ == Workspace::Run;
         bool  const has_inspector = workspace_ != Workspace::Check;
+        if (not run)
+        {
+            scope_drop_min_ = ImVec2{};
+            scope_drop_max_ = ImVec2{};
+        }
 
         layout.side_width = std::clamp(layout.side_width, min_panel, max_panel);
         float right_w = 0.0f;
@@ -773,6 +779,16 @@ namespace piper::studio
             doc.adapter.set_probe_row_height(probe_row_h);
             doc.adapter.rebuild();
         }
+        // The canvas ends the drag on release, so read the dragged pin before it draws.
+        canvas::PinId const dragged = doc.editor.dragged_output();
+        if (dragged != canvas::invalid_pin_id and ImGui::IsMouseReleased(ImGuiMouseButton_Left)
+            and ImGui::IsMouseHoveringRect(scope_drop_min_, scope_drop_max_, false))
+        {
+            if (std::optional<Probe> const probe = probe_at(doc.graph, doc.adapter.pin_id_to_ref(dragged)))
+            {
+                add_probe(doc, *probe);
+            }
+        }
         doc.editor.draw(ImGui::GetContentRegionAvail());
         process_editor_events(doc);
 
@@ -783,10 +799,20 @@ namespace piper::studio
         {
             overlay.highlight_profile = profiles_panel_.hovered_profile();
         }
-        OverlayResult const shown = draw_canvas_overlay(doc, registry_, overlay);
+        OverlayResult shown = draw_canvas_overlay(doc, registry_, overlay);
         if (not shown.fixed.empty())
         {
             log(Diagnostic::Severity::Info, "Fixed: " + shown.fixed);
+        }
+        ProbeOverlayResult const probed = draw_probe_overlay(doc, workspace_ == Workspace::Run);
+        shown.hovered = shown.hovered or probed.hovered;
+        if (probed.add.has_value())
+        {
+            add_probe(doc, *probed.add);
+        }
+        if (probed.remove.has_value())
+        {
+            remove_probe(doc, *probed.remove);
         }
         float map_reserve = 0.0f;
         bool  map_hovered = false;

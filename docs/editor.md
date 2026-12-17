@@ -155,6 +155,14 @@ pixel column as the min/max of its samples, so a one-tick spike shows.
    The channel list gives min, max, pk-pk, mean, RMS and frequency over the
    screen.
 
+To look at any other signal, probe its wire: in **Run**, hover a wire and
+the cursor becomes a probe tip with the live value, for example
+`pid.out = 0.4213`. Click to add it to the scope as a channel; the wire gets
+a clip with the channel's number and colour. Dragging an output pin onto the
+scope does the same. Probes add nothing to the pipeline: click a clip, or
+middle-click the channel's tag or row in the scope, to remove one. The studio
+remembers the probes of each pipeline file between sessions.
+
 Each channel has a scale in units per division and an offset in divisions.
 **auto range** follows the signal calmly: it grows at once and shrinks only
 after the signal stayed 2 s inside a smaller scale. **Auto-set** fits the

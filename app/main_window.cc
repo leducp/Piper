@@ -30,6 +30,7 @@
 #include "piper/app/node_packs.h"
 #include "piper/app/project_license.h"
 #include "piper/app/rate_view.h"
+#include "piper/app/scalar_type.h"
 #include "piper/app/settings.h"
 #include "piper/app/bundled_theme.h"
 #include "piper/app/theme_loader.h"
@@ -484,32 +485,6 @@ namespace piper::studio
                 }
             }
         }
-    }
-
-    // Invokes fn.template operator()<T>() for the builtin scalar whose
-    // canonical tag is `tag`, so a pin type read off a Node at runtime
-    // reaches the correctly-typed Engine::input<T> / Step::input<T>.
-    // Returns false when no builtin scalar carries that tag.
-    template<typename Fn, typename... Ts>
-    bool with_scalar_type(std::string_view tag, Fn&& fn, piper::TypeList<Ts...>)
-    {
-        bool matched = false;
-        auto const try_one = [&]<typename T>()
-        {
-            if (not matched and tag == piper::data_type_string<T>())
-            {
-                matched = true;
-                fn.template operator()<T>();
-            }
-        };
-        (try_one.template operator()<Ts>(), ...);
-        return matched;
-    }
-
-    template<typename Fn>
-    bool with_scalar_type(std::string_view tag, Fn&& fn)
-    {
-        return with_scalar_type(tag, std::forward<Fn>(fn), piper::BuiltinScalars{});
     }
 
     template<typename T>
@@ -1097,6 +1072,7 @@ namespace piper::studio
             target->adapter.set_active_profile(target->active_profile);
             target->adapter.rebuild();
             target->editor.request_fit();
+            restore_probes(*target);
 
             std::string source = path;
             if (not target->pipeline_name.empty())
@@ -1488,7 +1464,7 @@ namespace piper::studio
         {
             ui::note("Click Run on the toolbar to start the engine. This panel "
                      "drives every named external input; the scope shows every "
-                     "named external output.");
+                     "named external output and every wire you probe.");
             return;
         }
         else
@@ -1572,8 +1548,152 @@ namespace piper::studio
         }
     }
 
+    void MainWindow::add_probe(Document& doc, Probe const& probe)
+    {
+        std::string const name = probe_name(doc.graph, probe);
+        std::string const blocker = probe_blocker(doc.graph, probe);
+        if (not blocker.empty())
+        {
+            log(Diagnostic::Severity::Warning, "Cannot probe " + name + ": " + blocker);
+            return;
+        }
+        if (doc.probes.find(probe) != nullptr)
+        {
+            log(Diagnostic::Severity::Info, name + " is already on the scope");
+            return;
+        }
+        doc.probes.add(doc.graph, probe);
+        log(Diagnostic::Severity::Info, "Probed " + name + " on the scope");
+        attach_probe(doc, *doc.probes.find(probe));
+        save_probes(doc);
+    }
+
+    std::string probes_key(Document const& doc)
+    {
+        return doc.loaded_path + "#" + doc.pipeline_name;
+    }
+
+    void MainWindow::save_probes(Document const& doc)
+    {
+        if (doc.loaded_path.empty())
+        {
+            return;
+        }
+        std::vector<std::string> pins;
+        for (Probes::Entry const& entry : doc.probes.entries())
+        {
+            pins.push_back(probe_text(entry.probe));
+        }
+        Settings s;
+        s.probes = std::map<std::string, std::vector<std::string>>{ { probes_key(doc), std::move(pins) } };
+        save_settings(s);
+    }
+
+    void MainWindow::restore_probes(Document& doc)
+    {
+        doc.probes = Probes{};
+        Settings const settings = load_settings();
+        if (not settings.probes.has_value())
+        {
+            return;
+        }
+        auto const it = settings.probes->find(probes_key(doc));
+        if (it == settings.probes->end())
+        {
+            return;
+        }
+        for (std::string const& text : it->second)
+        {
+            std::optional<Probe> const probe = probe_from_text(text);
+            if (not probe.has_value() or not doc.probes.add(doc.graph, *probe))
+            {
+                log(Diagnostic::Severity::Info, "Dropped a saved probe that no longer matches an output: " + text);
+            }
+        }
+    }
+
+    void MainWindow::remove_probe(Document& doc, Probe const& probe)
+    {
+        Probes::Entry const* entry = doc.probes.find(probe);
+        if (entry == nullptr)
+        {
+            return;
+        }
+        std::string const name = entry->name;
+        int const c = doc.scope.capture.remove_channel(name);
+        if (c >= 0 and std::size_t(c) < doc.scope.readers.size())
+        {
+            doc.scope.readers.erase(doc.scope.readers.begin() + c);
+        }
+        doc.probes.remove(probe);
+        log(Diagnostic::Severity::Info, "Removed probe " + name);
+        save_probes(doc);
+    }
+
+    void MainWindow::attach_probe(Document& doc, Probes::Entry const& entry)
+    {
+        if (doc.engine == nullptr or doc.scope.readers.size() != doc.scope.capture.history().names.size())
+        {
+            return;
+        }
+        ProbeReader const reader = probe_reader(*doc.engine, doc.graph, entry.probe);
+        if (not reader.read)
+        {
+            log(Diagnostic::Severity::Warning, "Probe " + entry.name + " reads nothing: " + reader.error);
+            return;
+        }
+        doc.scope.capture.add_channel(entry.name);
+        doc.scope.readers.push_back([read = reader.read] { return static_cast<float>(read()); });
+    }
+
+    void MainWindow::refresh_probes(Document& doc)
+    {
+        for (Probes::Change const& change : doc.probes.refresh(doc.graph))
+        {
+            if (change.to.empty())
+            {
+                int const c = doc.scope.capture.remove_channel(change.from);
+                if (c >= 0 and std::size_t(c) < doc.scope.readers.size())
+                {
+                    doc.scope.readers.erase(doc.scope.readers.begin() + c);
+                }
+                log(Diagnostic::Severity::Info, "Removed probe " + change.from + ": its pin is gone");
+                save_probes(doc);
+                continue;
+            }
+            doc.scope.capture.rename_channel(change.from, change.to);
+            for (scope::Channel& c : doc.scope.channels)
+            {
+                if (c.probe and c.name == change.from)
+                {
+                    c.name = change.to;
+                }
+            }
+        }
+    }
+
     void MainWindow::draw_scope(Document& doc)
     {
+        scope_drop_min_ = ImGui::GetWindowPos();
+        scope_drop_max_ = ImVec2{ scope_drop_min_.x + ImGui::GetWindowSize().x,
+                                  scope_drop_min_.y + ImGui::GetWindowSize().y };
+        canvas::PinId const dragged = doc.editor.dragged_output();
+        if (dragged != canvas::invalid_pin_id and ImGui::IsMouseHoveringRect(scope_drop_min_, scope_drop_max_, false))
+        {
+            std::optional<Probe> const probe = probe_at(doc.graph, doc.adapter.pin_id_to_ref(dragged));
+            std::string text = "Drop to probe this pin";
+            if (probe.has_value())
+            {
+                text = "Drop to probe " + probe_name(doc.graph, *probe);
+            }
+            ImDrawList* fg = ImGui::GetForegroundDrawList();
+            fg->AddRectFilled(scope_drop_min_, scope_drop_max_, ui::tone_colours(ui::Tone::info).fill, ui::scaled(6.0f));
+            fg->AddRect(scope_drop_min_, scope_drop_max_, ui::palette().accent, ui::scaled(6.0f), 0, ui::scaled(2.0f));
+            ImVec2 const size = ImGui::CalcTextSize(text.c_str());
+            fg->AddText(ImVec2{ 0.5f * (scope_drop_min_.x + scope_drop_max_.x - size.x),
+                                0.5f * (scope_drop_min_.y + scope_drop_max_.y - size.y) },
+                        ui::palette().ink, text.c_str());
+        }
         std::vector<std::string> outputs;
         for_each_external(doc.graph, AttributeSpec::Role::ExternalOutput,
                           [&](Node const&, piper::Attribute const& ext)
@@ -1585,12 +1705,28 @@ namespace piper::studio
         {
             stages.push_back(stage.name);
         }
-        scope::sync_channels(doc.scope, outputs);
+        std::vector<std::string> probes;
+        for (Probes::Entry const& entry : doc.probes.entries())
+        {
+            probes.push_back(entry.name);
+        }
+        scope::sync_channels(doc.scope, outputs, probes);
         bool const acquiring = doc.engine_running and doc.engine != nullptr;
-        scope::draw(doc.scope, stages, acquiring, [this](Diagnostic::Severity severity, std::string message)
+        std::string const closed = scope::draw(doc.scope, stages, acquiring,
+                                               [this](Diagnostic::Severity severity, std::string message)
         {
             log(severity, std::move(message));
         });
+        if (closed.empty())
+        {
+            return;
+        }
+        if (Probes::Entry const* entry = doc.probes.find(closed))
+        {
+            remove_probe(doc, Probe{ entry->probe });
+            return;
+        }
+        log(Diagnostic::Severity::Info, closed + " is a named external output: it stays a channel while it is named");
     }
 
     void MainWindow::draw_stage_timing(Document& doc)
@@ -1724,6 +1860,17 @@ namespace piper::studio
         for (auto const& stage : engine.stages())
         {
             stages.emplace_back(stage.name);
+        }
+        for (Probes::Entry const& entry : doc.probes.entries())
+        {
+            ProbeReader const reader = probe_reader(engine, doc.graph, entry.probe);
+            if (not reader.read)
+            {
+                log(Diagnostic::Severity::Warning, "Probe " + entry.name + " reads nothing: " + reader.error);
+                continue;
+            }
+            channels.push_back(entry.name);
+            doc.scope.readers.push_back([read = reader.read] { return static_cast<float>(read()); });
         }
         doc.scope.capture.restart(std::move(channels), std::move(stages));
         // Paced from here so a slow build does not start with a catch-up burst.
@@ -2168,6 +2315,7 @@ namespace piper::studio
         log(Diagnostic::Severity::Info, "Saved " + target.filename().string());
         doc.loaded_path = path;
         doc.dirty       = false;
+        save_probes(doc);
         autosave_remove(doc);
         touch_recent_file(path);
         // Sibling tabs that contributed to the bundle also become clean
@@ -2292,6 +2440,7 @@ namespace piper::studio
         poll_theme_reload();
         poll_autosave();
         tick_stage_cycle(doc);
+        refresh_probes(doc);
         for (auto& d : documents_)
         {
             tick_engine_live(*d);

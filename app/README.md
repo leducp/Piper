@@ -76,6 +76,18 @@ the project root or from `build/`.
   catches up at most 100 ms and then lags the wall clock. Every
   running document keeps ticking and sampling while another tab is
   shown.
+- **Probes (Run)**. Hover a wire: the cursor becomes a probe tip and
+  a tooltip reads `node.pin = value` live from the running engine
+  (`Engine::step_for` + `Step::output<T>` by the pin's data type).
+  Click to add the pin as a scope channel; wires through net labels
+  probe their source. Dragging an output pin onto the scope does the
+  same. A probe adds nothing to the graph: the wire gets a numbered
+  clip in the channel's colour (click it to remove the probe), and
+  a middle-click on the channel's tag on the screen or its row in
+  the list removes it too (named external outputs stay channels).
+  Probes are kept per pipeline file in the studio settings, follow
+  node renames, and drop when their pin is gone; each change is
+  logged.
 - **Scope (Run)**. One sample per base tick for every channel, 20 s
   of history. A fixed 10 x 8 division screen: the timebase in s/div
   (1-2-5 steps) and, per channel, a scale in units/div and an offset
@@ -189,6 +201,10 @@ their splitters); each workspace keeps its own sizes for the session.
 |                              | the host's `Connect` rules            |
 | right-click on node          | per-node menu (Set stage, Set mode)   |
 | right-click on empty canvas  | Add node + Display stage menus        |
+| hover / click a wire (Run)   | probe tip and live value / probe it   |
+| drag an output pin to scope  | probe it                              |
+| click a probe clip           | remove the probe                      |
+| middle-click a scope channel | remove that probe (tag or list row)   |
 
 ## Keyboard
 

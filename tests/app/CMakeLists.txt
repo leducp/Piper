@@ -4,6 +4,7 @@ add_executable(piper_app_test
     live_timeline-t.cc
     load_diagnostics-t.cc
     map_view-t.cc
+    probes-t.cc
     profile_summary-t.cc
     rate_view-t.cc
     scope_capture-t.cc
@@ -12,6 +13,7 @@ add_executable(piper_app_test
     ${CMAKE_SOURCE_DIR}/app/live_timeline.cc
     ${CMAKE_SOURCE_DIR}/app/load_diagnostics.cc
     ${CMAKE_SOURCE_DIR}/app/map_view.cc
+    ${CMAKE_SOURCE_DIR}/app/probes.cc
     ${CMAKE_SOURCE_DIR}/app/problem_fix.cc
     ${CMAKE_SOURCE_DIR}/app/profile_summary.cc
     ${CMAKE_SOURCE_DIR}/app/rate_view.cc

@@ -581,3 +581,26 @@ TEST(ScopeScale, AutoRangeGrowsAtOnceAndShrinksAfterSettling)
     EXPECT_TRUE(range.update(-1.0, 1.0, 3.8));
     EXPECT_DOUBLE_EQ(range.scale().per_division, first);
 }
+
+TEST(ScopeCapture, ChannelsJoinLeaveAndRenameDuringARun)
+{
+    Capture capture;
+    capture.restart({ "a" }, { "control" });
+    float const one[] = { 1.0f };
+    capture.record(0.0, 0, one);
+    EXPECT_EQ(capture.add_channel("b"), 1u);
+    float const two[] = { 1.0f, 2.0f };
+    capture.record(0.001, 0, two);
+    Samples const& h = capture.history();
+    ASSERT_EQ(h.values.size(), 2u);
+    EXPECT_TRUE(std::isnan(h.values[1][0]));
+    EXPECT_EQ(h.values[1][1], 2.0f);
+
+    capture.rename_channel("b", "c");
+    EXPECT_EQ(capture.latest("c"), 2.0f);
+    EXPECT_EQ(capture.remove_channel("a"), 0);
+    EXPECT_EQ(capture.remove_channel("a"), -1);
+    ASSERT_EQ(capture.history().names.size(), 1u);
+    EXPECT_EQ(capture.history().names[0], "c");
+    EXPECT_EQ(capture.latest("c"), 2.0f);
+}

@@ -136,6 +136,44 @@ namespace piper::studio::scope
         resolve_source();
     }
 
+    std::size_t Capture::add_channel(std::string name)
+    {
+        history_.names.push_back(std::move(name));
+        history_.values.emplace_back(history_.size(), std::numeric_limits<float>::quiet_NaN());
+        resolve_source();
+        return history_.names.size() - 1;
+    }
+
+    int Capture::remove_channel(std::string_view name)
+    {
+        int const c = history_.channel(name);
+        if (c < 0)
+        {
+            return -1;
+        }
+        history_.names.erase(history_.names.begin() + c);
+        history_.values.erase(history_.values.begin() + c);
+        resolve_source();
+        return c;
+    }
+
+    void Capture::rename_channel(std::string_view from, std::string to)
+    {
+        if (trigger_.source == Source::channel and trigger_.name == from)
+        {
+            trigger_.name = to;
+        }
+        for (Samples* samples : { &history_, &pinned_, &held_ })
+        {
+            int const c = samples->channel(from);
+            if (c >= 0)
+            {
+                samples->names[std::size_t(c)] = to;
+            }
+        }
+        resolve_source();
+    }
+
     void Capture::record(double time, uint64_t fired, std::span<float const> values)
     {
         ++revision_;

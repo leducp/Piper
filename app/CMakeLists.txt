@@ -75,6 +75,8 @@ add_executable(piper_editor
     ${CMAKE_CURRENT_SOURCE_DIR}/panels/mode_picker.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/panels/profiles_panel.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/panels/stages_panel.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/probe_overlay.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/probes.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/problem_fix.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/profile_summary.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/rate_overlay.cc
