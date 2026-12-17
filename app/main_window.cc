@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -322,8 +323,14 @@ namespace piper::studio
         {
             dpi_scale_ = dpi_scale;
         }
-        inspector_width_     *= dpi_scale_;
-        inspector_min_width_ *= dpi_scale_;
+        layouts_[std::size_t(Workspace::Run)].inspector_open = false;
+        layouts_[std::size_t(Workspace::Check)].side_width   = 380.0f;
+        for (auto& layout : layouts_)
+        {
+            layout.side_width      *= dpi_scale_;
+            layout.inspector_width *= dpi_scale_;
+            layout.dock_height     *= dpi_scale_;
+        }
         register_builtin_nodes(registry_);
         piper::engine::register_builtin_steps(step_registry_);
         // External node packs from $XDG_CONFIG_HOME/piper/nodes (or
@@ -1406,77 +1413,50 @@ namespace piper::studio
         doc.adapter.rebuild();
     }
 
-    void MainWindow::toggle_stage_play()
+    void MainWindow::toggle_stage_cycle()
     {
-        stage_play_active_ = not stage_play_active_;
-        if (stage_play_active_)
+        stage_cycle_active_ = not stage_cycle_active_;
+        if (stage_cycle_active_)
         {
-            stage_play_next_advance_ =
+            stage_cycle_next_advance_ =
                 std::chrono::steady_clock::now() + std::chrono::milliseconds(2000);
         }
     }
 
-    void MainWindow::draw_live_panel(Document& doc)
+    nanoseconds wall_now()
     {
-        // Status banner so the user knows whether the panel is reading
-        // a live engine or showing the captured-and-frozen state from
-        // the previous run.
+        return std::chrono::duration_cast<nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch());
+    }
+
+    double to_seconds(nanoseconds t)
+    {
+        return std::chrono::duration<double>(t).count();
+    }
+
+    void MainWindow::draw_live_inputs(Document& doc)
+    {
         if (doc.engine_running)
         {
-            ImGui::TextDisabled("running -- ticking each frame");
+            ImGui::TextDisabled("running -- t = %.3f s", to_seconds(doc.live_timeline.time()));
+        }
+        else if (doc.probe_history.empty())
+        {
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextDisabled("Click Run on the toolbar to start the engine. This panel "
+                                "drives every named external input and plots every named "
+                                "external output.");
+            ImGui::PopTextWrapPos();
+            return;
         }
         else
         {
-            bool const has_history = not doc.probe_history.empty();
-            if (has_history)
-            {
-                ImGui::TextDisabled("stopped -- last captured curves shown below");
-            }
-            else
-            {
-                ImGui::TextDisabled("Click Run on the toolbar to start the engine.");
-                ImGui::TextDisabled("This panel drives every named external input and");
-                ImGui::TextDisabled("shows scrolling plots of every named external output.");
-                return;
-            }
-        }
-        ImGui::Separator();
-
-        // Keep the engine's profile and the canvas overlay in sync.
-        {
-            ImGui::TextUnformatted("Profile");
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(-FLT_MIN);
-            if (ImGui::BeginCombo("##live_profile", doc.active_profile.c_str()))
-            {
-                auto const apply = [&](std::string const& new_name)
-                {
-                    doc.active_profile = new_name;
-                    if (doc.engine != nullptr)
-                    {
-                        doc.engine->set_profile(new_name);
-                    }
-                    doc.adapter.set_active_profile(new_name);
-                    doc.adapter.rebuild();
-                    doc.lint_dirty = true;
-                };
-                for (auto const& mp : doc.graph.profiles())
-                {
-                    bool const sel = (doc.active_profile == mp.name);
-                    if (ImGui::Selectable(mp.name.c_str(), sel) and not sel)
-                    {
-                        apply(mp.name);
-                    }
-                }
-                ImGui::EndCombo();
-            }
-            ImGui::Spacing();
+            ImGui::TextDisabled("stopped -- last captured curves shown");
         }
 
         // Use a bounded slider when matching min/max members exist;
         // otherwise use an unbounded drag field.
-        ImGui::TextUnformatted("Inputs");
-        ImGui::Separator();
+        ImGui::SeparatorText("Inputs");
         bool any_input = false;
         for_each_external(doc.graph, AttributeSpec::Role::ExternalInput,
                           [&](Node const& n, piper::Attribute const& ext)
@@ -1506,7 +1486,8 @@ namespace piper::studio
                 T val = live_value_as<T>(stored);
                 ImGui::PushID(int(n.id));
                 ImGui::PushID(ext.name.c_str());
-                ImGui::SetNextItemWidth(-FLT_MIN);
+                ImGui::SetNextItemWidth(-ImGui::CalcTextSize(ext_name.c_str()).x
+                                        - ImGui::GetStyle().ItemInnerSpacing.x);
                 if (min_attr != nullptr and max_attr != nullptr)
                 {
                     T lo = parse_bound<T>(min_attr->value.c_str(),
@@ -1547,12 +1528,13 @@ namespace piper::studio
         {
             ImGui::TextDisabled("(no named external inputs in the graph)");
         }
+    }
 
-        ImGui::Spacing();
+    void MainWindow::draw_live_probes(Document& doc)
+    {
         ImGui::TextUnformatted("Probes");
         ImGui::SameLine();
         ImGui::Checkbox("merge", &doc.live_merge_probe_plots);
-        ImGui::Separator();
 
         // High-contrast palette so adjacent probes differ at a glance
         // without relying on ImPlot's default first-series blue, which
@@ -1593,7 +1575,11 @@ namespace piper::studio
             pv.color = probe_palette[probes.size() % palette_size];
             probes.push_back(pv);
         });
-        bool const any_probe = not probes.empty();
+        if (probes.empty())
+        {
+            ImGui::TextDisabled("(no named external outputs in the graph)");
+            return;
+        }
 
         for (auto const& p : probes)
         {
@@ -1602,93 +1588,204 @@ namespace piper::studio
             {
                 last = p.hist->back();
             }
+            ImGui::SameLine(0.0f, 16.0f * dpi_scale_);
             ImGui::PushStyleColor(ImGuiCol_Text, p.color);
             ImGui::Text("%s = %.4g", p.name->c_str(), last);
             ImGui::PopStyleColor();
         }
 
-        if (any_probe)
+        constexpr ImPlotFlags     plot_flags = ImPlotFlags_NoTitle
+                                             | ImPlotFlags_NoLegend
+                                             | ImPlotFlags_NoMouseText;
+        constexpr ImPlotAxisFlags x_flags    = ImPlotAxisFlags_NoTickLabels;
+        constexpr ImPlotAxisFlags y_flags    = ImPlotAxisFlags_AutoFit;
+
+        // Fill the remaining height; drag the dock's splitter to grow the plots.
+        float const remaining_h = ImGui::GetContentRegionAvail().y;
+
+        if (doc.live_merge_probe_plots)
         {
-            constexpr ImPlotFlags     plot_flags = ImPlotFlags_NoTitle
-                                                 | ImPlotFlags_NoLegend
-                                                 | ImPlotFlags_NoMouseText;
-            constexpr ImPlotAxisFlags x_flags    = ImPlotAxisFlags_NoTickLabels;
-            constexpr ImPlotAxisFlags y_flags    = ImPlotAxisFlags_AutoFit;
-
-            // Fill all remaining vertical space; resize the right
-            // sidebar (drag its splitter) to grow the plots.
-            float const remaining_h = ImGui::GetContentRegionAvail().y;
-
-            if (doc.live_merge_probe_plots)
+            // Phase relationships (setpoint vs measured vs out,
+            // etc.) read immediately when the curves share an axis.
+            std::size_t longest = 0;
+            for (auto const& p : probes)
             {
-                // Phase relationships (setpoint vs measured vs out,
-                // etc.) read immediately when the curves share an axis.
-                std::size_t longest = 0;
-                for (auto const& p : probes)
+                if (p.hist->size() > longest) { longest = p.hist->size(); }
+            }
+            float const h = std::max(80.0f, remaining_h);
+            if (ImPlot::BeginPlot("##probes_merged", ImVec2(-1.0f, h), plot_flags))
+            {
+                ImPlot::SetupAxes(nullptr, nullptr, x_flags, y_flags);
+                if (longest >= 2)
                 {
-                    if (p.hist->size() > longest) { longest = p.hist->size(); }
-                }
-                float const h = std::max(80.0f, remaining_h);
-                if (ImPlot::BeginPlot("##probes_merged", ImVec2(-1.0f, h), plot_flags))
-                {
-                    ImPlot::SetupAxes(nullptr, nullptr, x_flags, y_flags);
-                    if (longest >= 2)
+                    ImPlot::SetupAxisLimits(ImAxis_X1, 0.0,
+                                            static_cast<double>(longest - 1),
+                                            ImPlotCond_Always);
+                    for (auto const& p : probes)
                     {
-                        ImPlot::SetupAxisLimits(ImAxis_X1, 0.0,
-                                                static_cast<double>(longest - 1),
-                                                ImPlotCond_Always);
-                        for (auto const& p : probes)
-                        {
-                            if (p.hist->size() < 2) { continue; }
-                            ImPlot::SetNextLineStyle(
-                                ImGui::ColorConvertU32ToFloat4(p.color), 1.6f);
-                            ImPlot::PlotLine(p.name->c_str(),
-                                             p.hist->data(),
-                                             static_cast<int>(p.hist->size()));
-                        }
+                        if (p.hist->size() < 2) { continue; }
+                        ImPlot::SetNextLineStyle(
+                            ImGui::ColorConvertU32ToFloat4(p.color), 1.6f);
+                        ImPlot::PlotLine(p.name->c_str(),
+                                         p.hist->data(),
+                                         static_cast<int>(p.hist->size()));
                     }
-                    ImPlot::EndPlot();
                 }
+                ImPlot::EndPlot();
+            }
+            return;
+        }
+
+        // One plot per probe; split remaining height equally. Floor at
+        // 80 px so plots stay legible; the dock scrolls beyond.
+        float const spacing = ImGui::GetStyle().ItemSpacing.y;
+        float const slot_h  = remaining_h / float(probes.size()) - spacing;
+        float const per_h   = std::max(80.0f, slot_h);
+        for (std::size_t i = 0; i < probes.size(); ++i)
+        {
+            auto const& p = probes[i];
+            std::string const id = std::string("##plot_") + std::to_string(i);
+            if (ImPlot::BeginPlot(id.c_str(), ImVec2(-1.0f, per_h), plot_flags))
+            {
+                ImPlot::SetupAxes(nullptr, nullptr, x_flags, y_flags);
+                if (p.hist->size() >= 2)
+                {
+                    ImPlot::SetupAxisLimits(
+                        ImAxis_X1, 0.0,
+                        static_cast<double>(p.hist->size() - 1),
+                        ImPlotCond_Always);
+                    ImPlot::SetNextLineStyle(
+                        ImGui::ColorConvertU32ToFloat4(p.color), 1.6f);
+                    ImPlot::PlotLine(p.name->c_str(),
+                                     p.hist->data(),
+                                     static_cast<int>(p.hist->size()));
+                }
+                ImPlot::EndPlot();
+            }
+        }
+    }
+
+    std::string format_rate(double hz)
+    {
+        char buf[32];
+        if (hz >= 1000.0)
+        {
+            std::snprintf(buf, sizeof(buf), "%.4g kHz", hz / 1000.0);
+        }
+        else
+        {
+            std::snprintf(buf, sizeof(buf), "%.4g Hz", hz);
+        }
+        return buf;
+    }
+
+    void MainWindow::draw_stage_timing(Document& doc)
+    {
+        LiveTimeline& timeline = doc.live_timeline;
+        double const tick_s = to_seconds(timeline.tick_period());
+
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("base tick");
+        ImGui::SameLine();
+        float period_ms = static_cast<float>(tick_s * 1000.0);
+        ImGui::SetNextItemWidth(90.0f * dpi_scale_);
+        if (ImGui::DragFloat("ms##base_tick", &period_ms, 0.01f, 0.1f, 100.0f, "%.2f",
+                             ImGuiSliderFlags_AlwaysClamp))
+        {
+            timeline.set_tick_period(
+                nanoseconds{ std::llround(static_cast<double>(period_ms) * 1.0e6) }, wall_now());
+        }
+        ImGui::SetItemTooltip("Base tick of the live run, paced on the wall clock.\n"
+                              "Step::now() advances by one base tick per tick; the dt\n"
+                              "member of time-stepped nodes is not tied to it.");
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", format_rate(1.0 / tick_s).c_str());
+
+        int index = 0;
+        for (auto const& stage : doc.graph.stages())
+        {
+            ++index;
+            ImGui::PushID(stage.name.c_str());
+            StageTiming timing = timeline.timing(stage.name);
+
+            ImGui::Spacing();
+            ImGui::TextDisabled("%d", index);
+            ImGui::SameLine();
+            ImVec2 const p  = ImGui::GetCursorScreenPos();
+            float  const sz = ImGui::GetTextLineHeight() * 0.7f;
+            float  const dy = (ImGui::GetTextLineHeight() - sz) * 0.5f;
+            ImGui::GetWindowDrawList()->AddRectFilled(
+                ImVec2{ p.x, p.y + dy }, ImVec2{ p.x + sz, p.y + dy + sz },
+                IM_COL32(stage.color.r(), stage.color.g(), stage.color.b(), 0xFF), 2.0f);
+            ImGui::Dummy(ImVec2{ sz, ImGui::GetTextLineHeight() });
+            ImGui::SameLine();
+            ImGui::TextUnformatted(stage.name.c_str());
+
+            float const field_w = 56.0f * dpi_scale_;
+            bool changed = false;
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("every");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(field_w);
+            changed |= ImGui::InputInt("##every", &timing.period, 0, 0);
+            ImGui::SameLine();
+            ImGui::TextDisabled("+/-");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(field_w);
+            changed |= ImGui::InputInt("##jitter", &timing.jitter, 0, 0);
+            ImGui::SameLine();
+            ImGui::TextDisabled("ticks");
+            if (changed)
+            {
+                timeline.set_timing(stage.name, timing);
+                timing = timeline.timing(stage.name);
+            }
+
+            double const period_s = tick_s * timing.period;
+            if (timing.jitter > 0)
+            {
+                ImGui::TextDisabled("%s (every %.4g ms +/- %.4g ms)",
+                                    format_rate(1.0 / period_s).c_str(), period_s * 1000.0,
+                                    tick_s * timing.jitter * 1000.0);
             }
             else
             {
-                // One plot per probe; split remaining height equally.
-                // Floor at 80 px so plots stay legible on small windows;
-                // the panel's child window scrolls vertically beyond.
-                float const spacing = ImGui::GetStyle().ItemSpacing.y;
-                float const slot_h  = remaining_h / float(probes.size())
-                                    - spacing;
-                float const per_h   = std::max(80.0f, slot_h);
-                for (std::size_t i = 0; i < probes.size(); ++i)
-                {
-                    auto const& p = probes[i];
-                    std::string const id = std::string("##plot_")
-                                         + std::to_string(i);
-                    if (ImPlot::BeginPlot(id.c_str(), ImVec2(-1.0f, per_h), plot_flags))
-                    {
-                        ImPlot::SetupAxes(nullptr, nullptr, x_flags, y_flags);
-                        if (p.hist->size() >= 2)
-                        {
-                            ImPlot::SetupAxisLimits(
-                                ImAxis_X1, 0.0,
-                                static_cast<double>(p.hist->size() - 1),
-                                ImPlotCond_Always);
-                            ImPlot::SetNextLineStyle(
-                                ImGui::ColorConvertU32ToFloat4(p.color), 1.6f);
-                            ImPlot::PlotLine(p.name->c_str(),
-                                             p.hist->data(),
-                                             static_cast<int>(p.hist->size()));
-                        }
-                        ImPlot::EndPlot();
-                    }
-                    ImGui::Spacing();
-                }
+                ImGui::TextDisabled("%s (every %.4g ms)",
+                                    format_rate(1.0 / period_s).c_str(), period_s * 1000.0);
             }
+            ImGui::PopID();
         }
-        if (not any_probe)
+        if (doc.graph.stages().empty())
         {
-            ImGui::TextDisabled("(no named external outputs in the graph)");
+            ImGui::TextDisabled("(no stages)");
         }
+    }
+
+    bool MainWindow::build_live_engine(Document& doc, char const* failure)
+    {
+        doc.engine = std::make_unique<piper::engine::Engine>();
+        doc.engine->set_name(doc.pipeline_name);
+        LiveTimeline const* timeline = &doc.live_timeline;
+        doc.engine->set_clock([timeline] { return timeline->time(); });
+        doc.live_timeline.restart(wall_now());
+        auto const r = doc.engine->build(doc.graph, step_registry_);
+        if (not r.ok)
+        {
+            std::string msg = failure;
+            for (auto const& d : r.diagnostics)
+            {
+                msg += "\n  - " + d.message;
+            }
+            push_toast(ToastLevel::Error, msg);
+            doc.engine.reset();
+            return false;
+        }
+        // Apply the UI selection over the graph's default profile.
+        doc.engine->set_profile(doc.active_profile);
+        doc.engine_built_revision = doc.command_stack.revision();
+        // Fresh capture: engine state restarts from scratch.
+        doc.probe_history.clear();
+        return true;
     }
 
     void MainWindow::toggle_engine_run(Document& doc)
@@ -1704,37 +1801,39 @@ namespace piper::studio
             doc.engine_built_revision  = 0;
             return;
         }
-        doc.engine = std::make_unique<piper::engine::Engine>();
-        doc.engine->set_name(doc.pipeline_name);
-        auto const r = doc.engine->build(doc.graph, step_registry_);
-        if (not r.ok)
+        if (not build_live_engine(doc, "engine build failed:"))
         {
-            std::string msg = "engine build failed:";
-            for (auto const& d : r.diagnostics)
-            {
-                msg += "\n  - " + d.message;
-            }
-            push_toast(ToastLevel::Error, msg);
-            doc.engine.reset();
             return;
         }
-        // Apply the UI selection over the graph's default profile.
-        doc.engine->set_profile(doc.active_profile);
-        doc.engine_built_revision = doc.command_stack.revision();
-        doc.engine_running        = true;
-        // Fresh capture buffer on start: avoids a visual discontinuity
-        // between the previous run's last samples and this run's first
-        // ones (engine state has been rebuilt from scratch).
-        doc.probe_history.clear();
-        // Surface the Live tab + give it enough width for the probe
-        // plots to be readable. Only widens; never shrinks past the
-        // user's last splitter position.
-        focus_live_tab_pending_ = true;
-        constexpr float live_min_width = 380.0f;
-        if (inspector_width_ < live_min_width)
+        doc.engine_running = true;
+        set_workspace(Workspace::Run);
+    }
+
+    void MainWindow::record_live_probes(Document& doc)
+    {
+        // About 10 s of history, trimmed in chunks to avoid a shift per tick.
+        constexpr double history_seconds = 10.0;
+        std::size_t const keep  = std::max<std::size_t>(
+            2, static_cast<std::size_t>(history_seconds / to_seconds(doc.live_timeline.tick_period())));
+        std::size_t const slack = keep / 4 + 1;
+        for_each_external(doc.graph, AttributeSpec::Role::ExternalOutput,
+                          [&](Node const&, piper::Attribute const& ext)
         {
-            inspector_width_ = live_min_width;
-        }
+            with_scalar_type(ext.data_type, [&]<typename T>()
+            {
+                T const* out = doc.engine->output<T>(ext.value);
+                if (out == nullptr)
+                {
+                    return;
+                }
+                auto& h = doc.probe_history[ext.value];
+                h.push_back(static_cast<float>(*out));
+                if (h.size() > keep + slack)
+                {
+                    h.erase(h.begin(), h.begin() + static_cast<std::ptrdiff_t>(h.size() - keep));
+                }
+            });
+        });
     }
 
     void MainWindow::tick_engine_live(Document& doc)
@@ -1746,24 +1845,11 @@ namespace piper::studio
         // Graph edits trigger a rebuild, resetting integrals and filter history.
         if (doc.command_stack.revision() != doc.engine_built_revision)
         {
-            doc.engine = std::make_unique<piper::engine::Engine>();
-            doc.engine->set_name(doc.pipeline_name);
-            auto const r = doc.engine->build(doc.graph, step_registry_);
-            if (not r.ok)
+            if (not build_live_engine(doc, "live engine rebuild failed:"))
             {
-                std::string msg = "live engine rebuild failed:";
-                for (auto const& d : r.diagnostics)
-                {
-                    msg += "\n  - " + d.message;
-                }
-                push_toast(ToastLevel::Error, msg);
-                doc.engine.reset();
                 doc.engine_running = false;
                 return;
             }
-            doc.engine->set_profile(doc.active_profile);
-            doc.engine_built_revision = doc.command_stack.revision();
-                doc.probe_history.clear();
         }
 
         // Write Live panel values using each external input's declared type.
@@ -1784,45 +1870,35 @@ namespace piper::studio
             });
         });
 
-        doc.engine->play();
-
-        // Store output values as floats for the canvas and plots.
-        // Keep about 10 seconds of history at 60 frames per second.
-        constexpr std::size_t live_history_max = 600;
-        for_each_external(doc.graph, AttributeSpec::Role::ExternalOutput,
-                          [&](Node const&, piper::Attribute const& ext)
+        LiveTimeline& timeline = doc.live_timeline;
+        uint64_t const due = timeline.due_ticks(wall_now());
+        for (uint64_t i = 0; i < due; ++i)
         {
-            with_scalar_type(ext.data_type, [&]<typename T>()
+            timeline.advance();
+            for (auto const& stage : doc.engine->stages())
             {
-                T const* out = doc.engine->output<T>(ext.value);
-                if (out == nullptr)
+                if (timeline.fires(stage.name))
                 {
-                    return;
+                    doc.engine->tick(stage);
                 }
-                float const v = static_cast<float>(*out);
-                auto& h = doc.probe_history[ext.value];
-                h.push_back(v);
-                if (h.size() > live_history_max)
-                {
-                    h.erase(h.begin(), h.begin() + (h.size() - live_history_max));
-                }
-            });
-        });
+            }
+            record_live_probes(doc);
+        }
     }
 
-    void MainWindow::tick_stage_play(Document& doc)
+    void MainWindow::tick_stage_cycle(Document& doc)
     {
-        if (not stage_play_active_)
+        if (not stage_cycle_active_)
         {
             return;
         }
         auto const now = std::chrono::steady_clock::now();
-        if (now < stage_play_next_advance_)
+        if (now < stage_cycle_next_advance_)
         {
             return;
         }
         goto_next_stage(doc);
-        stage_play_next_advance_ = now + std::chrono::milliseconds(2000);
+        stage_cycle_next_advance_ = now + std::chrono::milliseconds(2000);
     }
 
     std::vector<std::pair<NodeId, std::string>>
@@ -2253,7 +2329,7 @@ namespace piper::studio
 
         poll_theme_reload();
         poll_autosave();
-        tick_stage_play(doc);
+        tick_stage_cycle(doc);
         tick_engine_live(doc);
         if (doc.lint_dirty)
         {
@@ -2432,10 +2508,28 @@ namespace piper::studio
             }
             if (ImGui::BeginMenu("View"))
             {
-                if (ImGui::MenuItem("Toggle right panel", "Ctrl+B",
-                                    inspector_visible_))
+                if (ImGui::MenuItem("Edit workspace", "F1", workspace_ == Workspace::Edit))
                 {
-                    inspector_visible_ = not inspector_visible_;
+                    set_workspace(Workspace::Edit);
+                }
+                if (ImGui::MenuItem("Run workspace", "F2", workspace_ == Workspace::Run))
+                {
+                    set_workspace(Workspace::Run);
+                }
+                if (ImGui::MenuItem("Check workspace", "F3", workspace_ == Workspace::Check))
+                {
+                    set_workspace(Workspace::Check);
+                }
+                ImGui::Separator();
+                bool const has_inspector = workspace_ != Workspace::Check;
+                bool inspector_open = false;
+                if (has_inspector)
+                {
+                    inspector_open = layouts_[std::size_t(workspace_)].inspector_open;
+                }
+                if (ImGui::MenuItem("Inspector", "Ctrl+B", inspector_open, has_inspector))
+                {
+                    toggle_inspector();
                 }
                 if (Document* d = active(); d != nullptr)
                 {
@@ -2664,412 +2758,17 @@ namespace piper::studio
         // The active document may have changed via the tab bar; re-bind.
         Document& adoc = *active();
 
-        // ----- Toolbar row: stage + profile pickers -----
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(" stage");
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(140.0f);
-        char const* stage_preview = "(all)";
-        if (not adoc.current_stage.empty())
-        {
-            stage_preview = adoc.current_stage.c_str();
-        }
-        if (ImGui::BeginCombo("##tb_stage", stage_preview))
-        {
-            if (ImGui::Selectable("(all)", adoc.current_stage.empty()))
-            {
-                adoc.current_stage.clear();
-                adoc.adapter.set_current_stage(adoc.current_stage);
-                adoc.adapter.rebuild();
-            }
-            for (auto const& s : adoc.graph.stages())
-            {
-                bool const sel = (s.name == adoc.current_stage);
-                if (ImGui::Selectable(s.name.c_str(), sel) and not sel)
-                {
-                    adoc.current_stage = s.name;
-                    adoc.adapter.set_current_stage(adoc.current_stage);
-                    adoc.adapter.rebuild();
-                }
-            }
-            ImGui::EndCombo();
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("<##tb_stage_prev"))
-        {
-            goto_prev_stage(adoc);
-        }
-        ImGui::SameLine();
-        char const* tb_play_label = "play##tb_play";
-        if (stage_play_active_)
-        {
-            tb_play_label = "stop##tb_play";
-        }
-        if (ImGui::Button(tb_play_label))
-        {
-            toggle_stage_play();
-        }
-        ImGui::SameLine();
-        if (ImGui::Button(">##tb_stage_next"))
-        {
-            goto_next_stage(adoc);
-        }
-
-        ImGui::SameLine();
-        ImGui::Dummy(ImVec2{ 12.0f, 0.0f });
-
-        ImGui::SameLine();
-        char const* tb_run_label = "Run##tb_engine_run";
-        if (adoc.engine_running)
-        {
-            tb_run_label = "Stop##tb_engine_run";
-        }
-        if (ImGui::Button(tb_run_label))
-        {
-            toggle_engine_run(adoc);
-        }
-        ImGui::SameLine();
-        ImGui::Dummy(ImVec2{ 12.0f, 0.0f });
-        ImGui::SameLine();
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted("profile");
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(140.0f);
-        ensure_active_profile(adoc);
-        if (ImGui::BeginCombo("##tb_profile", adoc.active_profile.c_str()))
-        {
-            for (auto const& mp : adoc.graph.profiles())
-            {
-                bool const sel = (mp.name == adoc.active_profile);
-                if (ImGui::Selectable(mp.name.c_str(), sel) and not sel)
-                {
-                    adoc.active_profile = mp.name;
-                    adoc.adapter.set_active_profile(adoc.active_profile);
-                    adoc.adapter.rebuild();
-                    adoc.lint_dirty = true;
-                    if (adoc.engine != nullptr)
-                    {
-                        adoc.engine->set_profile(adoc.active_profile);
-                    }
-                }
-            }
-            ImGui::EndCombo();
-        }
+        draw_toolbar(adoc);
         ImGui::Separator();
 
-        // ----- Workspace: canvas + inspector for active doc -----
-        ImVec2 const total       = ImGui::GetContentRegionAvail();
-        float  const status_h    = ImGui::GetFrameHeightWithSpacing();
-        float  const content_h   = total.y - status_h;
-        float  const splitter_w  = 6.0f;
-        float        right_w     = inspector_width_;
-        if (right_w < inspector_min_width_)
-        {
-            right_w = inspector_min_width_;
-        }
-        float const max_right = total.x - 100.0f;
-        if (right_w > max_right)
-        {
-            right_w = max_right;
-        }
-        inspector_width_ = right_w;
-
-        float left = total.x;
-        if (inspector_visible_)
-        {
-            left = total.x - right_w - splitter_w;
-        }
-
-        ImGui::BeginChild("##canvas_pane", ImVec2{ left, content_h }, false,
-                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-        // Output value rows follow the current font, which changes with
-        // the font settings and DPI. Rebuild only when the height moves.
-        float const probe_row_h = ImGui::GetFontSize() * 1.25f;
-        if (adoc.adapter.probe_row_height() != probe_row_h)
-        {
-            adoc.adapter.set_probe_row_height(probe_row_h);
-            adoc.adapter.rebuild();
-        }
-        adoc.editor.draw(ImGui::GetContentRegionAvail());
-        process_editor_events(adoc);
-        if (minimap_visible_)
-        {
-            draw_minimap(adoc, canvas_layout_, dpi_scale_);
-        }
-        {
-            canvas::NodeId const hovered = adoc.editor.hovered_node();
-            Node const*     hn  = nullptr;
-            NodeType const* hnt = nullptr;
-            if (hovered.v != 0)
-            {
-                hn = adoc.graph.find_node(NodeId(hovered.v));
-                if (hn != nullptr)
-                {
-                    hnt = registry_.find(hn->type);
-                }
-            }
-
-            // Label cluster hover-highlight: when the cursor is over a
-            // Label, outline every other Label that shares its `name`.
-            if (hovered.v != 0)
-            {
-                Label const* hovered_label = adoc.graph.find_label(hovered.v);
-                if (hovered_label != nullptr and not hovered_label->name.empty())
-                {
-                    std::string const target_name = hovered_label->name;
-                    ImDrawList* dl = ImGui::GetWindowDrawList();
-                    for (auto const& cn : adoc.adapter.nodes())
-                    {
-                        Label const* sibling = adoc.graph.find_label(cn.id.v);
-                        if (sibling == nullptr or sibling->name != target_name)
-                        {
-                            continue;
-                        }
-                        canvas::Aabb const a = canvas::node_aabb(cn, canvas_layout_);
-                        ImVec2 const tl = adoc.editor.canvas_to_screen(a.min);
-                        ImVec2 const br = adoc.editor.canvas_to_screen(a.max);
-                        ImU32 const col = IM_COL32(0xFF, 0xC0, 0x40, 0xFF);
-                        dl->AddRect(tl, br, col, 6.0f, 0, 2.5f);
-                    }
-                }
-            }
-
-            bool const has_help = hnt != nullptr and not hnt->help.empty();
-            bool const has_note = hn != nullptr and not hn->note.empty();
-            if (has_help or has_note)
-            {
-                ImGui::BeginTooltip();
-                ImGui::PushTextWrapPos(360.0f);
-                if (hn != nullptr)
-                {
-                    ImGui::TextUnformatted(hn->name.c_str());
-                }
-                if (has_help)
-                {
-                    ImGui::TextDisabled("%s", hnt->help.c_str());
-                }
-                if (has_note)
-                {
-                    if (has_help)
-                    {
-                        ImGui::Separator();
-                    }
-                    ImGui::TextUnformatted(hn->note.c_str());
-                }
-                ImGui::PopTextWrapPos();
-                ImGui::EndTooltip();
-            }
-        }
-        ImGui::EndChild();
-
-        if (inspector_visible_)
-        {
-            ImGui::SameLine();
-            ImGui::Button("##splitter", ImVec2{ splitter_w, content_h });
-            if (ImGui::IsItemActive())
-            {
-                inspector_width_ -= ImGui::GetIO().MouseDelta.x;
-            }
-            if (ImGui::IsItemHovered() or ImGui::IsItemActive())
-            {
-                ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-            }
-            ImGui::SameLine();
-
-            ImGui::BeginChild("##right_pane", ImVec2{ inspector_width_, content_h }, true);
-            if (ImGui::BeginTabBar("##right_tabs",
-                                    ImGuiTabBarFlags_FittingPolicyScroll))
-            {
-                if (ImGui::BeginTabItem("Inspector"))
-                {
-                    NodeId selected = invalid_node_id;
-                    if (not adoc.selection.empty())
-                    {
-                        selected = adoc.selection.front();
-                    }
-                    if (inspector_.draw(adoc.graph, registry_, adoc.command_stack, selected,
-                                        adoc.active_profile))
-                    {
-                        adoc.dirty = true;
-                        adoc.lint_dirty = true;
-                        adoc.adapter.rebuild();
-                    }
-                    ImGui::EndTabItem();
-                }
-                if (ImGui::BeginTabItem("Stages"))
-                {
-                    if (stages_panel_.draw(adoc.graph, adoc.command_stack, adoc.current_stage))
-                    {
-                        adoc.dirty = true;
-                        adoc.lint_dirty = true;
-                        adoc.adapter.set_current_stage(adoc.current_stage);
-                        adoc.adapter.rebuild();
-                    }
-                    ImGui::EndTabItem();
-                }
-                if (ImGui::BeginTabItem("Profiles"))
-                {
-                    std::string const previous_profile = adoc.active_profile;
-                    if (profiles_panel_.draw(adoc.graph, registry_, adoc.command_stack, adoc.active_profile))
-                    {
-                        adoc.dirty = true;
-                        adoc.lint_dirty = true;
-                        adoc.adapter.set_active_profile(adoc.active_profile);
-                        adoc.adapter.rebuild();
-                    }
-                    if (adoc.active_profile != previous_profile and adoc.engine != nullptr)
-                    {
-                        adoc.engine->set_profile(adoc.active_profile);
-                    }
-                    ImGui::EndTabItem();
-                }
-                ImGuiTabItemFlags live_flags = ImGuiTabItemFlags_None;
-                if (focus_live_tab_pending_)
-                {
-                    live_flags = ImGuiTabItemFlags_SetSelected;
-                    focus_live_tab_pending_ = false;
-                }
-                if (ImGui::BeginTabItem("Live", nullptr, live_flags))
-                {
-                    draw_live_panel(adoc);
-                    ImGui::EndTabItem();
-                }
-                std::size_t const tab_problems =
-                    adoc.diagnostics.size() + adoc.lint_diagnostics.size();
-                bool const has_problems = tab_problems > 0;
-                if (has_problems)
-                {
-                    ImVec4 const orange{ 0.95f, 0.55f, 0.15f, 1.0f };
-                    ImGui::PushStyleColor(ImGuiCol_Tab, orange);
-                    ImGui::PushStyleColor(ImGuiCol_TabHovered, orange);
-                }
-                char prob_label[32];
-                std::snprintf(prob_label, sizeof(prob_label),
-                              "Problems (%zu)###problems_tab", tab_problems);
-                bool const problems_open = ImGui::BeginTabItem(prob_label);
-                if (has_problems)
-                {
-                    ImGui::PopStyleColor(2);
-                }
-                if (problems_open)
-                {
-                    auto const draw_diag = [&](Diagnostic const& d, int idx)
-                    {
-                        std::string row = "* ";
-                        row += d.message;
-                        if (d.node_id != invalid_node_id)
-                        {
-                            row += "  [node ";
-                            row += std::to_string(d.node_id);
-                            row += "]";
-                        }
-                        if (not d.attr_name.empty())
-                        {
-                            row += "  [attr ";
-                            row += d.attr_name;
-                            row += "]";
-                        }
-                        if (d.link_id != invalid_link_id)
-                        {
-                            row += "  [link ";
-                            row += std::to_string(d.link_id);
-                            row += "]";
-                        }
-
-                        ImGui::PushID(idx);
-                        if (ImGui::Selectable(row.c_str(), false))
-                        {
-                            if (d.node_id != invalid_node_id)
-                            {
-                                adoc.selection.clear();
-                                adoc.selection.push_back(d.node_id);
-                                canvas::NodeId const cn{ d.node_id };
-                                std::array<canvas::NodeId, 1> ids{ cn };
-                                adoc.editor.set_selection(ids);
-                                adoc.editor.scroll_to(cn);
-                            }
-                        }
-                        ImGui::PopID();
-                    };
-
-                    int diag_idx = 0;
-                    if (not adoc.lint_diagnostics.empty())
-                    {
-                        ImGui::TextUnformatted("Lints");
-                        ImGui::Separator();
-                        for (auto const& d : adoc.lint_diagnostics)
-                        {
-                            draw_diag(d, diag_idx++);
-                        }
-                    }
-                    if (not adoc.diagnostics.empty())
-                    {
-                        if (not adoc.lint_diagnostics.empty())
-                        {
-                            ImGui::Spacing();
-                        }
-                        ImGui::TextUnformatted("Load diagnostics");
-                        ImGui::Separator();
-                        for (auto const& d : adoc.diagnostics)
-                        {
-                            draw_diag(d, diag_idx++);
-                        }
-                    }
-                    if (not has_problems)
-                    {
-                        ImGui::TextDisabled("No problems.");
-                    }
-                    ImGui::EndTabItem();
-                }
-                ImGui::EndTabBar();
-            }
-            ImGui::EndChild();
-        }
-
-        // ----- Status bar: path + problems + cursor coords + zoom -----
+        ImGuiStyle const& style    = ImGui::GetStyle();
+        float const       status_h = ImGui::GetFrameHeight() + 2.0f * style.ItemSpacing.y + 1.0f;
+        ImVec2 const      origin   = ImGui::GetCursorScreenPos();
+        ImVec2 const      avail    = ImGui::GetContentRegionAvail();
+        draw_workspace(adoc, origin, ImVec2{ avail.x, avail.y - status_h });
+        ImGui::SetCursorScreenPos(ImVec2{ origin.x, origin.y + avail.y - status_h });
         ImGui::Separator();
-        ImGui::AlignTextToFramePadding();
-        if (not adoc.loaded_path.empty())
-        {
-            ImGui::TextDisabled("%s", adoc.loaded_path.c_str());
-        }
-        else
-        {
-            ImGui::TextDisabled("(unsaved)");
-        }
-        ImGui::SameLine();
-        std::size_t const total_problems =
-            adoc.diagnostics.size() + adoc.lint_diagnostics.size();
-        if (total_problems > 0)
-        {
-            ImGui::TextColored(ImVec4{1.0f, 0.7f, 0.3f, 1.0f},
-                               "  %zu problem(s)", total_problems);
-        }
-        else
-        {
-            ImGui::TextDisabled("  no problems");
-        }
-
-        ImGui::SameLine();
-        ImVec2 const mouse    = ImGui::GetMousePos();
-        auto   const editor_vp = adoc.editor.viewport();
-        bool const inside =
-            editor_vp.size_screen.x > 0.0f and editor_vp.size_screen.y > 0.0f
-            and mouse.x >= editor_vp.origin_screen.x
-            and mouse.x < editor_vp.origin_screen.x + editor_vp.size_screen.x
-            and mouse.y >= editor_vp.origin_screen.y
-            and mouse.y < editor_vp.origin_screen.y + editor_vp.size_screen.y;
-        if (inside)
-        {
-            ImVec2 const c = adoc.editor.screen_to_canvas(mouse);
-            ImGui::TextDisabled("  x: %.1f  y: %.1f", c.x, c.y);
-        }
-        else
-        {
-            ImGui::TextDisabled("  x: --   y: --");
-        }
-        ImGui::SameLine();
-        ImGui::TextDisabled("  zoom: %.0f%%", adoc.editor.zoom() * 100.0f);
+        draw_status_bar(adoc);
 
         ImGui::End();
 
@@ -3102,7 +2801,19 @@ namespace piper::studio
         if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_B,
                             ImGuiInputFlags_RouteAlways))
         {
-            inspector_visible_ = not inspector_visible_;
+            toggle_inspector();
+        }
+        if (ImGui::Shortcut(ImGuiKey_F1, ImGuiInputFlags_RouteAlways))
+        {
+            set_workspace(Workspace::Edit);
+        }
+        if (ImGui::Shortcut(ImGuiKey_F2, ImGuiInputFlags_RouteAlways))
+        {
+            set_workspace(Workspace::Run);
+        }
+        if (ImGui::Shortcut(ImGuiKey_F3, ImGuiInputFlags_RouteAlways))
+        {
+            set_workspace(Workspace::Check);
         }
         if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_G,
                             ImGuiInputFlags_RouteAlways))
@@ -3290,8 +3001,9 @@ namespace piper::studio
                 { "Delete",        "Delete selection"   },
             };
             ShortcutRow const view_rows[] = {
+                { "F1 / F2 / F3",  "Edit / Run / Check workspace" },
                 { "F",             "Fit view to selection or all" },
-                { "Ctrl+B",        "Toggle right panel" },
+                { "Ctrl+B",        "Toggle inspector"   },
                 { "Ctrl+G",        "Toggle snap to grid"},
                 { "Ctrl+M",        "Toggle mini-map"    },
                 { "Ctrl+F",        "Find node"          },

@@ -179,7 +179,19 @@ int main(int argc, char** argv)
               main_window.theme().font_size, dpi_scale);
     for (int i = 1; i < argc; ++i)
     {
-        main_window.load_file(argv[i]);
+        std::string_view const arg = argv[i];
+        if (arg == "--workspace=run")
+        {
+            main_window.set_workspace(piper::studio::Workspace::Run);
+        }
+        else if (arg == "--workspace=check")
+        {
+            main_window.set_workspace(piper::studio::Workspace::Check);
+        }
+        else
+        {
+            main_window.load_file(argv[i]);
+        }
     }
 
     ImGui_ImplGlfw_InitForOpenGL(window, true);

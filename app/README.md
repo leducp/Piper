@@ -18,43 +18,61 @@ the project root or from `build/`.
 ## Layout
 
 ```
-| File | View | Help |
-| stage [combo] [<] [play/stop] [>]    profile [combo]   |
-+--------------------------+-------------------------------+
-| canvas                   | Inspector / Stages / Profiles |
-|                          | Problems                      |
-+--------------------------+-------------------------------+
-| <path or (unsaved)>                          N problem(s) |
+| File | Edit | View | Help |
+| [Edit F1|Run F2|Check F3]  [Run]  profile [combo]  show stage [combo] [<] [>] [ ] cycle |
++--------------+--------------------------------------+-----------+
+| side panel   | canvas (shared by every workspace)   | Inspector |
+|              +--------------------------------------+ (Edit,    |
+|              | Live dock (Run only)                 |  Run)     |
++--------------+--------------------------------------+-----------+
+| <path>   running - 1000 Hz base tick - N ticks   * N problems   |
 ```
 
-- **Menu bar**. File / View / Help.
-- **Toolbar row**. Current display stage with prev / play / next
-  controls; current profile.
-- **Canvas (left)**. The graph. Pan with middle-drag, zoom with
-  the wheel, right-click for context menus.
-- **Right panel (tabs)**:
-  - **Inspector**. Edit selected node's name, stage, mode,
-    external I/O names, the node's modes (add, rename, remove; the
-    type's own modes are locked) and member values: each member shows
-    its default value and optional per-mode values. Edits push
-    through the host's command stack so they undo with everything
-    else.
-  - **Stages**. Add / remove / reorder stages. Reorder via up/down
-    arrows or drag-drop. Set the displayed stage.
-  - **Profiles**. Add a profile, then one fold per profile with
-    "Set active", "Set default" (the profile applied at start) and
-    "Delete", then each step's mode in that profile. The default
-    profile cannot be deleted; make another profile the default first.
-    Mode pickers offer only the step's modes. New profiles and new
-    nodes start with each step's first mode.
-  - **Problems**. Lints (live) + load diagnostics. Click a row to
-    jump to the affected node. Tab title goes orange when
-    non-empty.
-- **Status bar**. Current path (or `(unsaved)`) and live problem
-  count.
+- **Workspaces**. `F1` / `F2` / `F3` (or the toolbar tabs, or the
+  View menu) switch the panels around the canvas; the canvas, its
+  selection and its view stay the same.
+  - **Edit**: **Profiles** on the left, **Inspector** on the right.
+  - **Run**: **Stages** with their live timing on the left, the
+    **Live** dock under the canvas, and the **Inspector** collapsed
+    on the right (`Ctrl+B` or its arrow opens it for live tuning).
+  - **Check**: the **Problems** list on the left, nothing else.
+- **Toolbar**. The green **Run** starts the live engine on the base
+  tick and switches to Run; **Stop** tears it down. **profile**
+  selects the active profile. **show stage** only dims the canvas
+  around one stage; **cycle** steps the shown stage every 2 s and
+  never runs anything.
+- **Profiles**. Add a profile, then one fold per profile with
+  "Set active", "Set default" (the profile applied at start) and
+  "Delete", then each step's mode in that profile. The default
+  profile cannot be deleted; make another profile the default first.
+  Mode pickers offer only the step's modes. New profiles and new
+  nodes start with each step's first mode.
+- **Inspector**. Edit selected node's name, stage, mode, external
+  I/O names, the node's modes (add, rename, remove; the type's own
+  modes are locked) and member values: each member shows its default
+  value and optional per-mode values. Edits push through the host's
+  command stack so they undo with everything else.
+- **Stages (Run)**. The base tick in ms, then one row per stage in
+  run order: it runs every N base ticks, each run drawn at random
+  within +/- M ticks of the nominal grid. Timing is a studio setting,
+  not saved in the file. **Edit stages** adds, removes, recolours and
+  reorders stages.
+- **Live (Run)**. Inputs on the left drive every named external
+  input; plots on the right show every named external output, one
+  sample per base tick, about 10 s of history. The engine's clock
+  (`Step::now()`) is the live time, which advances one base tick per
+  tick, paced on the wall clock; after a stall it catches up at most
+  100 ms and then lags the wall clock.
+- **Problems (Check)**. Lints and load diagnostics grouped as errors,
+  warnings and info, each group shown or hidden with its count
+  button. Each row names its node; click it to select and centre the
+  node.
+- **Status bar**. Current path (or `(unsaved)`), the run status, and
+  outside Check one problem count coloured by the worst severity;
+  click it to open Check.
 
-The right panel is resizable (drag the splitter) and foldable
-(`View > Toggle right panel` or `Ctrl+B`).
+The side panel, the inspector and the Live dock are resizable (drag
+their splitters); each workspace keeps its own sizes for the session.
 
 ## Mouse
 
@@ -80,7 +98,8 @@ The right panel is resizable (drag the splitter) and foldable
 | `Ctrl+Z` / `Ctrl+Shift+Z`   | undo / redo                               |
 | `Ctrl+S`                    | save (Save As if no path)                 |
 | `Ctrl+Q`                    | quit                                      |
-| `Ctrl+B`                    | toggle right panel                        |
+| `F1` / `F2` / `F3`          | Edit / Run / Check workspace              |
+| `Ctrl+B`                    | toggle the inspector (Edit, Run)          |
 | `Ctrl+G`                    | toggle snap-to-grid                       |
 | `Alt+Left` / `Alt+Right`    | previous / next stage                     |
 

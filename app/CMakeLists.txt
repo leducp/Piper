@@ -62,6 +62,7 @@ add_executable(piper_editor
     ${CMAKE_CURRENT_SOURCE_DIR}/autosave.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/canvas_adapter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/document.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/live_timeline.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/main.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/main_window.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/minimap.cc
@@ -72,6 +73,7 @@ add_executable(piper_editor
     ${CMAKE_CURRENT_SOURCE_DIR}/panels/stages_panel.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/settings.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/theme_loader.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/workspace.cc
     ${PIPER_BUNDLED_FONTS_CC}
     ${PIPER_BUNDLED_LICENSES_CC}
     ${PIPER_PROJECT_LICENSE_CC}

@@ -13,6 +13,7 @@
 
 #include "piper/annotation.h"
 #include "piper/app/canvas_adapter.h"
+#include "piper/app/live_timeline.h"
 #include "piper/canvas/editor.h"
 #include "piper/command_stack.h"
 #include "piper/diagnostic.h"
@@ -135,8 +136,11 @@ namespace piper::studio
         // plots draw them; the canvas shows each one's last sample.
         std::unordered_map<std::string, std::vector<float>> probe_history;
         // Input values keyed by external name. Kept across stops and
-        // rebuilds, and written to the engine before each play().
+        // rebuilds, and written to the engine before each frame's ticks.
         std::unordered_map<std::string, LiveInputValue> live_input;
+        // Base tick, stage timings (not saved in the file) and the
+        // engine's clock.
+        LiveTimeline                               live_timeline;
         // True: all probes overlaid on one plot (phase relationships
         // visible). False: one plot per probe (each gets its own
         // y-axis range, less crowding for probes at very different
