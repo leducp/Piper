@@ -3,6 +3,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <functional>
 #include <stdint.h>
 #include <memory>
 #include <string>
@@ -13,6 +14,7 @@
 
 #include "piper/annotation.h"
 #include "piper/app/canvas_adapter.h"
+#include "piper/app/live_timeline.h"
 #include "piper/canvas/editor.h"
 #include "piper/command_stack.h"
 #include "piper/diagnostic.h"
@@ -32,6 +34,13 @@ namespace piper::studio
         double   as_double{0.0};
         int64_t  as_signed{0};
         uint64_t as_unsigned{0};
+    };
+
+    // Reads one external output of the live engine into its history.
+    struct LiveProbe
+    {
+        std::function<float()> read;
+        std::vector<float>*    history;
     };
 
     // Popup / drag state owned per-document. Switching tabs cannot
@@ -134,9 +143,14 @@ namespace piper::studio
         // Bounded output histories, keyed by external name. The Live
         // plots draw them; the canvas shows each one's last sample.
         std::unordered_map<std::string, std::vector<float>> probe_history;
+        // Bound to the engine's outputs and probe_history at each build.
+        std::vector<LiveProbe>                     live_probes;
         // Input values keyed by external name. Kept across stops and
-        // rebuilds, and written to the engine before each play().
+        // rebuilds, and written to the engine before each frame's ticks.
         std::unordered_map<std::string, LiveInputValue> live_input;
+        // Base tick, stage timings (not saved in the file) and the
+        // engine's clock.
+        LiveTimeline                               live_timeline;
         // True: all probes overlaid on one plot (phase relationships
         // visible). False: one plot per probe (each gets its own
         // y-axis range, less crowding for probes at very different

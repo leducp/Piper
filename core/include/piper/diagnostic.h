@@ -37,6 +37,19 @@ namespace piper
             // Informational: the default profile is missing or unknown; the
             // first profile became the default.
             DefaultProfileRepaired,
+            // Editor lints: never emitted by the loader.
+            NodeWithoutStage,           // stages are defined but the node has none
+            DisconnectedNode,           // the node has pins and none is linked
+            UnnamedExternal,            // external I/O without an external name is not exported
+            DuplicateExternalName,      // two external inputs (or outputs) share a name
+            UnwiredInput,               // a required input pin has no source
+        };
+
+        enum class Severity
+        {
+            Error,      // the pipeline does not build or loses data
+            Warning,    // builds, but likely not what was meant
+            Info,       // a note, e.g. a repair done on load
         };
 
         Kind        kind;
@@ -46,6 +59,8 @@ namespace piper
         NodeId      node_id{invalid_node_id};
         std::string attr_name;
         LinkId      link_id{invalid_link_id};
+
+        Severity severity() const;
     };
 }
 
