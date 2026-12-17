@@ -61,6 +61,28 @@ that profile, carries an `idle` tag: it still runs, but nothing observed
 depends on it. Both fade, and wires that carry nothing observed turn grey.
 Disable `pid` in a profile to see `kp_bank`, `ki_bank` and `kd_bank` turn idle.
 
+## Read the rates on the canvas
+
+The canvas colours by rate: each wire takes the colour of the stage its
+consumer runs on, and each node's header the colour of its home stage. The
+legend at the bottom-left lists the stages with their live rate, for example
+`control 1 kHz` or `sample 50 Hz ±3 ticks` once you set a stage to run every
+20 base ticks with a jitter of 3 in **Run**. Click **type** in the legend, or
+use **View → Colour by type**, to colour by data type instead.
+
+In the PID demo, `pid` runs on `control` and `plant` on `plant`, and `control`
+runs first. The wire `pid → plant` is drawn solid: `plant` reads the value
+`pid` wrote earlier in the same tick. The feedback `plant → pid.measured` is
+dashed, with a `prev tick` tag where there is room: `pid` runs before `plant`,
+so it reads the value of the previous tick. A pin set to run on other stages than its
+node shows a chip in those stages' colours; hover it to list them.
+
+The mini-map in the bottom-right corner shows the whole graph with the view
+as a rectangle: click to jump, drag the rectangle to pan, and use the wheel
+over it to zoom. Rings mark the selection and the nodes with problems. It
+fades while the whole graph fits the view; press `M` over the canvas to hide
+or show it.
+
 ## Add an output probe
 
 1. Stop the pipeline. Right-click an empty part of the canvas and choose

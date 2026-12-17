@@ -6,14 +6,10 @@
 
 namespace piper::studio
 {
-    // Renders a graph overview in the canvas pane's bottom-right and
-    // returns the canvas-space target of any in-flight click/drag pan
-    // gesture. Caller is expected to call doc.editor.center_on(*target)
-    // when the optional is set. No-op when the canvas pane is too
-    // small for the mini-map to fit, or when the graph has no nodes.
-    void draw_minimap(Document& doc,
-                      canvas::LayoutMetrics const& layout,
-                      float dpi_scale);
+    // Graph overview in the canvas pane's bottom-right: click to jump, drag
+    // the view, wheel to zoom. Faded while the whole graph is in view.
+    // Returns whether the mouse is on it.
+    bool draw_minimap(Document& doc, canvas::LayoutMetrics const& layout);
 }
 
 #endif

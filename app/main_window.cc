@@ -29,6 +29,7 @@
 #include "piper/app/panels/mode_picker.h"
 #include "piper/app/node_packs.h"
 #include "piper/app/project_license.h"
+#include "piper/app/rate_view.h"
 #include "piper/app/settings.h"
 #include "piper/app/bundled_theme.h"
 #include "piper/app/theme_loader.h"
@@ -448,7 +449,7 @@ namespace piper::studio
         wire_document_callbacks(*doc);
         doc->editor.set_style(canvas_style_);
         doc->editor.set_layout(canvas_layout_);
-        doc->adapter.set_color_pins_by_stage(color_pins_by_stage_);
+        doc->adapter.set_colour_by(colour_by_);
         doc->adapter.rebuild();
         Document& ref = *doc;
         documents_.push_back(std::move(doc));
@@ -1590,20 +1591,6 @@ namespace piper::studio
         });
     }
 
-    std::string format_rate(double hz)
-    {
-        char buf[32];
-        if (hz >= 1000.0)
-        {
-            std::snprintf(buf, sizeof(buf), "%.4g kHz", hz / 1000.0);
-        }
-        else
-        {
-            std::snprintf(buf, sizeof(buf), "%.4g Hz", hz);
-        }
-        return buf;
-    }
-
     void MainWindow::draw_stage_timing(Document& doc)
     {
         LiveTimeline& timeline = doc.live_timeline;
@@ -2552,19 +2539,17 @@ namespace piper::studio
                         d->editor.set_style(canvas_style_);
                     }
                 }
-                if (ImGui::MenuItem("Mini-map", "Ctrl+M", minimap_visible_))
+                if (ImGui::MenuItem("Mini-map", "M", minimap_visible_))
                 {
                     minimap_visible_ = not minimap_visible_;
                 }
-                if (ImGui::MenuItem("Color pins by stage", nullptr,
-                                    color_pins_by_stage_))
+                if (ImGui::MenuItem("Colour by rate", nullptr, colour_by_ == ColourBy::rate))
                 {
-                    color_pins_by_stage_ = not color_pins_by_stage_;
-                    for (auto& d : documents_)
-                    {
-                        d->adapter.set_color_pins_by_stage(color_pins_by_stage_);
-                        d->adapter.rebuild();
-                    }
+                    set_colour_by(ColourBy::rate);
+                }
+                if (ImGui::MenuItem("Colour by type", nullptr, colour_by_ == ColourBy::type))
+                {
+                    set_colour_by(ColourBy::type);
                 }
                 if (ImGui::MenuItem("Font..."))
                 {
@@ -2818,11 +2803,6 @@ namespace piper::studio
                 d->editor.set_style(canvas_style_);
             }
         }
-        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_M,
-                            ImGuiInputFlags_RouteAlways))
-        {
-            minimap_visible_ = not minimap_visible_;
-        }
         if (ImGui::Shortcut(ImGuiMod_Alt | ImGuiKey_LeftArrow,
                             ImGuiInputFlags_RouteAlways))
         {
@@ -2985,7 +2965,7 @@ namespace piper::studio
                 { "F",             "Fit view to selection or all" },
                 { "Ctrl+B",        "Toggle inspector"   },
                 { "Ctrl+G",        "Toggle snap to grid"},
-                { "Ctrl+M",        "Toggle mini-map"    },
+                { "M",             "Toggle mini-map"    },
                 { "Ctrl+F",        "Find node"          },
             };
             ShortcutRow const stage_rows[] = {
