@@ -92,6 +92,7 @@ namespace piper
         rgba  node_default_body{   rgba::from_components(0x1C, 0x20, 0x24, 0xFF) };
         float node_rounding{5.0f};
         float node_body_alpha_disabled{0.35f};
+        float node_body_alpha_idle{0.5f};
         float pin_alpha_inactive{0.25f};
 
         // Links

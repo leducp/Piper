@@ -8,6 +8,7 @@
 
 #include <imgui.h>
 
+#include "piper/app/canvas_overlay.h"
 #include "piper/app/main_window.h"
 #include "piper/app/minimap.h"
 #include "piper/app/ui.h"
@@ -524,6 +525,19 @@ namespace piper::studio
         }
         doc.editor.draw(ImGui::GetContentRegionAvail());
         process_editor_events(doc);
+
+        OverlayOptions overlay;
+        overlay.problems = workspace_ != Workspace::Check;
+        overlay.callouts = workspace_ == Workspace::Edit;
+        if (workspace_ == Workspace::Edit)
+        {
+            overlay.highlight_profile = profiles_panel_.hovered_profile();
+        }
+        OverlayResult const shown = draw_canvas_overlay(doc, registry_, overlay);
+        if (not shown.fixed.empty())
+        {
+            log(Diagnostic::Severity::Info, "Fixed: " + shown.fixed);
+        }
         if (minimap_visible_)
         {
             draw_minimap(doc, canvas_layout_, dpi_scale_);
@@ -568,7 +582,7 @@ namespace piper::studio
 
         bool const has_help = hnt != nullptr and not hnt->help.empty();
         bool const has_note = hn != nullptr and not hn->note.empty();
-        if (has_help or has_note)
+        if ((has_help or has_note) and not shown.hovered)
         {
             ImGui::BeginTooltip();
             ImGui::PushTextWrapPos(360.0f);

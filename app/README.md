@@ -42,16 +42,24 @@ the project root or from `build/`.
   selects the active profile. **show stage** only dims the canvas
   around one stage; **cycle** steps the shown stage every 2 s and
   never runs anything.
-- **Profiles**. Add a profile, then one fold per profile with
-  "Set active", "Set default" (the profile applied at start) and
-  "Delete", then each step's mode in that profile. The default
-  profile cannot be deleted; make another profile the default first.
-  Mode pickers offer only the step's modes. New profiles and new
-  nodes start with each step's first mode.
-- **Inspector**. Edit selected node's name, stage, mode, external
-  I/O names, the node's modes (add, rename, remove; the type's own
-  modes are locked) and member values: each member shows its default
-  value and optional per-mode values. Edits push through the host's
+- **Profiles (Edit)**. One card per profile says, in words, what it
+  changes relative to the ★ default profile (the profile applied at
+  start), with the member values that follow, and which nodes it
+  disables. Hovering a card outlines those nodes on the canvas. Each
+  card lists the nodes whose mode differs between profiles, with a
+  dropdown of the node's modes plus `disable (not run)`; a marked row
+  differs from the default. **Show all nodes** lists every node,
+  **Add node to profiles...** adds one. **★ Make default**,
+  **Duplicate** and **Delete** act on the card; the default cannot be
+  deleted. The active profile is switched in the toolbar only. New
+  profiles and new nodes start with each node's first mode.
+- **Inspector**. Edit selected node's name, stage, external I/O
+  names, the node's modes (add, rename, remove; the type's own modes
+  are locked) and member defaults. **Mode in profile X** picks the
+  node's mode in the active profile and shows a members x modes table
+  of per-mode values, the active mode's column highlighted; an empty
+  cell uses the member default. A member whose value comes from the
+  active mode says so under its field. Edits push through the host's
   command stack so they undo with everything else.
 - **Stages (Run)**. The base tick in ms, then one row per stage in
   run order: it runs every N base ticks, each run drawn at random
@@ -98,6 +106,19 @@ the project root or from `build/`.
     when the samples or the window on screen changed. **Auto-set** picks the timebase and every scale once.
   - A trigger source that is deleted or switched off falls back to
     the first shown channel, else a stage, and the change is logged.
+- **Canvas badges**. In every workspace, for the active profile, a
+  node whose output reaches no named external output or probe node
+  carries an `idle` tag and fades; a disabled node carries `off`
+  (not run, outputs hold their last value); wires that carry nothing
+  observed turn grey. In Edit and Run, errors and warnings show as a
+  `!` on the node, their text on hover.
+- **Callouts (Edit)**. Each error gets a one-line callout next to its
+  node; `x` dismisses it until its text changes. Clicking a node's `!`
+  shows its problems as callouts again, warnings included. A callout
+  offers **Fix** when the fix is unambiguous: name an unnamed external
+  after its node, give a node missing a mode its first mode, put a
+  node without stage on the only stage. Fixes undo like any edit and
+  are logged.
 - **Problems (Check)**. Lints and load diagnostics grouped as errors,
   warnings and info, each group shown or hidden with its count
   button. Each row names its node; click it to select and centre the
