@@ -32,6 +32,48 @@ namespace piper::engine
         return d;
     }
 
+    Engine::Engine(Engine&& other)
+    {
+        *this = std::move(other);
+    }
+
+    Engine& Engine::operator=(Engine&& other)
+    {
+        if (this == &other)
+        {
+            return *this;
+        }
+        blocks_               = std::move(other.blocks_);
+        stage_names_          = std::move(other.stage_names_);
+        stage_data_           = std::move(other.stage_data_);
+        per_stage_order_      = std::move(other.per_stage_order_);
+        external_inputs_      = std::move(other.external_inputs_);
+        external_outputs_     = std::move(other.external_outputs_);
+        current_profile_name_ = std::move(other.current_profile_name_);
+        profile_modes_        = std::move(other.profile_modes_);
+        active_disabled_      = std::move(other.active_disabled_);
+        name_                 = std::move(other.name_);
+        clock_                = std::move(other.clock_);
+        now_                  = other.now_;
+        ok_                   = other.ok_;
+
+        current_profile_ = HashedString{};
+        if (not current_profile_name_.empty())
+        {
+            current_profile_ = HashedString{current_profile_name_};
+        }
+        for (auto& [id, block] : blocks_)
+        {
+            block.current_profile = &current_profile_;
+            block.now             = &now_;
+        }
+
+        other.current_profile_ = HashedString{};
+        other.clock_           = monotonic_now;
+        other.ok_              = false;
+        return *this;
+    }
+
     Engine::BuildResult Engine::build(piper::Graph const& graph,
                                       StepRegistry const& step_reg)
     {
@@ -134,6 +176,7 @@ namespace piper::engine
             }
 
             block.current_profile = &current_profile_;
+            block.now             = &now_;
             block.step->init(block);
             try
             {
@@ -713,6 +756,7 @@ namespace piper::engine
         {
             if (stage_data_[i].id == current.id)
             {
+                now_ = clock_();
                 tick_at(i);
                 return;
             }
@@ -725,6 +769,7 @@ namespace piper::engine
         {
             return;
         }
+        now_ = clock_();
         for (std::size_t i = 0; i < stage_data_.size(); ++i)
         {
             tick_at(i);

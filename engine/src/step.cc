@@ -36,6 +36,11 @@ namespace piper::engine
         return io_->current_mode;
     }
 
+    nanoseconds Step::now() const
+    {
+        return *io_->now;
+    }
+
     OutputSlot& Step::output_slot(std::string_view name)
     {
         auto it = io_->output_slots.find(std::string(name));

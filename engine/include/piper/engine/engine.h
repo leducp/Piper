@@ -14,6 +14,7 @@
 #include "piper/graph.h"
 #include "piper/node.h"
 
+#include "piper/engine/clock.h"
 #include "piper/engine/diagnostic.h"
 #include "piper/engine/errors.h"
 #include "piper/engine/hashed_string.h"
@@ -30,6 +31,13 @@ namespace piper::engine
             bool                          ok{false};
             std::vector<BuildDiagnostic>  diagnostics;
         };
+
+        Engine() = default;
+        Engine(Engine const&) = delete;
+        Engine& operator=(Engine const&) = delete;
+        // Steps hold pointers into their engine: a move re-points them.
+        Engine(Engine&& other);
+        Engine& operator=(Engine&& other);
 
         // Optional human-readable label for this engine instance. The
         // engine never interprets it; it is a convenience for the host
@@ -50,8 +58,15 @@ namespace piper::engine
 
         // Calls tick() once for each stage, in graph order. Iterates
         // pre-resolved indices internally -- no per-stage scan or
-        // hashing.
+        // hashing. The clock is read once for the whole pass.
         void play();
+
+        // Source of Step::now(), read once at the start of each tick() and
+        // play(). Defaults to monotonic_now; survives build().
+        void set_clock(Clock clock) { clock_ = std::move(clock); }
+
+        // Time read at the start of the latest tick() or play().
+        nanoseconds now() const { return now_; }
 
         // Switch the active profile by name. Each node whose mode changes
         // gets that mode's member values and on_mode_change(); an exception
@@ -125,7 +140,11 @@ namespace piper::engine
             std::unordered_map<piper::NodeId, std::string>>           profile_modes_;
         std::unordered_set<piper::NodeId>                             active_disabled_;
         std::string                                                   name_;
+        Clock                                                         clock_{monotonic_now};
+        // IoBlocks point to now_; its address is stable like current_profile_.
+        nanoseconds                                                   now_{0};
         bool                                                          ok_{false};
+        // Every member above must be moved in operator=(Engine&&).
 
         // Internal direct-dispatch tick. Bypasses the hash compare
         // since play() already knows the index.
