@@ -1908,7 +1908,7 @@ namespace piper::studio
             if (stages_defined and n.stage.empty())
             {
                 Diagnostic d;
-                d.kind    = Diagnostic::Kind::SchemaError;
+                d.kind    = Diagnostic::Kind::NodeWithoutStage;
                 d.message = "node '" + n.name + "' has no stage";
                 d.node_id = n.id;
                 doc.lint_diagnostics.push_back(d);
@@ -1932,7 +1932,7 @@ namespace piper::studio
             if (any_io and not any_connected)
             {
                 Diagnostic d;
-                d.kind    = Diagnostic::Kind::SchemaError;
+                d.kind    = Diagnostic::Kind::DisconnectedNode;
                 d.message = "node '" + n.name + "' is disconnected";
                 d.node_id = n.id;
                 doc.lint_diagnostics.push_back(d);
@@ -1965,7 +1965,7 @@ namespace piper::studio
                         what = "external input '";
                     }
                     Diagnostic d;
-                    d.kind      = Diagnostic::Kind::SchemaError;
+                    d.kind      = Diagnostic::Kind::UnnamedExternal;
                     d.message   = what + n.name + "." + a.name
                                 + "' has no external name -- not exported to the host";
                     d.node_id   = n.id;
@@ -2001,7 +2001,7 @@ namespace piper::studio
                     continue;
                 }
                 Diagnostic d;
-                d.kind      = Diagnostic::Kind::SchemaError;
+                d.kind      = Diagnostic::Kind::DuplicateExternalName;
                 d.message   = what + " name '" + a.value + "' is used more than once";
                 d.node_id   = n.id;
                 d.attr_name = a.name;
@@ -2017,7 +2017,7 @@ namespace piper::studio
                 nname = n->name;
             }
             Diagnostic d;
-            d.kind      = Diagnostic::Kind::SchemaError;
+            d.kind      = Diagnostic::Kind::UnwiredInput;
             d.message   = "input '" + nname + "." + attr + "' has no source";
             d.node_id   = nid;
             d.attr_name = attr;

@@ -55,7 +55,7 @@ compiles `piper_core` + the nanobind module. Only Python >= 3.10.
 | `piper.Stage`, `piper.Profile` | Graph-level metadata. |
 | `piper.modes_of(node, registry)`, `piper.accepts_mode(node, registry, mode)`, `piper.check_profile_modes(graph, registry)` | Modes a node accepts (first = default), and `MissingMode` / `UnknownMode` diagnostics for profile entries. |
 | `piper.Point(x, y)`             | 2D position used by `Node.pos`. |
-| `piper.Diagnostic`, `piper.DiagnosticKind` | Loader diagnostics. |
+| `piper.Diagnostic`, `piper.Diagnostic.Kind`, `piper.Diagnostic.Severity` | Loader diagnostics; `severity()` ranks each kind as error, warning or info. |
 | `piper.invalid_node_id`, `piper.invalid_link_id` | Sentinel zeros. |
 
 ### `piper.v2` submodule

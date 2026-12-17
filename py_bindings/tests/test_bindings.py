@@ -218,6 +218,7 @@ class TestStagesAndModes(unittest.TestCase):
         diags = piper.check_profile_modes(g, reg)
         self.assertEqual(len(diags), 1)
         self.assertEqual(diags[0].kind, piper.Diagnostic.Kind.UnknownMode)
+        self.assertEqual(diags[0].severity(), piper.Diagnostic.Severity.Error)
 
 
 class TestMeta(unittest.TestCase):
