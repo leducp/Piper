@@ -98,6 +98,8 @@ namespace piper::canvas
         // Imperative API for host-driven view changes.
         void   center_on(NodeId id);
         void   center_on(ImVec2 const& canvas_pos);
+        // Zooms by `steps` wheel notches, keeping `canvas_pos` at its screen position.
+        void   zoom_around(ImVec2 const& canvas_pos, float steps);
         void   scroll_to(NodeId id);
         void   set_selection(std::span<NodeId const> ids);
         std::span<NodeId const> selection_ids() const { return selection_.ids(); }
