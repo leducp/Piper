@@ -1,5 +1,6 @@
 add_executable(piper_engine_test
     build_smoke-t.cc
+    clock-t.cc
     cross_stage_link-t.cc
     cycle-t.cc
     declare_io_failure-t.cc

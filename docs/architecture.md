@@ -157,6 +157,22 @@ Add a stage when:
 - You want the editor to visually separate phases of the
   pipeline.
 
+### Time
+
+`Step::now()` returns the engine's time as `std::chrono::nanoseconds`,
+read once from its clock at the start of each `tick()` / `play()`, so
+every step of a tick sees the same instant. The clock is
+`monotonic_now()` unless the host installs another with
+`Engine::set_clock()`: `since_unix_epoch()` when producers stamp their
+data with a synchronized wall clock, or a simulated clock for replay and
+tests. Timestamps a producer attaches to its data must come from the
+same clock.
+
+Keep absolute times in integer nanoseconds and convert only differences
+to seconds (`seconds_f`, a `double` duration): a `double` second count
+since a distant epoch cannot represent nanoseconds (about 0.2 us of
+resolution since 1970).
+
 ### External I/O
 
 Host-facing I/O is part of the attribute contract, not a node-type

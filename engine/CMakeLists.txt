@@ -1,4 +1,5 @@
 set(PIPER_ENGINE_SRCS
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/clock.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/engine.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/errors.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/hashed_string.cc

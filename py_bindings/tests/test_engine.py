@@ -263,6 +263,57 @@ class TestExternalIO(unittest.TestCase):
         self.assertTrue(e.build(g, sr).ok)
         self.assertIsNone(e.input_float(""))
 
+class TestClock(unittest.TestCase):
+    def test_python_step_reads_manual_clock(self):
+        class TimeRecorder(eng.Step):
+            def declare_io(self):
+                self.seen = []
+
+            def compute(self, _stage):
+                self.seen.append(self.now())
+
+        meta = piper.NodeType()
+        meta.type = "py_time_recorder"
+        g = piper.Graph()
+        g.add_stage(_make_stage("control"))
+        rec_id = g.add_node(meta, "rec", "control", piper.Point(0, 0))
+
+        sr = eng.StepRegistry()
+        eng.register_step_type_py(sr, "py_time_recorder", TimeRecorder)
+
+        e = eng.Engine()
+        clock = eng.ManualClock()
+        e.set_clock(clock)
+        self.assertTrue(e.build(g, sr).ok)
+
+        clock.time = 1_500_000_001
+        e.tick("control")
+        clock.time = 2_000_000_000
+        e.play()
+        # Beyond double precision and negative: the time must stay an exact integer.
+        clock.time = 2**53 + 1
+        e.play()
+        clock.time = -5
+        e.play()
+        self.assertEqual(e.now(), -5)
+        self.assertEqual(e.step_for(rec_id).seen,
+                         [1_500_000_001, 2_000_000_000, 2**53 + 1, -5])
+
+    def test_callable_clock(self):
+        g, _ = _build_constant_to_probe(1.0)
+        sr = eng.StepRegistry()
+        eng.register_builtin_steps(sr)
+        e = eng.Engine()
+        e.set_clock(lambda: 2**53 + 1)
+        self.assertTrue(e.build(g, sr).ok)
+        e.play()
+        self.assertEqual(e.now(), 2**53 + 1)
+
+    def test_clock_functions(self):
+        self.assertGreater(eng.monotonic_now(), 0)
+        self.assertGreater(eng.since_unix_epoch(), 1_700_000_000 * 10**9)
+
+
 def _attr(name, dtype, role, default=""):
     a = piper.AttributeSpec()
     a.name          = name
