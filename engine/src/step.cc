@@ -52,6 +52,31 @@ namespace piper::engine
         return std::find(it->second.begin(), it->second.end(), stage.id) != it->second.end();
     }
 
+    uint32_t Step::add_input_slot(std::string_view name, bool (*matches)(std::any const&), bool optional)
+    {
+        auto [it, inserted] = io_->input_slots.try_emplace(std::string(name));
+        if (inserted)
+        {
+            it->second.index = static_cast<uint32_t>(io_->input_data.size());
+            io_->input_data.push_back(nullptr);
+        }
+        it->second.matches  = matches;
+        it->second.optional = optional;
+        return it->second.index;
+    }
+
+    void Step::throw_unwired_input(uint32_t index) const
+    {
+        for (auto const& [name, slot] : io_->input_slots)
+        {
+            if (slot.index == index)
+            {
+                throw std::out_of_range("Step::input: unwired input '" + name + "'");
+            }
+        }
+        throw std::out_of_range("Step::input: unwired input #" + std::to_string(index));
+    }
+
     OutputSlot& Step::output_slot(std::string_view name)
     {
         auto it = io_->output_slots.find(name);

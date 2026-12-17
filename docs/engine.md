@@ -82,24 +82,32 @@ class Gain final : public piper::engine::Step
 public:
     void declare_io() override
     {
-        declare_input<float>("in");
+        in_ = declare_input<float>("in");
         declare_output<float>("out", out_);   // the engine keeps &out_
     }
 
     void compute(piper::engine::HashedString) override
     {
-        out_ = input<float>("in") * 2.0f;      // reads the producer's field
+        out_ = input(in_) * 2.0f;             // reads the producer's field
     }
 
 private:
+    piper::engine::InputRef<float> in_;
     float out_{};
 };
 ```
 
-Wiring a link copies a typed reference to the producer's field into the
-consumer's input table. `input<T>("in")` returns a `T const&` to that
-field: no value is copied, queued or double-buffered, whatever the size
-of `T`. Fan-out is free, since every consumer reads the same field.
+Wiring a link stores the address of the producer's field in the
+consumer's I/O block. `input(in_)` returns a `T const&` to that field: no
+value is copied, queued or double-buffered, whatever the size of `T`.
+Fan-out is free, since every consumer reads the same field.
+
+`declare_input<T>(name)` returns an `InputRef<T>`, the input's index in
+declaration order. `input(ref)` and `has_input(ref)` read the slot at that
+index in the I/O block of the engine that is ticking. The name-based
+`input<T>("in")` and `has_input("in")` read the same field after a lookup
+by name; Python steps use them. Reading an unwired optional input throws
+`std::out_of_range` either way.
 
 Because a read always sees the producer's latest write, what a consumer
 gets depends only on when the producer last ran:
@@ -147,8 +155,9 @@ stage in graph order, with a single clock read for the whole pass.
 The engine's loop does not allocate, and neither do lookups by name:
 `input()`, `output()`, `has_input()` and `member()` search a hash map with
 the name as given. Each call still hashes the name, and `input()` and
-`output()` check the type, so read each input once per `compute()` rather
-than inside a tight loop.
+`output()` check the type. An `InputRef` skips both: it indexes a vector
+and checks for null, and its type was checked when the link was wired.
+The built-in steps read their inputs through handles.
 
 `build()` and `set_profile()` are the only calls that change modes or
 member values; ticking never does.
@@ -163,7 +172,9 @@ to each engine. Each engine keeps its own I/O block for the step and
 rebinds the step to it before every `declare_io()`, `on_mode_change()` and
 `compute()`, so the step reads the wiring of the engine that is ticking.
 
-Such a step must back its outputs with its own fields
+Such a step must declare its inputs in the same order on every
+`declare_io()`, so the `InputRef`s it keeps index the same pins in each
+engine's I/O block. It must back its outputs with its own fields
 (`declare_output(name, field)`): the step-owned overload re-creates its
 storage on every `declare_io()`, which would move it under the links of
 the engine built earlier. It keeps the member values of the last engine

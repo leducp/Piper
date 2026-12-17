@@ -67,6 +67,15 @@ namespace piper::engine
         // guards reads with has_input). build() only errors on unwired
         // required inputs.
         bool optional{false};
+        uint32_t index{0};
+    };
+
+    // An input's index in its step's declaration order, returned by
+    // Step::declare_input(). Resolved through the ticking engine's IoBlock.
+    template<typename T>
+    struct InputRef
+    {
+        uint32_t index{UINT32_MAX};
     };
 
     // ref_any holds reference_wrapper<T> for host writes or
@@ -99,6 +108,8 @@ namespace piper::engine
         StringViewMap<OutputSlot>                     output_slots;
         std::unordered_map<std::string, InputSlot>    input_slots;
         StringViewMap<std::any>                       inputs;     // any: reference_wrapper<T const>
+        // Producer storage by InputSlot::index; null while unwired.
+        std::vector<void const*>                      input_data;
         // Effective member values for the current mode: the default,
         // replaced by the current mode's overload when there is one.
         StringViewMap<std::string>                    members;
@@ -159,6 +170,27 @@ namespace piper::engine
             return std::any_cast<std::reference_wrapper<T const>>(it->second).get();
         }
 
+        // Read a wired input through the handle declare_input() returned,
+        // without a lookup by name. Throws if the input is not wired or the
+        // handle was not returned by declare_input().
+        template<typename T>
+        T const& input(InputRef<T> ref) const
+        {
+            auto const& data = io_->input_data;
+            if (ref.index >= data.size() or data[ref.index] == nullptr)
+            {
+                throw_unwired_input(ref.index);
+            }
+            return *static_cast<T const*>(data[ref.index]);
+        }
+
+        template<typename T>
+        bool has_input(InputRef<T> ref) const
+        {
+            auto const& data = io_->input_data;
+            return ref.index < data.size() and data[ref.index] != nullptr;
+        }
+
         // True iff a producer is wired to the input pin `name`. Used by
         // steps that expose a member with an optional input override
         // (e.g. dt on sin_wave / low_pass / pid).
@@ -176,6 +208,16 @@ namespace piper::engine
             if (has_input("dt_in"))
             {
                 return static_cast<double>(input<T>("dt_in"));
+            }
+            return dt_member;
+        }
+
+        template<typename T>
+        double resolve_dt(InputRef<T> dt_in, double dt_member) const
+        {
+            if (has_input(dt_in))
+            {
+                return static_cast<double>(input(dt_in));
             }
             return dt_member;
         }
@@ -228,17 +270,17 @@ namespace piper::engine
         // Inside declare_io(): declare the C++ type expected by an
         // input pin. Engine checks it against the upstream producer's
         // published type at link wire time via std::any_cast on the
-        // producer's ref_any.
+        // producer's ref_any. Handles are indices in declaration order:
+        // declare_io() must declare inputs in the same order on every call,
+        // or a step shared by several engines reads the wrong pins.
         template<typename T>
-        void declare_input(std::string_view name, bool optional = false)
+        InputRef<T> declare_input(std::string_view name, bool optional = false)
         {
-            io_->input_slots[std::string(name)] = InputSlot{
-                [](std::any const& a)
-                {
-                    return std::any_cast<std::reference_wrapper<T const>>(&a) != nullptr;
-                },
-                optional
+            auto matches = [](std::any const& a)
+            {
+                return std::any_cast<std::reference_wrapper<T const>>(&a) != nullptr;
             };
+            return InputRef<T>{ add_input_slot(name, matches, optional) };
         }
 
         // Inside declare_io(): declare a typed output backed by
@@ -302,6 +344,9 @@ namespace piper::engine
     private:
         IoBlock*                                  io_{nullptr};
         std::unordered_map<std::string, std::any> managed_outputs_;
+
+        uint32_t add_input_slot(std::string_view name, bool (*matches)(std::any const&), bool optional);
+        [[noreturn]] void throw_unwired_input(uint32_t index) const;
 
         OutputSlot&       output_slot(std::string_view name);
         OutputSlot const& output_slot(std::string_view name) const;

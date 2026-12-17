@@ -49,8 +49,8 @@ engine's own cost.
    - `tick()` with the default clock and with a constant clock: the clock
      read per tick.
    - A step summing K inputs (K = 1, 4, 16) through `input<double>(name)`
-     with short names, with 40-character names, and through pointers
-     resolved once: the cost per input read.
+     with short names, with 40-character names, through `InputRef`
+     handles, and through pointers resolved once: the cost per input read.
    - `input()`, `has_input()` and a reference read called directly on a
      built step.
 
@@ -65,8 +65,10 @@ AMD Ryzen AI 9 HX PRO 370, pinned with `taskset -c 2` (a Zen 5 core, up to
 5.16 GHz), `powersave` governor, Linux 7.3.6 PREEMPT_RT, no core isolation.
 GCC 15.3.0, `CMAKE_BUILD_TYPE=Release` (`-O3 -DNDEBUG`). Three runs; values
 are run 1, ranges are across the three runs. These tables were measured
-before lookups by name stopped allocating; the rows that change are compared
-in [Lookups without allocation](#lookups-without-allocation). The Zen 5c cores (CPU 4 to 11)
+before lookups by name stopped allocating and before the built-in steps read
+their inputs through handles; the rows that change are compared in
+[Lookups without allocation](#lookups-without-allocation) and
+[Input handles](#input-handles). The Zen 5c cores (CPU 4 to 11)
 are about 1.5x slower on every row.
 
 ### Chain (ns, fitted over N = 1 to 64)
@@ -131,6 +133,27 @@ of each build, interleaved, ranges in parentheses, same machine and pinning.
 Unchanged as expected: virtual calls, the clock read and reads through a
 pointer.
 
+### Input handles
+
+Before and after the built-in steps kept the `InputRef` returned by
+`declare_input()` and read through it instead of by name. Medians of four
+runs of each build, interleaved, ranges in parentheses, same machine and
+pinning.
+
+| Measure | Before | After |
+|---|---:|---:|
+| Read in `compute()`, short name (ns) | 6.4 (6.1–6.5) | 6.2 (6.1–6.2) |
+| Read in `compute()`, handle (ns) | – | 0.59 (0.52–0.62) |
+| Read in `compute()`, pointer resolved once (ns) | 0.58 (0.53–0.63) | 0.62 (0.59–0.64) |
+| Chain, Piper `play()` per step (ns, fitted) | 15.9 (15.6–16.2) | 3.3 (3.3–3.3) |
+| Chain N = 64, Piper `play()` (ns per tick) | 1049 (1034–1069) | 241 (239–243) |
+| PID loop, Piper `play()` (ns per tick) | 109 (107–115) | 50 (50–52) |
+| PID loop, Piper 3 × `tick()` (ns per tick) | 155 (154–156) | 96 (95–98) |
+| Allocations per tick, every Piper row | 0 | 0 |
+
+Unchanged as expected: reads by name, virtual calls, dispatch and the
+clock read.
+
 ## What the numbers say
 
 - **No allocation on the tick path**: 0 per tick in every Piper row,
@@ -138,13 +161,13 @@ pointer.
   buffer.
 - **Fixed cost per tick: ~17 ns of clock read** (`std::function` around
   `clock_gettime`). `tick(stage)` pays it once per call, so ticking the PID
-  stages one by one costs ~40 ns more than one `play()`.
+  stages one by one costs ~45 ns more than one `play()`.
 - **Dispatch is cheap**: ~0.35 ns per step above a bare virtual call for the
   disabled check, block lookup and rebind.
-- **Input lookups by name dominate.** A read by name costs ~6 ns inside
-  `compute()` (it was 12–13 ns while each lookup built a `std::string`); a
-  read through a pointer resolved once costs 0.55 ns. Hashing the name on
-  every read is now the largest part of what Piper adds over D.
-- **PID loop**: of the ~100 ns over D, 8 input reads at ~7 ns (~56 ns),
-  2 `has_input("dt_in")` from `resolve_dt` (~7 ns), one clock read (~17 ns)
-  and 8 dispatches (~15 ns) add up to ~95 ns.
+- **A read through a handle costs what a pointer costs**: ~0.6 ns inside
+  `compute()`, against ~6 ns by name (12–13 ns while each lookup built a
+  `std::string`). With handles in the built-in steps, Piper adds ~1.4 ns
+  per step over D in the chain, from ~14 ns.
+- **PID loop**: of the ~38 ns over D, one clock read (~17 ns), 8
+  dispatches (~15 ns) and 8 input reads through handles (~5 ns) add up to
+  ~37 ns. The clock read is now the largest part.

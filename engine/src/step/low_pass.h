@@ -16,8 +16,8 @@ namespace piper::engine::step
 
         void declare_io() override
         {
-            declare_input<T>("in");
-            declare_input<T>("dt_in", /*optional=*/true);
+            in_    = declare_input<T>("in");
+            dt_in_ = declare_input<T>("dt_in", /*optional=*/true);
             declare_output<T>("out", out_);
         }
 
@@ -29,8 +29,8 @@ namespace piper::engine::step
 
         void compute(HashedString) override
         {
-            T const in       = input<T>("in");
-            double const dt    = resolve_dt<T>(dt_member_);
+            T const in         = input(in_);
+            double const dt    = resolve_dt(dt_in_, dt_member_);
             double const tau   = 1.0 / (2.0 * std::numbers::pi_v<double> * cutoff_);
             double const alpha = dt / (tau + dt);
             double const next  = static_cast<double>(out_)
@@ -39,9 +39,11 @@ namespace piper::engine::step
         }
 
     private:
-        T      out_{};
-        double cutoff_{10.0};
-        double dt_member_{0.001};
+        InputRef<T> in_;
+        InputRef<T> dt_in_;
+        T           out_{};
+        double      cutoff_{10.0};
+        double      dt_member_{0.001};
     };
 }
 

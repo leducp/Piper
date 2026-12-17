@@ -287,6 +287,7 @@ namespace piper::engine
             }
 
             dst_block.inputs[link.to.attr] = out_it->second.ref_any;
+            dst_block.input_data[in_it->second.index] = out_it->second.data;
         }
 
         // Index external I/O storage by the names saved in the attributes.

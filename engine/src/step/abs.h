@@ -18,13 +18,13 @@ namespace piper::engine::step
 
         void declare_io() override
         {
-            declare_input<T>("in");
+            in_ = declare_input<T>("in");
             declare_output<T>("out", out_);
         }
 
         void compute(HashedString) override
         {
-            T const v = input<T>("in");
+            T const v = input(in_);
             if constexpr (std::is_floating_point_v<T>)
             {
                 out_ = std::fabs(v);
@@ -40,7 +40,8 @@ namespace piper::engine::step
         }
 
     private:
-        T out_{};
+        InputRef<T> in_;
+        T           out_{};
     };
 }
 
