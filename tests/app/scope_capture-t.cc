@@ -241,6 +241,41 @@ TEST(ScopeCapture, HeldNormalCaptureSurvivesTrimming)
     ASSERT_TRUE(capture.window().data->value_at(0, 1.0).has_value());
 }
 
+TEST(ScopeCapture, StopFreezesTheHeldCaptureOfAnEarlierRun)
+{
+    Capture capture = triggered_on_a(Sweep::normal);
+    feed(capture, tick, 2.1, [](double t) { return spike_at(t, 1.0); });
+    // Same timestamps, other values, no trigger.
+    capture.restart({ "a" }, { "control" });
+    feed(capture, tick, 2.1, [](double) { return -1.0; });
+    ASSERT_EQ(capture.window().view, View::triggered);
+
+    capture.stop();
+    Window const w = capture.window();
+    EXPECT_EQ(w.view, View::stopped);
+    ASSERT_TRUE(w.trigger.has_value());
+    EXPECT_NEAR(*w.trigger, 1.0, 1e-9);
+    ASSERT_TRUE(w.data->value_at(0, 1.0).has_value());
+    EXPECT_EQ(*w.data->value_at(0, 1.0), 5.0f);
+    ASSERT_TRUE(w.data->value_at(0, 0.9).has_value());
+    EXPECT_EQ(*w.data->value_at(0, 0.9), 0.0f);
+}
+
+TEST(ScopeCapture, StopWhileSingleArmedFreezesTheHeldCapture)
+{
+    Capture capture = triggered_on_a(Sweep::automatic);
+    feed(capture, tick, 2.1, [](double t) { return spike_at(t, 1.0); });
+    feed(capture, 2.1 + tick, 6.0, [](double) { return 0.0; });
+    capture.arm_single();
+    ASSERT_TRUE(capture.window().trigger.has_value());
+
+    capture.stop();
+    Window const w = capture.window();
+    ASSERT_TRUE(w.trigger.has_value());
+    EXPECT_NEAR(*w.trigger, 1.0, 1e-9);
+    EXPECT_NEAR(w.segments[0].from, 0.8, 1e-9);
+}
+
 TEST(ScopeCapture, MissingTriggerSourceFallsBackAndLogs)
 {
     Capture capture = triggered_on_a(Sweep::normal);

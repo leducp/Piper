@@ -198,6 +198,8 @@ namespace piper::studio::scope
         // Seconds acquired, monotonic across restarts.
         double                clock_{0.0};
         std::optional<double> last_time_;
+        // Counts restarts: tells a held capture of an earlier run from the current history.
+        uint64_t              run_{0};
 
         bool                  stopped_{false};
         Samples               pinned_;
@@ -211,6 +213,7 @@ namespace piper::studio::scope
         Samples               held_;
         std::optional<double> held_trigger_;
         double                held_clock_{0.0};
+        uint64_t              held_run_{0};
 
         Single                single_{Single::idle};
         double                single_at_{0.0};

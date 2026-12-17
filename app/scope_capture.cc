@@ -111,6 +111,7 @@ namespace piper::studio::scope
         history_.names  = std::move(channels);
         history_.stages = std::move(stages);
         history_.values.resize(history_.names.size());
+        ++run_;
         last_time_.reset();
         pending_.reset();
         rearm_at_ = std::numeric_limits<double>::lowest();
@@ -157,6 +158,7 @@ namespace piper::studio::scope
                     held_         = history_.slice(*pending_ - trigger_.pre * span(), *pending_ + post());
                     held_trigger_ = pending_;
                     held_clock_   = clock_;
+                    held_run_     = run_;
                     pending_.reset();
                 }
             }
@@ -289,8 +291,9 @@ namespace piper::studio::scope
         {
             return;
         }
+        Window const shown = live_window();
         cancel_single("acquisition stopped");
-        pin(live_window());
+        pin(shown);
     }
 
     void Capture::arm_single()
@@ -522,9 +525,15 @@ namespace piper::studio::scope
         {
             pinned_t0_ = history_.time.back() - shown.span;
         }
-        pinned_ = history_;
-        bool const outside = history_.empty() or shown.range().first < history_.time.front();
-        if (shown.data == &held_ and outside)
+        // The history extends a held capture only when it still holds those very samples.
+        bool const from_history = shown.data != &held_
+                               or (held_run_ == run_ and not history_.empty()
+                                   and shown.range().first >= history_.time.front());
+        if (from_history)
+        {
+            pinned_ = history_;
+        }
+        else
         {
             pinned_ = held_;
         }
