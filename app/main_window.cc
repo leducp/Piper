@@ -1053,7 +1053,8 @@ namespace piper::studio
             target->adapter.set_current_stage(target->current_stage);
             target->adapter.set_active_profile(target->active_profile);
             target->adapter.rebuild();
-            target->editor.request_fit();
+            // A small graph opens at natural size instead of magnified.
+            target->editor.request_fit({}, 1.0f);
 
             for (auto const& d : target->diagnostics)
             {
