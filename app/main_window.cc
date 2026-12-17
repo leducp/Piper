@@ -1789,6 +1789,8 @@ namespace piper::studio
         doc.engine_built_revision = doc.command_stack.revision();
         // Fresh capture: engine state restarts from scratch.
         doc.probe_history.clear();
+        // Paced from here so a slow build does not start with a catch-up burst.
+        doc.live_timeline.resume(wall_now());
         return true;
     }
 
