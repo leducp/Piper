@@ -5,7 +5,9 @@ Use the [PID demo](index.md#open-the-pid-demo) for these exercises. Choose
 example later. Press **F** with the canvas focused to fit the graph. Use the
 **show stage** dropdown to highlight one stage at a time, and select **(all)**
 to see the whole pipeline. **cycle** steps through the stages every 2 s; it
-only changes the display.
+only changes the display. On a narrow window these fold into a single
+**stage:** dropdown, and when even that does not fit, profile and stage move
+to the toolbar's **...** menu.
 
 ## Pick a workspace
 
@@ -106,26 +108,41 @@ buttons at the top show or hide each group. Click a problem to select and
 centre its node. Problems follow the current graph: a problem found on load,
 such as a link between pins of different types, disappears once you fix it.
 
-In **Edit**, each error also gets a callout next to its node. **Fix** appears
-when the fix is unambiguous, for example naming an unnamed external output
-after its node; fixes undo with **Ctrl+Z**. `x` dismisses the callout until
-the problem's text changes. Warnings show as a `!` on the node, with the text
-on hover; click it to show the node's problems as callouts. Info appears in
-**Check** only.
+In **Edit**, each error also gets a one-line callout in free space next to
+its node; hover it for the full text. **Fix** appears when the fix is
+unambiguous, for example naming an unnamed external output after its node;
+fixes undo with **Ctrl+Z**. The same **Fix** sits on the problem's row in
+**Check**. `x` dismisses the callout until the problem's text changes.
+Warnings show as a `!` on the node, with the text on hover; click it to show
+the node's problems as callouts. Callouts never cover a node: when there is
+no room, the `!` gets a ring instead, and clicking it opens the full text and
+its fixes. Zoom in or pan to make room. Info appears in **Check** only.
 
 **Log**, next to **Problems**, lists the messages of the session: saves,
 loads with every message of the loader, engine build failures. What the
-loader dropped or repaired, such as a duplicate id, is listed there only. The end of the status bar repeats the latest
-warning or error; click it to open the log.
+loader dropped or repaired, such as a duplicate id, is listed there only. The
+end of the status bar repeats the latest warning or error, if there is one;
+click it to open the log.
 
 A control that cannot act is greyed rather than hidden. Hover it to read
 why, for example **Delete** on the default profile or **Align** with a
 single node selected.
 
+## Find any command
+
+Press **Ctrl+K** for the command palette. It lists every action with its
+shortcut: workspaces, run and stop, undo, align, view toggles, stages,
+profiles, `Probe pid.out` for every output pin, `go to` every node and
+`add node` for every type. Type to filter, for example `probe pid`; the arrows
+move the highlight and **Enter** in the search field runs it. **Esc** closes
+the palette. An action that cannot run right now is greyed with its reason,
+as in the menus.
+
 ## Read the scope
 
 In **Run**, the scope under the canvas shows every named external output as
-a channel. It samples every base tick, keeps 20 s of history, and draws each
+a channel. The **Inputs** column beside it resizes with its splitter and
+collapses with its arrow; on a narrow window it sits above the scope. It samples every base tick, keeps 20 s of history, and draws each
 pixel column as the min/max of its samples, so a one-tick spike shows.
 
 1. Start the PID demo and move `command` in **Live**. In **Scan** the trace is
@@ -147,6 +164,14 @@ pixel column as the min/max of its samples, so a one-tick spike shows.
    In **Scan**, Δt is between the times under the cursors, across the sweep.
    The channel list gives min, max, pk-pk, mean, RMS and frequency over the
    screen.
+
+To look at any other signal, probe its wire: in **Run**, hover a wire and
+the cursor becomes a probe tip with the live value, for example
+`pid.out = 0.4213`. Click to add it to the scope as a channel; the wire gets
+a clip with the channel's number and colour. Dragging an output pin onto the
+scope does the same. Probes add nothing to the pipeline: click a clip, or
+middle-click the channel's tag or row in the scope, to remove one. The studio
+remembers the probes of each pipeline file between sessions.
 
 Each channel has a scale in units per division and an offset in divisions.
 **auto range** follows the signal calmly: it grows at once and shrinks only

@@ -79,6 +79,25 @@ namespace piper::studio
                 }
                 out.recent_files = std::move(v);
             }
+            if (auto it = doc.find("probes"); it != doc.end() and it->is_object())
+            {
+                std::map<std::string, std::vector<std::string>> probes;
+                for (auto const& [pipeline, pins] : it->items())
+                {
+                    if (not pins.is_array())
+                    {
+                        continue;
+                    }
+                    for (auto const& pin : pins)
+                    {
+                        if (pin.is_string())
+                        {
+                            probes[pipeline].push_back(pin.get<std::string>());
+                        }
+                    }
+                }
+                out.probes = std::move(probes);
+            }
         }
         catch (std::exception const& e)
         {
@@ -138,6 +157,22 @@ namespace piper::studio
         if (s.recent_files.has_value())
         {
             doc["recent_files"] = *s.recent_files;
+        }
+        if (s.probes.has_value())
+        {
+            if (not doc.contains("probes") or not doc["probes"].is_object())
+            {
+                doc["probes"] = nlohmann::json::object();
+            }
+            for (auto const& [pipeline, pins] : *s.probes)
+            {
+                if (pins.empty())
+                {
+                    doc["probes"].erase(pipeline);
+                    continue;
+                }
+                doc["probes"][pipeline] = pins;
+            }
         }
 
         std::string const tmp = path + ".tmp";

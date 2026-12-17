@@ -8,7 +8,9 @@
 #include <string>
 #include <vector>
 
+#include "piper/app/actions.h"
 #include "piper/app/document.h"
+#include "piper/app/palette.h"
 #include "piper/app/panels/inspector_panel.h"
 #include "piper/app/panels/profiles_panel.h"
 #include "piper/app/panels/stages_panel.h"
@@ -157,6 +159,16 @@ namespace piper::studio
 
         void poll_autosave();
 
+        // Studio actions (studio_actions.cc): menus and the command palette run the same ones.
+        std::vector<Action> menu_actions(Document& doc);
+        // Menu actions, then one per profile, stage, output pin, node and node type.
+        std::vector<Action> palette_actions(Document& doc);
+        void undo(Document& doc);
+        void redo(Document& doc);
+        void open_find();
+        void toggle_snap();
+        void toggle_palette();
+
         // Walk every open doc and clear UnknownNodeType diagnostics
         // whose type now resolves in the current registry, and mark
         // their adapter for rebuild + lint recompute. Called after a
@@ -192,11 +204,26 @@ namespace piper::studio
         // Applies doc.active_profile to a built engine. On failure the
         // engine is stopped after logging an error.
         bool apply_live_profile(Document& doc);
+        // Probes: scope channels reading output pins, never part of the graph.
+        void add_probe(Document& doc, Probe const& probe);
+        void remove_probe(Document& doc, Probe const& probe);
+        // Starts reading a probe added while the engine runs.
+        void attach_probe(Document& doc, Probes::Entry const& entry);
+        // Follows renames and drops probes whose pin is gone, in the scope too.
+        void refresh_probes(Document& doc);
+        // Per pipeline file, in the studio settings.
+        void save_probes(Document const& doc);
+        void restore_probes(Document& doc);
         void draw_live_inputs(Document& doc);
+        void draw_live_dock(Document& doc, ImVec2 size);
         void draw_scope(Document& doc);
         void draw_stage_timing(Document& doc);
 
         // Workspace layout (workspace.cc).
+        void select_profile(Document& doc, std::string const& name);
+        void select_stage(Document& doc, std::string const& name);
+        void draw_profile_combo(Document& doc, float width);
+        void draw_stage_menu(Document& doc);
         void draw_toolbar(Document& doc);
         void draw_workspace(Document& doc, ImVec2 origin, ImVec2 size);
         void draw_canvas(Document& doc);
@@ -224,6 +251,7 @@ namespace piper::studio
         bool                     autosave_recovery_open_{false};
         std::vector<std::string> autosave_pending_;
         bool                     shortcuts_open_{false};
+        PaletteState             palette_;
         bool                     find_open_{false};
         bool                     find_focus_{false};
         std::string              find_buf_;
@@ -284,6 +312,10 @@ namespace piper::studio
             float inspector_width{340.0f};
             bool  inspector_open{true};
             float dock_height{320.0f};
+            // Live inputs beside the scope, or above it when the dock is narrow.
+            float inputs_width{300.0f};
+            float inputs_height{110.0f};
+            bool  inputs_open{true};
         };
         Workspace                      workspace_{Workspace::Edit};
         std::array<WorkspaceLayout, 3> layouts_{};
@@ -292,6 +324,10 @@ namespace piper::studio
         std::string                    problem_selected_;
         CheckTab                       check_tab_{CheckTab::Problems};
         SessionLog                     log_;
+        // Screen rect of the scope in the last frame, empty outside Run: an
+        // output pin dragged onto it gets probed.
+        ImVec2                         scope_drop_min_{};
+        ImVec2                         scope_drop_max_{};
 
         bool                minimap_visible_{true};
         ColourBy            colour_by_{ColourBy::rate};

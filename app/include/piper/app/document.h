@@ -16,6 +16,7 @@
 #include "piper/annotation.h"
 #include "piper/app/canvas_adapter.h"
 #include "piper/app/live_timeline.h"
+#include "piper/app/probes.h"
 #include "piper/app/scope.h"
 #include "piper/canvas/editor.h"
 #include "piper/command_stack.h"
@@ -116,6 +117,8 @@ namespace piper::studio
         // message they had (shown again once it changes), warnings pinned.
         std::unordered_map<std::string, std::string> dismissed_problems;
         std::unordered_set<std::string>              pinned_problems;
+        // Node whose problems the canvas popup lists.
+        NodeId                                       problem_popup{invalid_node_id};
 
         // Set whenever a command is pushed; cleared on save.
         bool                        dirty = false;
@@ -145,6 +148,8 @@ namespace piper::studio
         // Every named external output, sampled each base tick. The canvas
         // shows each one's last sample.
         scope::Scope                               scope;
+        // Output pins probed on the canvas: scope channels after the named outputs.
+        Probes                                     probes;
         // Input values keyed by external name. Kept across stops and
         // rebuilds, and written to the engine before each frame's ticks.
         std::unordered_map<std::string, LiveInputValue> live_input;

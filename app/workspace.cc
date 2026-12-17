@@ -11,6 +11,8 @@
 #include "piper/app/canvas_overlay.h"
 #include "piper/app/main_window.h"
 #include "piper/app/minimap.h"
+#include "piper/app/probe_overlay.h"
+#include "piper/app/problem_fix.h"
 #include "piper/app/rate_overlay.h"
 #include "piper/app/ui.h"
 
@@ -234,6 +236,93 @@ namespace piper::studio
         return "Fix " + severity_count(Diagnostic::Severity::Error, errors) + " first (Check, F3)";
     }
 
+    void MainWindow::select_profile(Document& doc, std::string const& name)
+    {
+        if (name == doc.active_profile)
+        {
+            return;
+        }
+        doc.active_profile = name;
+        doc.adapter.set_active_profile(doc.active_profile);
+        doc.adapter.rebuild();
+        doc.lint_dirty = true;
+        apply_live_profile(doc);
+    }
+
+    void MainWindow::select_stage(Document& doc, std::string const& name)
+    {
+        doc.current_stage = name;
+        doc.adapter.set_current_stage(doc.current_stage);
+        doc.adapter.rebuild();
+    }
+
+    void MainWindow::draw_profile_combo(Document& doc, float width)
+    {
+        ImGui::SetNextItemWidth(width);
+        ensure_active_profile(doc);
+        std::string profile_reason;
+        if (doc.graph.profiles().empty())
+        {
+            profile_reason = "This pipeline has no profiles";
+        }
+        ui::begin_greyed(profile_reason);
+        if (ImGui::BeginCombo("##tb_profile", doc.active_profile.c_str()))
+        {
+            for (auto const& mp : doc.graph.profiles())
+            {
+                if (ImGui::Selectable(mp.name.c_str(), mp.name == doc.active_profile))
+                {
+                    select_profile(doc, mp.name);
+                }
+            }
+            ImGui::EndCombo();
+        }
+        ui::end_greyed(profile_reason);
+        if (profile_reason.empty())
+        {
+            ImGui::SetItemTooltip("Profile: the mode of every node");
+        }
+    }
+
+    void MainWindow::draw_stage_menu(Document& doc)
+    {
+        std::string const stage_reason = stages_blocker(doc);
+        if (ImGui::MenuItem("(all)", nullptr, doc.current_stage.empty(), stage_reason.empty()))
+        {
+            select_stage(doc, {});
+        }
+        ui::reason_tooltip(stage_reason);
+        for (auto const& s : doc.graph.stages())
+        {
+            if (ImGui::MenuItem(s.name.c_str(), nullptr, s.name == doc.current_stage))
+            {
+                select_stage(doc, s.name);
+            }
+        }
+        ImGui::Separator();
+        if (ImGui::MenuItem("Previous stage", "Alt+Left", false, stage_reason.empty()))
+        {
+            goto_prev_stage(doc);
+        }
+        ui::reason_tooltip(stage_reason);
+        if (ImGui::MenuItem("Next stage", "Alt+Right", false, stage_reason.empty()))
+        {
+            goto_next_stage(doc);
+        }
+        ui::reason_tooltip(stage_reason);
+        // Stopping the cycle is always allowed.
+        std::string cycle_reason;
+        if (not stage_cycle_active_)
+        {
+            cycle_reason = stage_reason;
+        }
+        if (ImGui::MenuItem("Cycle every 2 s", nullptr, stage_cycle_active_, cycle_reason.empty()))
+        {
+            toggle_stage_cycle();
+        }
+        ui::reason_tooltip(cycle_reason);
+    }
+
     void MainWindow::draw_toolbar(Document& doc)
     {
         struct Tab
@@ -249,11 +338,66 @@ namespace piper::studio
             { Workspace::Run,   "##ws_run",   "Run",   "F2", "Run: canvas, stage timing, live inputs and plots (F2)" },
             { Workspace::Check, "##ws_check", "Check", "F3", "Check: problems by severity and the session log (F3)" },
         };
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
-                            ImVec2{ ui::scaled(2.0f), ImGui::GetStyle().ItemSpacing.y });
+        ImGuiStyle const& style = ImGui::GetStyle();
+        float const gap      = ui::scaled(16.0f);
+        float const tight    = ui::scaled(2.0f);
+        float const frame    = ImGui::GetFrameHeight();
+        float const pad      = style.FramePadding.x * 2.0f;
+        auto const  text_w   = [](char const* text) { return ImGui::CalcTextSize(text).x; };
+
+        // Widest first; the first layout that fits is drawn, the overflow menu always does.
+        float tabs_full    = 0.0f;
+        float tabs_compact = 0.0f;
         for (auto const& tab : tabs)
         {
-            if (segment_button(tab.id, tab.label, tab.key, workspace_ == tab.workspace, 0, {}))
+            tabs_full    += pad + text_w(tab.label) + style.ItemInnerSpacing.x * 2.0f + text_w(tab.key) + tight;
+            tabs_compact += pad + text_w(tab.label) + tight;
+        }
+        float const run_w     = 72.0f * dpi_scale_;
+        float const time_w    = style.ItemSpacing.x + text_w("t = 0000.000 s");
+        float const profile_full    = gap + text_w("profile") + style.ItemSpacing.x + 140.0f * dpi_scale_;
+        float const profile_compact = gap + 120.0f * dpi_scale_;
+        float const stage_full = gap + text_w("show stage") + style.ItemSpacing.x + 140.0f * dpi_scale_
+                               + 2.0f * (style.ItemSpacing.x + frame)
+                               + style.ItemSpacing.x + frame + style.ItemInnerSpacing.x + text_w("cycle");
+        std::string stage_label = "stage: all";
+        if (not doc.current_stage.empty())
+        {
+            stage_label = "stage: " + doc.current_stage;
+        }
+        if (stage_cycle_active_)
+        {
+            stage_label += " (cycle)";
+        }
+        float const stage_compact = gap + pad + text_w(stage_label.c_str()) + style.ItemInnerSpacing.x + frame;
+        float const avail         = ImGui::GetContentRegionAvail().x;
+
+        enum class Fit { full, folded, compact, overflow };
+        Fit fit = Fit::overflow;
+        float const run_full = gap + run_w + time_w;
+        if (tabs_full + run_full + profile_full + stage_full <= avail)
+        {
+            fit = Fit::full;
+        }
+        else if (tabs_full + run_full + profile_full + stage_compact <= avail)
+        {
+            fit = Fit::folded;
+        }
+        else if (tabs_compact + gap + run_w + profile_compact + stage_compact <= avail)
+        {
+            fit = Fit::compact;
+        }
+        bool const tab_hints = fit == Fit::full or fit == Fit::folded;
+
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2{ tight, style.ItemSpacing.y });
+        for (auto const& tab : tabs)
+        {
+            char const* hint = nullptr;
+            if (tab_hints)
+            {
+                hint = tab.key;
+            }
+            if (segment_button(tab.id, tab.label, hint, workspace_ == tab.workspace, 0, {}))
             {
                 set_workspace(tab.workspace);
             }
@@ -263,66 +407,92 @@ namespace piper::studio
         ImGui::PopStyleVar();
 
         // Engine Run: the only control that starts the pipeline.
-        ImGui::SameLine(0.0f, ui::scaled(16.0f));
+        ImGui::SameLine(0.0f, gap);
         ui::Look    run_look  = ui::Look::go;
         char const* run_label = "Run##tb_engine_run";
-        char const* run_tip   = "Start the live engine on the base tick";
+        std::string run_tip   = "Start the live engine on the base tick";
         std::string run_reason;
         if (doc.engine_running)
         {
+            char time[64];
+            std::snprintf(time, sizeof(time), " (t = %.3f s)",
+                          std::chrono::duration<double>(doc.live_timeline.time()).count());
             run_look  = ui::Look::stop;
             run_label = "Stop##tb_engine_run";
-            run_tip   = "Stop the live engine";
+            run_tip   = std::string{ "Stop the live engine" } + time;
         }
         else
         {
             run_reason = run_blocker(doc);
         }
-        if (ui::button(run_label, run_look, run_reason, run_tip, ImVec2{ 72.0f * dpi_scale_, 0.0f }))
+        if (ui::button(run_label, run_look, run_reason, run_tip, ImVec2{ run_w, 0.0f }))
         {
             toggle_engine_run(doc);
         }
-        if (doc.engine_running)
+        if (doc.engine_running and tab_hints)
         {
             ImGui::SameLine();
             ImGui::AlignTextToFramePadding();
-            ImGui::Text("t = %.3f s",
-                        std::chrono::duration<double>(doc.live_timeline.time()).count());
+            ImGui::Text("t = %.3f s", std::chrono::duration<double>(doc.live_timeline.time()).count());
         }
 
-        ImGui::SameLine(0.0f, ui::scaled(16.0f));
-        ImGui::AlignTextToFramePadding();
-        ui::muted("profile");
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(140.0f * dpi_scale_);
-        ensure_active_profile(doc);
-        std::string profile_reason;
-        if (doc.graph.profiles().empty())
+        if (fit == Fit::overflow)
         {
-            profile_reason = "This pipeline has no profiles";
-        }
-        ui::begin_greyed(profile_reason);
-        if (ImGui::BeginCombo("##tb_profile", doc.active_profile.c_str()))
-        {
-            for (auto const& mp : doc.graph.profiles())
+            ImGui::SameLine(0.0f, gap);
+            if (ui::button("...##tb_more", ui::Look::plain, {}, "Profile and stage: no room on the toolbar"))
             {
-                bool const sel = (mp.name == doc.active_profile);
-                if (ImGui::Selectable(mp.name.c_str(), sel) and not sel)
-                {
-                    doc.active_profile = mp.name;
-                    doc.adapter.set_active_profile(doc.active_profile);
-                    doc.adapter.rebuild();
-                    doc.lint_dirty = true;
-                    apply_live_profile(doc);
-                }
+                ImGui::OpenPopup("##tb_more_popup");
             }
-            ImGui::EndCombo();
+            if (ImGui::BeginPopup("##tb_more_popup"))
+            {
+                ImGui::AlignTextToFramePadding();
+                ui::muted("profile");
+                ImGui::SameLine();
+                draw_profile_combo(doc, 140.0f * dpi_scale_);
+                ImGui::SeparatorText("show stage");
+                draw_stage_menu(doc);
+                ImGui::EndPopup();
+            }
+            return;
         }
-        ui::end_greyed(profile_reason);
+
+        ImGui::SameLine(0.0f, gap);
+        float profile_w = 120.0f * dpi_scale_;
+        if (fit != Fit::compact)
+        {
+            ImGui::AlignTextToFramePadding();
+            ui::muted("profile");
+            ImGui::SameLine();
+            profile_w = 140.0f * dpi_scale_;
+        }
+        draw_profile_combo(doc, profile_w);
 
         // Display stage: only dims the canvas, never runs anything.
         std::string const stage_reason = stages_blocker(doc);
-        ImGui::SameLine(0.0f, ui::scaled(16.0f));
+        ImGui::SameLine(0.0f, gap);
+        if (fit != Fit::full)
+        {
+            std::string reason = stage_reason;
+            if (stage_cycle_active_)
+            {
+                reason.clear();
+            }
+            ui::begin_greyed(reason);
+            bool const open = ImGui::BeginCombo("##tb_stage_menu", stage_label.c_str(),
+                                                ImGuiComboFlags_WidthFitPreview | ImGuiComboFlags_HeightLargest);
+            if (open)
+            {
+                draw_stage_menu(doc);
+                ImGui::EndCombo();
+            }
+            ui::end_greyed(reason);
+            if (reason.empty())
+            {
+                ImGui::SetItemTooltip("Highlight one stage on the canvas, step or cycle through them (display only)");
+            }
+            return;
+        }
+
         ImGui::AlignTextToFramePadding();
         ui::muted("show stage");
         ImGui::SetItemTooltip("Highlight one stage on the canvas (Alt+Left / Alt+Right)");
@@ -338,18 +508,13 @@ namespace piper::studio
         {
             if (ImGui::Selectable("(all)", doc.current_stage.empty()))
             {
-                doc.current_stage.clear();
-                doc.adapter.set_current_stage(doc.current_stage);
-                doc.adapter.rebuild();
+                select_stage(doc, {});
             }
             for (auto const& s : doc.graph.stages())
             {
-                bool const sel = (s.name == doc.current_stage);
-                if (ImGui::Selectable(s.name.c_str(), sel) and not sel)
+                if (ImGui::Selectable(s.name.c_str(), s.name == doc.current_stage))
                 {
-                    doc.current_stage = s.name;
-                    doc.adapter.set_current_stage(doc.current_stage);
-                    doc.adapter.rebuild();
+                    select_stage(doc, s.name);
                 }
             }
             ImGui::EndCombo();
@@ -405,6 +570,11 @@ namespace piper::studio
         float const max_panel   = std::max(min_panel, size.x * 0.45f);
         bool  const run         = workspace_ == Workspace::Run;
         bool  const has_inspector = workspace_ != Workspace::Check;
+        if (not run)
+        {
+            scope_drop_min_ = ImVec2{};
+            scope_drop_max_ = ImVec2{};
+        }
 
         layout.side_width = std::clamp(layout.side_width, min_panel, max_panel);
         float right_w = 0.0f;
@@ -466,15 +636,7 @@ namespace piper::studio
             ImGui::SetCursorScreenPos(ImVec2{ centre_x, origin.y + canvas_h + split });
             ImGui::BeginChild("##live_dock", ImVec2{ canvas_w, layout.dock_height },
                               ImGuiChildFlags_Borders);
-            float const inputs_w = std::min(300.0f * dpi_scale_, canvas_w * 0.4f);
-            ImGui::BeginChild("##live_inputs", ImVec2{ inputs_w, 0.0f }, ImGuiChildFlags_None);
-            ImGui::TextUnformatted("Live");
-            draw_live_inputs(doc);
-            ImGui::EndChild();
-            ImGui::SameLine();
-            ImGui::BeginChild("##live_scope", ImVec2{ 0.0f, 0.0f }, ImGuiChildFlags_None);
-            draw_scope(doc);
-            ImGui::EndChild();
+            draw_live_dock(doc, ImGui::GetContentRegionAvail());
             ImGui::EndChild();
         }
 
@@ -514,6 +676,99 @@ namespace piper::studio
         ImGui::EndChild();
     }
 
+    void MainWindow::draw_live_dock(Document& doc, ImVec2 size)
+    {
+        WorkspaceLayout& layout = layouts_[std::size_t(workspace_)];
+        float const split   = 6.0f * dpi_scale_;
+        // Stacked when the scope would get less than its useful width beside the inputs.
+        bool  const stacked = size.x - layout.inputs_width < 620.0f * dpi_scale_;
+        ImVec2 const origin = ImGui::GetCursorScreenPos();
+
+        // Header row: collapse arrow and title, shared by both layouts.
+        auto const header = [&](ImGuiDir open_dir, ImGuiDir closed_dir)
+        {
+            ImGuiDir dir = closed_dir;
+            char const* tip = "Show the live inputs";
+            if (layout.inputs_open)
+            {
+                dir = open_dir;
+                tip = "Hide the live inputs: more room for the scope";
+            }
+            if (ImGui::ArrowButton("##inputs_toggle", dir))
+            {
+                layout.inputs_open = not layout.inputs_open;
+            }
+            ImGui::SetItemTooltip("%s", tip);
+        };
+
+        float scope_x = origin.x;
+        float scope_y = origin.y;
+        if (stacked)
+        {
+            float const header_h = ImGui::GetFrameHeightWithSpacing();
+            float inputs_h = header_h;
+            if (layout.inputs_open)
+            {
+                float const max_h = std::max(header_h * 2.0f, size.y * 0.45f);
+                layout.inputs_height = std::clamp(layout.inputs_height, header_h * 2.0f, max_h);
+                inputs_h = layout.inputs_height;
+            }
+            ImGui::BeginChild("##live_inputs", ImVec2{ size.x, inputs_h }, ImGuiChildFlags_None);
+            header(ImGuiDir_Up, ImGuiDir_Down);
+            ImGui::SameLine();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted("Inputs");
+            if (layout.inputs_open)
+            {
+                draw_live_inputs(doc);
+            }
+            ImGui::EndChild();
+            scope_y = origin.y + inputs_h;
+            if (layout.inputs_open)
+            {
+                draw_splitter("##inputs_split", ImVec2{ origin.x, scope_y }, ImVec2{ size.x, split },
+                              layout.inputs_height, 1.0f, true);
+                scope_y += split;
+            }
+        }
+        else
+        {
+            float inputs_w = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x;
+            if (layout.inputs_open)
+            {
+                float const min_w = 160.0f * dpi_scale_;
+                layout.inputs_width = std::clamp(layout.inputs_width, min_w, std::max(min_w, size.x * 0.5f));
+                inputs_w = layout.inputs_width;
+            }
+            ImGui::BeginChild("##live_inputs", ImVec2{ inputs_w, size.y }, ImGuiChildFlags_None);
+            header(ImGuiDir_Left, ImGuiDir_Right);
+            if (layout.inputs_open)
+            {
+                ImGui::SameLine();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted("Inputs");
+                draw_live_inputs(doc);
+            }
+            ImGui::EndChild();
+            scope_x = origin.x + inputs_w;
+            if (layout.inputs_open)
+            {
+                draw_splitter("##inputs_split", ImVec2{ scope_x, origin.y }, ImVec2{ split, size.y },
+                              layout.inputs_width, 1.0f, false);
+                scope_x += split;
+            }
+            else
+            {
+                scope_x += ImGui::GetStyle().ItemSpacing.x;
+            }
+        }
+        ImGui::SetCursorScreenPos(ImVec2{ scope_x, scope_y });
+        ImVec2 const scope_size{ origin.x + size.x - scope_x, origin.y + size.y - scope_y };
+        ImGui::BeginChild("##live_scope", scope_size, ImGuiChildFlags_None);
+        draw_scope(doc);
+        ImGui::EndChild();
+    }
+
     void MainWindow::draw_canvas(Document& doc)
     {
         // Output value rows follow the current font, which changes with
@@ -523,6 +778,16 @@ namespace piper::studio
         {
             doc.adapter.set_probe_row_height(probe_row_h);
             doc.adapter.rebuild();
+        }
+        // The canvas ends the drag on release, so read the dragged pin before it draws.
+        canvas::PinId const dragged = doc.editor.dragged_output();
+        if (dragged != canvas::invalid_pin_id and ImGui::IsMouseReleased(ImGuiMouseButton_Left)
+            and ImGui::IsMouseHoveringRect(scope_drop_min_, scope_drop_max_, false))
+        {
+            if (std::optional<Probe> const probe = probe_at(doc.graph, doc.adapter.pin_id_to_ref(dragged)))
+            {
+                add_probe(doc, *probe);
+            }
         }
         doc.editor.draw(ImGui::GetContentRegionAvail());
         process_editor_events(doc);
@@ -534,10 +799,20 @@ namespace piper::studio
         {
             overlay.highlight_profile = profiles_panel_.hovered_profile();
         }
-        OverlayResult const shown = draw_canvas_overlay(doc, registry_, overlay);
+        OverlayResult shown = draw_canvas_overlay(doc, registry_, overlay);
         if (not shown.fixed.empty())
         {
             log(Diagnostic::Severity::Info, "Fixed: " + shown.fixed);
+        }
+        ProbeOverlayResult const probed = draw_probe_overlay(doc, workspace_ == Workspace::Run);
+        shown.hovered = shown.hovered or probed.hovered;
+        if (probed.add.has_value())
+        {
+            add_probe(doc, *probed.add);
+        }
+        if (probed.remove.has_value())
+        {
+            remove_probe(doc, *probed.remove);
         }
         float map_reserve = 0.0f;
         bool  map_hovered = false;
@@ -790,8 +1065,14 @@ namespace piper::studio
                 std::string const key = d->message + '\n' + std::to_string(d->node_id);
                 bool const selected = problem_selected_ == key;
 
+                bool const fixable = fix_for(*d, doc.graph, registry_).has_value();
+                float fix_w = 0.0f;
+                if (fixable)
+                {
+                    fix_w = problem_fix_width() + style.ItemSpacing.x;
+                }
                 float const indent = line + style.ItemSpacing.x;
-                float const wrap_w = std::max(ImGui::GetContentRegionAvail().x - indent, 40.0f);
+                float const wrap_w = std::max(ImGui::GetContentRegionAvail().x - indent - fix_w, 40.0f);
                 float height = ImGui::CalcTextSize(d->message.c_str(), nullptr, false, wrap_w).y;
                 if (not where.empty())
                 {
@@ -812,6 +1093,16 @@ namespace piper::studio
                 if (node != nullptr)
                 {
                     ImGui::SetItemTooltip("Select and centre %s", node->name.c_str());
+                }
+
+                if (fixable)
+                {
+                    ImGui::SetCursorScreenPos(ImVec2{ p.x + indent + wrap_w + style.ItemSpacing.x, p.y });
+                    std::string const fixed = problem_fix_button(doc, *d, registry_);
+                    if (not fixed.empty())
+                    {
+                        log(Diagnostic::Severity::Info, "Fixed: " + fixed);
+                    }
                 }
 
                 ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -858,7 +1149,7 @@ namespace piper::studio
             ui::muted("All problems are hidden by the severity filter.");
         }
         ImGui::Spacing();
-        ui::note("Click a problem to select and centre its node.");
+        ui::note("Click a problem to select and centre its node; Fix applies the one obvious fix.");
     }
 
     std::string log_line(SessionLog::Entry const& entry)
@@ -1002,19 +1293,16 @@ namespace piper::studio
         ImGui::SameLine(0.0f, gap);
         ImGui::TextDisabled("zoom: %.0f%%", doc.editor.zoom() * 100.0f);
 
-        ImGui::SameLine(0.0f, gap);
         SessionLog::Entry const* latest = log_.latest_problem();
-        std::string message = "No warnings or errors";
-        ui::Tone    tone    = ui::Tone::idle;
-        if (latest != nullptr)
+        if (latest == nullptr)
         {
-            message = log_line(*latest);
-            tone    = ui::severity_tone(latest->severity);
+            return;
         }
-        ui::dot(tone);
+        ImGui::SameLine(0.0f, gap);
+        ui::dot(ui::severity_tone(latest->severity));
         ImGui::SameLine();
         ImGui::PushStyleColor(ImGuiCol_Text, ui::palette().muted);
-        message += "##status_log";
+        std::string const message = log_line(*latest) + "##status_log";
         if (ImGui::Selectable(message.c_str(), false, ImGuiSelectableFlags_None,
                               ImVec2{ ImGui::GetContentRegionAvail().x, 0.0f }))
         {
