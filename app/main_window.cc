@@ -1762,6 +1762,25 @@ namespace piper::studio
         }
     }
 
+    void bind_live_probes(Document& doc)
+    {
+        doc.live_probes.clear();
+        for_each_external(doc.graph, AttributeSpec::Role::ExternalOutput,
+                          [&](Node const&, piper::Attribute const& ext)
+        {
+            with_scalar_type(ext.data_type, [&]<typename T>()
+            {
+                T const* out = doc.engine->output<T>(ext.value);
+                if (out == nullptr)
+                {
+                    return;
+                }
+                doc.live_probes.push_back(LiveProbe{ [out] { return static_cast<float>(*out); },
+                                                     &doc.probe_history[ext.value] });
+            });
+        });
+    }
+
     bool MainWindow::build_live_engine(Document& doc, char const* failure)
     {
         doc.engine = std::make_unique<piper::engine::Engine>();
@@ -1789,6 +1808,7 @@ namespace piper::studio
         doc.engine_built_revision = doc.command_stack.revision();
         // Fresh capture: engine state restarts from scratch.
         doc.probe_history.clear();
+        bind_live_probes(doc);
         // Paced from here so a slow build does not start with a catch-up burst.
         doc.live_timeline.resume(wall_now());
         return true;
@@ -1799,6 +1819,7 @@ namespace piper::studio
         // Keeps probe_history so the Live panel and canvas still show
         // the last capture.
         doc.engine_running        = false;
+        doc.live_probes.clear();
         doc.engine.reset();
         doc.engine_built_revision = 0;
     }
@@ -1842,24 +1863,15 @@ namespace piper::studio
         std::size_t const keep  = std::max<std::size_t>(
             2, static_cast<std::size_t>(history_seconds / to_seconds(doc.live_timeline.tick_period())));
         std::size_t const slack = keep / 4 + 1;
-        for_each_external(doc.graph, AttributeSpec::Role::ExternalOutput,
-                          [&](Node const&, piper::Attribute const& ext)
+        for (LiveProbe const& probe : doc.live_probes)
         {
-            with_scalar_type(ext.data_type, [&]<typename T>()
+            auto& h = *probe.history;
+            h.push_back(probe.read());
+            if (h.size() > keep + slack)
             {
-                T const* out = doc.engine->output<T>(ext.value);
-                if (out == nullptr)
-                {
-                    return;
-                }
-                auto& h = doc.probe_history[ext.value];
-                h.push_back(static_cast<float>(*out));
-                if (h.size() > keep + slack)
-                {
-                    h.erase(h.begin(), h.begin() + static_cast<std::ptrdiff_t>(h.size() - keep));
-                }
-            });
-        });
+                h.erase(h.begin(), h.begin() + static_cast<std::ptrdiff_t>(h.size() - keep));
+            }
+        }
     }
 
     void MainWindow::tick_engine_live(Document& doc)
