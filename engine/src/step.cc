@@ -10,7 +10,7 @@ namespace piper::engine
 
     std::string const& Step::member(std::string_view name) const
     {
-        auto it = io().members.find(std::string(name));
+        auto it = io().members.find(name);
         if (it == io().members.end())
         {
             throw std::out_of_range("Step::member: unknown member '" + std::string(name) + "'");
@@ -54,7 +54,7 @@ namespace piper::engine
 
     OutputSlot& Step::output_slot(std::string_view name)
     {
-        auto it = io().output_slots.find(std::string(name));
+        auto it = io().output_slots.find(name);
         if (it == io().output_slots.end())
         {
             throw std::out_of_range("Step::output: unknown output '" + std::string(name) + "'");
@@ -64,7 +64,7 @@ namespace piper::engine
 
     OutputSlot const& Step::output_slot(std::string_view name) const
     {
-        auto it = io().output_slots.find(std::string(name));
+        auto it = io().output_slots.find(name);
         if (it == io().output_slots.end())
         {
             throw std::out_of_range("Step::output: unknown output '" + std::string(name) + "'");

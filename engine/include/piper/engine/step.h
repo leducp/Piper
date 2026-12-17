@@ -86,6 +86,9 @@ namespace piper::engine
         std::size_t operator()(std::string_view s) const { return std::hash<std::string_view>{}(s); }
     };
 
+    template<typename V>
+    using StringViewMap = std::unordered_map<std::string, V, TransparentStringHash, std::equal_to<>>;
+
     // Per-step runtime block. Step::io points at this; Engine owns it.
     // unordered_map references stay valid across rehash, so producer
     // outputs reached via the wired ref_any are address-stable.
@@ -93,13 +96,13 @@ namespace piper::engine
     {
         piper::NodeId                                 node_id{piper::invalid_node_id};
         std::shared_ptr<Step>                         step;
-        std::unordered_map<std::string, OutputSlot>   output_slots;
+        StringViewMap<OutputSlot>                     output_slots;
         std::unordered_map<std::string, InputSlot>    input_slots;
-        std::unordered_map<std::string, std::any>     inputs;     // any: reference_wrapper<T const>
+        StringViewMap<std::any>                       inputs;     // any: reference_wrapper<T const>
         // Effective member values for the current mode: the default,
         // replaced by the current mode's overload when there is one.
-        std::unordered_map<std::string, std::string>  members;
-        std::unordered_map<std::string, std::string>  member_defaults;
+        StringViewMap<std::string>                    members;
+        StringViewMap<std::string>                    member_defaults;
         std::unordered_map<std::string,
             std::unordered_map<std::string, std::string>> member_overloads;  // mode -> member -> value
         // supported_modes views into mode_names; both are set once at build.
@@ -121,8 +124,7 @@ namespace piper::engine
         // Owning Engine's tick time; null until build() wires it.
         nanoseconds const*                            now{nullptr};
         // Stage ids (HashedString::id) on which each pin is active; set before declare_io().
-        std::unordered_map<std::string, std::vector<uint64_t>,
-                           TransparentStringHash, std::equal_to<>> pin_stages;
+        StringViewMap<std::vector<uint64_t>>          pin_stages;
     };
 
     class Step
@@ -149,7 +151,7 @@ namespace piper::engine
         template<typename T>
         T const& input(std::string_view name) const
         {
-            auto it = io().inputs.find(std::string(name));
+            auto it = io().inputs.find(name);
             if (it == io().inputs.end())
             {
                 throw std::out_of_range("Step::input: unwired input '" + std::string(name) + "'");
@@ -162,7 +164,7 @@ namespace piper::engine
         // (e.g. dt on sin_wave / low_pass / pid).
         bool has_input(std::string_view name) const
         {
-            return io().inputs.count(std::string(name)) != 0;
+            return io().inputs.contains(name);
         }
 
         // Read the optional "dt_in" pin as a double, falling back to the
