@@ -59,6 +59,7 @@ namespace piper
         NodeId      node_id{invalid_node_id};
         std::string attr_name;
         LinkId      link_id{invalid_link_id};
+        std::string profile;     // profile mode problems: the profile concerned
 
         Severity severity() const;
     };

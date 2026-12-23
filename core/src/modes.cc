@@ -91,6 +91,7 @@ namespace piper
                     d.message = "node '" + node.name + "' has no mode in profile '"
                               + profile.name + "'";
                     d.node_id = node.id;
+                    d.profile = profile.name;
                     diags.push_back(d);
                     continue;
                 }
@@ -103,6 +104,7 @@ namespace piper
                 d.message = "profile '" + profile.name + "' sets node '" + node.name
                           + "' to mode '" + it->second + "', which it does not declare";
                 d.node_id = node.id;
+                d.profile = profile.name;
                 diags.push_back(d);
             }
         }

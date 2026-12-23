@@ -43,12 +43,10 @@ namespace piper::studio
 
         // Returns false on a hard load error (missing file / malformed
         // JSON / unsupported version). Soft drift goes to the session log
-        // and does not fail the load; what describes the graph stays in
-        // the active document's diagnostics() until an edit resolves it.
+        // and does not fail the load; what describes the graph stays a
+        // problem of the document until an edit resolves it.
         // The loaded graph appears as a new tab.
         bool load_file(std::string const& path);
-
-        std::vector<Diagnostic> const& diagnostics() const;
 
         // Renders the current frame. Call between ImGui::NewFrame
         // and ImGui::Render. Returns false when the user has asked
@@ -90,7 +88,6 @@ namespace piper::studio
     private:
         // ---- Document lifecycle ----
         Document*       active();
-        Document const* active() const;
 
         // Adds a fresh untitled document and makes it active.
         Document& add_untitled_document();
@@ -134,9 +131,8 @@ namespace piper::studio
         // Returns false when cancelled or on I/O error.
         bool save(Document& doc);
 
-        // Recomputes lint_diagnostics on the active document. Cheap
-        // O(N + L) sweep; called once per draw().
-        void recompute_lints(Document& doc);
+        // Recomputes doc.problems when lint_dirty.
+        void refresh_problems(Document& doc);
         // Falls back to the default profile when the active one is unset or gone.
         void ensure_active_profile(Document& doc);
 

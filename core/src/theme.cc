@@ -364,6 +364,7 @@ namespace piper
             parse_color_field(*node_it, "body_default",   t.node_default_body,   result.diagnostics);
             t.node_rounding            = node_it->value("rounding",            t.node_rounding);
             t.node_body_alpha_disabled = node_it->value("body_alpha_disabled", t.node_body_alpha_disabled);
+            t.node_body_alpha_idle     = node_it->value("body_alpha_idle",     t.node_body_alpha_idle);
             t.pin_alpha_inactive       = node_it->value("pin_alpha_inactive",  t.pin_alpha_inactive);
         }
 

@@ -2,7 +2,6 @@
 #include <cfloat>
 #include <cstddef>
 #include <cstring>
-#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -12,11 +11,13 @@
 
 #include "piper/app/panels/inspector_panel.h"
 #include "piper/app/panels/mode_picker.h"
+#include "piper/app/profile_summary.h"
 #include "piper/app/ui.h"
 
 #include "piper/attribute.h"
 #include "piper/commands.h"
 #include "piper/modes.h"
+#include "piper/observed.h"
 #include "piper/profile.h"
 #include "piper/node_type.h"
 #include "piper/registry.h"
@@ -278,33 +279,14 @@ namespace piper::studio
         }
 
 
-        if (not active_profile.empty())
+        piper::Profile const* active = find_profile(graph, active_profile);
+        std::string active_mode;
+        if (active != nullptr)
         {
-            piper::Profile const* active = nullptr;
-            for (auto const& mp : graph.profiles())
+            active_mode = mode_in(*active, selected);
+            if (draw_profile_mode(graph, registry, stack, *node, *active))
             {
-                if (mp.name == active_profile)
-                {
-                    active = &mp;
-                    break;
-                }
-            }
-            if (active != nullptr)
-            {
-                std::string current_mode;
-                auto const it = active->per_node.find(selected);
-                if (it != active->per_node.end())
-                {
-                    current_mode = it->second;
-                }
-
-                ImGui::TextDisabled("profile: %s", active_profile.c_str());
-                if (auto picked = mode_combo("mode", *node, registry, current_mode))
-                {
-                    stack.push(std::make_unique<SetNodeModeCommand>(active_profile, selected, *picked),
-                               graph);
-                    dirty = true;
-                }
+                dirty = true;
             }
         }
 
@@ -421,6 +403,13 @@ namespace piper::studio
             {
                 dirty = true;
             }
+            auto const overload = attr_const.mode_overloads.find(active_mode);
+            if (overload != attr_const.mode_overloads.end())
+            {
+                std::string const driver = "profile " + active_profile + " runs mode " + active_mode
+                                         + ": " + attr_const.name + " = " + overload->second;
+                ui::muted(driver.c_str());
+            }
             ImGui::PopID();
         }
         if (not any_member)
@@ -520,67 +509,115 @@ namespace piper::studio
             cmd = std::make_unique<SetAttributeValueCommand>(node.id, attr.name, std::string{ buf });
         }
 
-        std::map<std::string, std::string> const overloads = attr.mode_overloads;
-        ImGui::Indent();
-        for (auto const& [mode, value] : overloads)
+        if (cmd == nullptr)
         {
-            ImGui::PushID(mode.c_str());
-            char value_buf[256];
-            std::strncpy(value_buf, value.c_str(), sizeof(value_buf) - 1);
-            value_buf[sizeof(value_buf) - 1] = '\0';
-            ImGui::SetNextItemWidth(120.0f);
-            if (ImGui::InputText("##overload", value_buf, sizeof(value_buf),
-                                 ImGuiInputTextFlags_EnterReturnsTrue)
-                and value != value_buf)
-            {
-                cmd = std::make_unique<SetModeOverloadCommand>(node.id, attr.name, mode,
-                                                               std::string{ value_buf });
-            }
-            ImGui::SameLine();
-            if (std::find(node.modes.begin(), node.modes.end(), mode) == node.modes.end())
-            {
-                ImGui::TextDisabled("%s (not a mode)", mode.c_str());
-            }
-            else
-            {
-                ImGui::TextUnformatted(mode.c_str());
-            }
-            ImGui::SameLine();
-            if (ImGui::SmallButton("x"))
-            {
-                cmd = std::make_unique<SetModeOverloadCommand>(node.id, attr.name, mode, std::nullopt);
-            }
-            ImGui::PopID();
+            return false;
+        }
+        stack.push(std::move(cmd), graph);
+        return true;
+    }
+
+    bool InspectorPanel::draw_profile_mode(piper::Graph&              graph,
+                                           piper::NodeRegistry const& registry,
+                                           piper::CommandStack&       stack,
+                                           piper::Node const&         node,
+                                           piper::Profile const&      profile)
+    {
+        std::unique_ptr<Command> cmd;
+        std::string const current = mode_in(profile, node.id);
+
+        ImGui::Separator();
+        ui::section(("Mode in profile " + profile.name).c_str());
+        ui::row("mode");
+        if (auto picked = mode_combo("##profile_mode", node, registry, current))
+        {
+            cmd = std::make_unique<SetNodeModeCommand>(profile.name, node.id, *picked);
+        }
+        if (current == "disable")
+        {
+            ui::note("Disabled: not run, its outputs hold their last value.");
         }
 
-        std::vector<std::string> addable;
-        for (auto const& mode : node.modes)
+        std::vector<std::string> modes = modes_of(node, registry);
+        modes.pop_back();
+        bool any_member = false;
+        for (auto const& a : node.attrs)
         {
-            if (overloads.count(mode) == 0)
-            {
-                addable.push_back(mode);
-            }
+            any_member = any_member or a.role == AttributeSpec::Role::Member;
         }
-        std::string add_reason;
-        if (addable.empty())
+        if (any_member and modes.size() > 1)
         {
-            add_reason = "Every mode of this node already has a value";
-        }
-        ImGui::SetNextItemWidth(ui::scaled(160.0f));
-        ui::begin_greyed(add_reason);
-        if (ImGui::BeginCombo("##add_overload", "+ value for mode"))
-        {
-            for (auto const& mode : addable)
+            ImGuiTableFlags const flags = ImGuiTableFlags_BordersInner | ImGuiTableFlags_SizingStretchSame;
+            if (ImGui::BeginTable("##mode_values", int(modes.size()) + 1, flags))
             {
-                if (ImGui::Selectable(mode.c_str()))
+                ImU32 const highlight = ui::palette().tone_info.fill;
+                ImGui::TableSetupColumn("member");
+                for (auto const& mode : modes)
                 {
-                    cmd = std::make_unique<SetModeOverloadCommand>(node.id, attr.name, mode, attr.value);
+                    ImGui::TableSetupColumn(mode.c_str());
                 }
+                ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
+                for (int column = 0; column <= int(modes.size()); ++column)
+                {
+                    ImGui::TableSetColumnIndex(column);
+                    if (column > 0 and modes[std::size_t(column - 1)] == current)
+                    {
+                        ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, highlight);
+                    }
+                    ImGui::TableHeader(ImGui::TableGetColumnName(column));
+                }
+                for (auto const& a : node.attrs)
+                {
+                    if (a.role != AttributeSpec::Role::Member)
+                    {
+                        continue;
+                    }
+                    ImGui::PushID(a.name.c_str());
+                    ImGui::TableNextRow();
+                    ImGui::TableSetColumnIndex(0);
+                    ImGui::AlignTextToFramePadding();
+                    ImGui::TextUnformatted(a.name.c_str());
+                    for (std::size_t m = 0; m < modes.size(); ++m)
+                    {
+                        ImGui::TableSetColumnIndex(int(m) + 1);
+                        if (modes[m] == current)
+                        {
+                            ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, highlight);
+                        }
+                        auto const it = a.mode_overloads.find(modes[m]);
+                        char buf[128] = {};
+                        if (it != a.mode_overloads.end())
+                        {
+                            std::strncpy(buf, it->second.c_str(), sizeof(buf) - 1);
+                        }
+                        ImGui::PushID(int(m));
+                        ImGui::SetNextItemWidth(-FLT_MIN);
+                        if (ImGui::InputTextWithHint("##value", a.value.c_str(), buf, sizeof(buf),
+                                                     ImGuiInputTextFlags_EnterReturnsTrue))
+                        {
+                            std::optional<std::string> value;
+                            if (buf[0] != '\0')
+                            {
+                                value = std::string{ buf };
+                            }
+                            bool const had = it != a.mode_overloads.end();
+                            if (value.has_value() or had)
+                            {
+                                cmd = std::make_unique<SetModeOverloadCommand>(node.id, a.name, modes[m], value);
+                            }
+                        }
+                        ImGui::SetItemTooltip("%s in mode %s; empty uses the default (%s)",
+                                              a.name.c_str(), modes[m].c_str(), a.value.c_str());
+                        ImGui::PopID();
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::EndTable();
             }
-            ImGui::EndCombo();
+            std::string const legend = "Value per mode; the highlighted column is the mode " + profile.name
+                                     + " uses. Empty cells use the member default.";
+            ui::note(legend.c_str());
         }
-        ui::end_greyed(add_reason);
-        ImGui::Unindent();
 
         if (cmd == nullptr)
         {

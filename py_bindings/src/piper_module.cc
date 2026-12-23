@@ -71,6 +71,7 @@ NB_MODULE(piper, m)
         .def_rw("node_id",   &Diagnostic::node_id)
         .def_rw("attr_name", &Diagnostic::attr_name)
         .def_rw("link_id",   &Diagnostic::link_id)
+        .def_rw("profile",   &Diagnostic::profile)
         .def("severity",     &Diagnostic::severity);
 
     // ---- Point ----

@@ -8,6 +8,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <imgui.h>
@@ -15,6 +16,7 @@
 #include "piper/annotation.h"
 #include "piper/app/canvas_adapter.h"
 #include "piper/app/live_timeline.h"
+#include "piper/app/problem_fix.h"
 #include "piper/app/scope.h"
 #include "piper/canvas/editor.h"
 #include "piper/command_stack.h"
@@ -103,18 +105,25 @@ namespace piper::studio
         std::vector<NodeId>         selection;
         std::string                 current_stage;
         std::string                 active_profile;
+        // Nodes listed by hand on the profile cards.
+        std::unordered_set<NodeId>  profile_rows;
 
         // Load diagnostics describing the graph, kept until the next load;
         // the others go to the session log.
         std::vector<Diagnostic>     load_diagnostics;
-        // The load_diagnostics that still hold, recomputed with the lints.
-        std::vector<Diagnostic>     diagnostics;
-        // Recomputed each frame from the current graph state.
-        std::vector<Diagnostic>     lint_diagnostics;
+        // Lints and the load_diagnostics that still hold: what the canvas,
+        // Check, the Run gate and the status bar show.
+        ProblemList                 problems;
+        // Canvas callouts by problem key: errors dismissed with the
+        // message they had (shown again once it changes), warnings pinned.
+        std::unordered_map<std::string, std::string> dismissed_problems;
+        std::unordered_set<std::string>              pinned_problems;
+        // Node whose problems the canvas popup lists.
+        NodeId                                       problem_popup{invalid_node_id};
 
         // Set whenever a command is pushed; cleared on save.
         bool                        dirty = false;
-        // Set when something invalidates `lint_diagnostics`. Recomputed
+        // Set when something invalidates `problems`. Recomputed
         // lazily by the host once per dirty cycle, not every frame.
         bool                        lint_dirty = true;
 

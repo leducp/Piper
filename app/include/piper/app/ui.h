@@ -2,6 +2,7 @@
 #define PIPER_APP_UI_H
 
 #include <array>
+#include <string>
 #include <string_view>
 
 #include <imgui.h>
@@ -84,9 +85,15 @@ namespace piper::studio::ui
     void begin_greyed(std::string_view reason);
     void end_greyed(std::string_view reason);
     void reason_tooltip(std::string_view reason);
+    // Wrapped text at the mouse, for what is drawn without an item.
+    void tooltip(std::string const& text);
 
     void dot(Tone tone);
     bool pill(char const* text, Tone tone, bool clickable = false);
+    // Tone-coloured box with `text` in its middle; font size 0 is the current one.
+    void tone_box(ImDrawList* drawing, ImVec2 min, ImVec2 max, char const* text, Tone tone, float font_size = 0.0f);
+    // Error and info: a circle; warning: a rounded square.
+    void severity_glyph(ImDrawList* drawing, ImVec2 centre, float size, Diagnostic::Severity severity);
     // Text on a filled box centred at `centre`.
     void tag(ImDrawList* drawing, ImVec2 centre, char const* text, ImU32 fill);
     void muted(char const* text);

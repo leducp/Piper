@@ -61,6 +61,7 @@ add_custom_command(
 add_executable(piper_editor
     ${CMAKE_CURRENT_SOURCE_DIR}/autosave.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/canvas_adapter.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/canvas_overlay.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/document.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/live_engine.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/live_timeline.cc
@@ -73,6 +74,8 @@ add_executable(piper_editor
     ${CMAKE_CURRENT_SOURCE_DIR}/panels/mode_picker.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/panels/profiles_panel.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/panels/stages_panel.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/problem_fix.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/profile_summary.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/scope.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/scope_capture.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/session_log.cc

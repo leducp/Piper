@@ -169,7 +169,7 @@ namespace piper::migrate
                 out.diagnostics.push_back({
                     Diagnostic::Kind::SchemaError,
                     "link entry is not an object",
-                    invalid_node_id, std::string{}, invalid_link_id });
+                    invalid_node_id, std::string{}, invalid_link_id, std::string{} });
                 continue;
             }
             std::string const from_name = link_json.value("from", std::string{});
