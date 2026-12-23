@@ -73,6 +73,7 @@ add_library(piper_studio STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/document_tabs.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/edit_operations.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/edit_popups.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/held_edit.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/file_settings.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/live_engine.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/live_panels.cc

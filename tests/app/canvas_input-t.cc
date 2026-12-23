@@ -9,6 +9,7 @@
 #include "piper/app/minimap.h"
 #include "piper/builtin_nodes.h"
 #include "piper/canvas/cull.h"
+#include "piper/commands.h"
 #include "piper/registry.h"
 #include "piper/theme.h"
 
@@ -179,4 +180,45 @@ TEST_F(CanvasInput, GridDrawsFarFromTheOrigin)
     doc->editor.center_on(ImVec2{ 1.0e10f, -1.0e10f });
     frames(2);
     EXPECT_GT(doc->editor.viewport().pan.x, 1.0e9f);
+}
+
+TEST_F(CanvasInput, AWireIsHitAlongItsWholeLength)
+{
+    doc->edit(std::make_unique<CreateLinkCommand>(PinRef{ doc->graph.nodes()[0].id, "out" },
+                                                  PinRef{ doc->graph.nodes()[1].id, "in" }, "float"));
+    doc->editor.zoom_around(ImVec2{ 340.0f, 100.0f }, 6.0f);
+    frames(2);
+    canvas::BezierPoints const curve = *doc->editor.link_curve(doc->adapter.links()[0]);
+    for (int i = 10; i <= 90; ++i)
+    {
+        move(canvas::bezier_at(curve, float(i) / 100.0f));
+        EXPECT_EQ(doc->editor.hovered_link(), doc->adapter.links()[0].id) << i;
+    }
+}
+
+TEST_F(CanvasInput, PressInsideASmallNodeDragsIt)
+{
+    doc->editor.zoom_around(ImVec2{ 0.0f, 0.0f }, -14.0f);
+    frames(2);
+    canvas::Node const& node = doc->adapter.nodes()[0];
+    canvas::Aabb const  box  = canvas::node_aabb(node, doc->editor.layout());
+    ImVec2 const        pin  = canvas::pin_center_in_node(node, canvas::PinKind::Output, 0, doc->editor.layout());
+    ImVec2 const inside = doc->editor.canvas_to_screen(ImVec2{ pin.x - 0.25f * (box.max.x - box.min.x), pin.y });
+    move(inside);
+    button(true);
+    frames(2);
+    EXPECT_EQ(doc->editor.dragged_output(), canvas::invalid_pin_id);
+    move(ImVec2{ inside.x + 40.0f, inside.y });
+    button(false);
+    frames(2);
+    EXPECT_EQ(moves().size(), 1u);
+
+    // Just outside, the pin is as easy to grab as ever.
+    ImVec2 const at = doc->editor.canvas_to_screen(pin);
+    move(ImVec2{ at.x + 8.0f, at.y });
+    button(true);
+    frames(2);
+    EXPECT_NE(doc->editor.dragged_output(), canvas::invalid_pin_id);
+    button(false);
+    frames(2);
 }

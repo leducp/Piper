@@ -23,7 +23,7 @@ namespace piper::canvas
             {
                 last_hovered_node_ = *hit;
             }
-            else if (not hit_test_pin(nodes, cursor_canvas, layout_, pin_hit_radius()).has_value())
+            else if (not pin_at(cursor_canvas).has_value())
             {
                 last_hovered_link_ = hit_test_link_at(ImGui::GetIO().MousePos, 8.0f).value_or(invalid_link_id);
             }
@@ -40,8 +40,7 @@ namespace piper::canvas
         if (hovered_ and ImGui::IsMouseReleased(ImGuiMouseButton_Middle)
             and io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Middle] < 25.0f)
         {
-            auto const pin_hit = hit_test_pin(nodes, cursor_canvas, layout_,
-                                              pin_hit_radius());
+            auto const pin_hit = pin_at(cursor_canvas);
             if (pin_hit.has_value())
             {
                 EventPayload ev{};
@@ -55,8 +54,7 @@ namespace piper::canvas
         if (hovered_ and ImGui::IsMouseClicked(ImGuiMouseButton_Right))
         {
             auto const hit       = hit_test_node(nodes, cursor_canvas, layout_);
-            auto const pin_hit   = hit_test_pin(nodes, cursor_canvas, layout_,
-                                                pin_hit_radius());
+            auto const pin_hit   = pin_at(cursor_canvas);
             context_menu_node_   = hit.value_or(invalid_node_id);
             context_menu_pin_    = invalid_pin_id;
             if (pin_hit.has_value())
@@ -103,15 +101,14 @@ namespace piper::canvas
             and ImGui::IsMouseClicked(ImGuiMouseButton_Left))
         {
             bool const shift   = ImGui::GetIO().KeyShift;
-            float const r_hit  = pin_hit_radius();
-            auto const  pin_at = hit_test_pin(nodes, cursor_canvas, layout_, r_hit);
+            auto const pin_hit = pin_at(cursor_canvas);
 
-            if (pin_at.has_value())
+            if (pin_hit.has_value())
             {
                 connecting_               = true;
-                connect_from_pin_id_      = pin_at->pin->id;
-                connect_from_kind_        = pin_at->kind;
-                connect_from_node_id_     = pin_at->node_id;
+                connect_from_pin_id_      = pin_hit->pin->id;
+                connect_from_kind_        = pin_hit->kind;
+                connect_from_node_id_     = pin_hit->node_id;
                 pending_reduce_to_single_ = false;
                 selected_link_            = invalid_link_id;
             }

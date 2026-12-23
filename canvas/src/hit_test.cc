@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <limits>
 
 #include "piper/canvas/hit_test.h"
 
@@ -99,24 +100,16 @@ namespace piper::canvas
         return std::unexpected(std::make_error_code(std::errc::no_such_file_or_directory));
     }
 
-    bool point_on_bezier(BezierPoints const& bez,
-                         ImVec2 const&       point,
-                         float               thickness)
+    float bezier_distance_sq(BezierPoints const& bez, ImVec2 const& point)
     {
-        float const half      = thickness * 0.5f;
-        float const threshold = half * half;
-
+        float  best = std::numeric_limits<float>::max();
         ImVec2 prev = bez.a;
         for (int i = 1; i <= bezier_samples; ++i)
         {
-            float const t     = float(i) / float(bezier_samples);
-            ImVec2 const next = bezier_at(bez, t);
-            if (point_to_segment_distance_sq(point, prev, next) <= threshold)
-            {
-                return true;
-            }
+            ImVec2 const next = bezier_at(bez, float(i) / float(bezier_samples));
+            best = std::min(best, point_to_segment_distance_sq(point, prev, next));
             prev = next;
         }
-        return false;
+        return best;
     }
 }

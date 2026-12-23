@@ -13,6 +13,7 @@
 #include <imgui.h>
 
 #include "piper/app/main_window.h"
+#include "piper/canvas/cull.h"
 #include "piper/commands.h"
 #include "piper/modes.h"
 
@@ -45,46 +46,53 @@ namespace piper::studio
 
     void MainWindow::align_selection(Document& doc, AlignMode mode)
     {
-        if (not arrange_blocker(doc, 2).empty())
+        struct Target
+        {
+            NodeId       id;
+            Point        pos;
+            canvas::Aabb box;
+        };
+        std::vector<Target> targets;
+        for (canvas::Node const& cn : doc.adapter.nodes())
+        {
+            Node const* n = doc.graph.find_node(cn.id.v);
+            if (n != nullptr and std::ranges::find(doc.editor.selection_ids(), cn.id) != doc.editor.selection_ids().end())
+            {
+                targets.push_back({ n->id, n->pos, canvas::node_aabb(cn, doc.editor.layout()) });
+            }
+        }
+        if (targets.size() < 2)
         {
             return;
         }
-        std::vector<std::pair<NodeId, Point>> const targets = selected_node_positions(doc);
-
-        float min_x = targets.front().second.x;
-        float max_x = min_x;
-        float min_y = targets.front().second.y;
-        float max_y = min_y;
-        float sum_x = 0.0f;
-        float sum_y = 0.0f;
-        for (auto const& t : targets)
+        canvas::Aabb bounds = targets.front().box;
+        ImVec2 mean{ 0.0f, 0.0f };
+        for (Target const& t : targets)
         {
-            min_x = std::min(min_x, t.second.x);
-            max_x = std::max(max_x, t.second.x);
-            min_y = std::min(min_y, t.second.y);
-            max_y = std::max(max_y, t.second.y);
-            sum_x += t.second.x;
-            sum_y += t.second.y;
+            bounds.min.x = std::min(bounds.min.x, t.box.min.x);
+            bounds.max.x = std::max(bounds.max.x, t.box.max.x);
+            bounds.min.y = std::min(bounds.min.y, t.box.min.y);
+            bounds.max.y = std::max(bounds.max.y, t.box.max.y);
+            mean.x += 0.5f * (t.box.min.x + t.box.max.x) / float(targets.size());
+            mean.y += 0.5f * (t.box.min.y + t.box.max.y) / float(targets.size());
         }
-        float const mean_x = sum_x / float(targets.size());
-        float const mean_y = sum_y / float(targets.size());
 
         doc.command_stack.open_group();
-        for (auto const& t : targets)
+        for (Target const& t : targets)
         {
-            Point np = t.second;
+            Point np = t.pos;
             switch (mode)
             {
-                case AlignMode::Left:    { np.x = min_x;  break; }
-                case AlignMode::Right:   { np.x = max_x;  break; }
-                case AlignMode::Top:     { np.y = min_y;  break; }
-                case AlignMode::Bottom:  { np.y = max_y;  break; }
-                case AlignMode::CenterH: { np.y = mean_y; break; }
-                case AlignMode::CenterV: { np.x = mean_x; break; }
+                case AlignMode::Left:    { np.x += bounds.min.x - t.box.min.x; break; }
+                case AlignMode::Right:   { np.x += bounds.max.x - t.box.max.x; break; }
+                case AlignMode::Top:     { np.y += bounds.min.y - t.box.min.y; break; }
+                case AlignMode::Bottom:  { np.y += bounds.max.y - t.box.max.y; break; }
+                case AlignMode::CenterH: { np.y += mean.y - 0.5f * (t.box.min.y + t.box.max.y); break; }
+                case AlignMode::CenterV: { np.x += mean.x - 0.5f * (t.box.min.x + t.box.max.x); break; }
             }
-            if (np != t.second)
+            if (np != t.pos)
             {
-                doc.command_stack.push(std::make_unique<MoveNodeCommand>(t.first, np), doc.graph);
+                doc.command_stack.push(std::make_unique<MoveNodeCommand>(t.id, np), doc.graph);
             }
         }
         doc.command_stack.close_group();
@@ -131,12 +139,6 @@ namespace piper::studio
 
     void MainWindow::copy_to_clipboard(Document& doc, std::span<canvas::NodeId const> ids)
     {
-        clipboard_ = Clipboard{};
-        if (ids.empty())
-        {
-            return;
-        }
-
         std::unordered_set<NodeId> sel;
         sel.reserve(ids.size());
         for (auto const& cid : ids)
@@ -146,53 +148,60 @@ namespace piper::studio
 
         Point origin{ std::numeric_limits<float>::max(),
                       std::numeric_limits<float>::max() };
-        bool any = false;
+        Clipboard copied;
         for (auto id : sel)
         {
-            Node const* n = doc.graph.find_node(id);
-            if (n == nullptr)
+            if (Label const* l = doc.graph.find_label(id))
             {
-                continue;
+                copied.labels.push_back(*l);
+                origin = Point{ std::min(origin.x, l->pos.x), std::min(origin.y, l->pos.y) };
             }
-            any = true;
-            if (n->pos.x < origin.x) { origin.x = n->pos.x; }
-            if (n->pos.y < origin.y) { origin.y = n->pos.y; }
+            if (Node const* n = doc.graph.find_node(id))
+            {
+                copied.nodes.push_back(ClipboardEntry{ *n, doc.graph.node_modes(id) });
+                origin = Point{ std::min(origin.x, n->pos.x), std::min(origin.y, n->pos.y) };
+            }
         }
-        if (not any)
+        if (copied.nodes.empty() and copied.labels.empty())
         {
             return;
         }
-        clipboard_.origin = origin;
-
-        for (auto id : sel)
-        {
-            Node const* n = doc.graph.find_node(id);
-            if (n == nullptr)
-            {
-                continue;
-            }
-            ClipboardEntry e;
-            e.node         = *n;
-            e.relative_pos = Point{ n->pos.x - origin.x, n->pos.y - origin.y };
-            e.modes        = doc.graph.node_modes(id);
-            clipboard_.nodes.push_back(std::move(e));
-        }
+        copied.origin = origin;
         for (auto const& l : doc.graph.links())
         {
             if (sel.count(l.from.node) and sel.count(l.to.node))
             {
-                clipboard_.internal_links.push_back(l);
+                copied.internal_links.push_back(l);
             }
         }
+        clipboard_ = std::move(copied);
     }
 
     bool MainWindow::paste_from_clipboard(Document& doc, ImVec2 const& at_canvas)
     {
-        if (clipboard_.nodes.empty())
+        if (clipboard_.nodes.empty() and clipboard_.labels.empty())
         {
             return false;
         }
         std::unordered_map<NodeId, NodeId> id_map;
+        auto const pasted_at = [&](Point pos)
+        {
+            return Point{ at_canvas.x + pos.x - clipboard_.origin.x, at_canvas.y + pos.y - clipboard_.origin.y };
+        };
+
+        for (Label const& l : clipboard_.labels)
+        {
+            bool const joins_group = not l.name.empty()
+                                     and std::ranges::find(doc.graph.labels(), l.name, &Label::name) != doc.graph.labels().end();
+            auto cmd = std::make_unique<AddLabelCommand>(l.kind, l.name, pasted_at(l.pos));
+            AddLabelCommand const& added = *cmd;
+            doc.command_stack.push(std::move(cmd), doc.graph);
+            id_map[l.id] = added.label_id();
+            if (not joins_group)
+            {
+                doc.command_stack.push(std::make_unique<SetLabelColorCommand>(added.label_id(), l.color), doc.graph);
+            }
+        }
 
         for (auto const& e : clipboard_.nodes)
         {
@@ -204,10 +213,8 @@ namespace piper::studio
                              e.node.type.c_str());
                 continue;
             }
-            Point const new_pos{ at_canvas.x + e.relative_pos.x,
-                                 at_canvas.y + e.relative_pos.y };
             auto cmd = std::make_unique<AddNodeCommand>(
-                *nt, e.node.name, e.node.stage, new_pos);
+                *nt, e.node.name, e.node.stage, pasted_at(e.node.pos));
             AddNodeCommand* raw = cmd.get();
             doc.command_stack.push(std::move(cmd), doc.graph);
             NodeId const new_id = raw->node_id();

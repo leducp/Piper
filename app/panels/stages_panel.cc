@@ -27,7 +27,7 @@ namespace piper::studio
 
     bool StagesPanel::draw(piper::Graph&        graph,
                             piper::CommandStack& stack,
-                            std::string&         current_stage)
+                            HeldEdit&            held)
     {
         bool dirty = false;
 
@@ -90,11 +90,7 @@ namespace piper::studio
                 | ImGuiColorEditFlags_NoLabel
                 | ImGuiColorEditFlags_AlphaPreview;
             bool const color_changed = ImGui::ColorEdit3("##color", col, flags);
-            if (ImGui::IsItemActivated())
-            {
-                stack.open_group();
-                editing_color_ = s.name;
-            }
+            held.follow_last_item();
             if (color_changed)
             {
                 auto to_byte = [](float x) -> uint8_t
@@ -109,11 +105,6 @@ namespace piper::studio
                 stack.push(std::make_unique<SetStageColorCommand>(s.name, new_c),
                            graph);
                 dirty = true;
-            }
-            if (ImGui::IsItemDeactivated() and editing_color_ == s.name)
-            {
-                stack.close_group();
-                editing_color_.clear();
             }
             ImGui::SameLine();
             // Selectable is the canonical drag-source widget. Width
@@ -208,10 +199,6 @@ namespace piper::studio
         if (not to_remove.empty())
         {
             stack.push(std::make_unique<RemoveStageCommand>(to_remove), graph);
-            if (current_stage == to_remove)
-            {
-                current_stage.clear();
-            }
             dirty = true;
         }
 

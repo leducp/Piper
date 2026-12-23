@@ -1,13 +1,13 @@
 #include <algorithm>
 #include <cfloat>
 #include <cstddef>
-#include <cstring>
 #include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include <imgui.h>
+#include <imgui_stdlib.h>
 
 #include "piper/app/panels/inspector_panel.h"
 #include "piper/app/panels/mode_picker.h"
@@ -44,6 +44,7 @@ namespace piper::studio
     bool InspectorPanel::draw(piper::Graph&              graph,
                               piper::NodeRegistry const& registry,
                               piper::CommandStack&       stack,
+                              HeldEdit&                  held,
                               NodeId                     selected,
                               std::string const&         active_profile)
     {
@@ -68,19 +69,11 @@ namespace piper::studio
             ImGui::Text("label %s", kind_str);
             ImGui::Text("id: %llu", (unsigned long long)lbl->id);
 
-            char buf[128];
-            std::strncpy(buf, lbl->name.c_str(), sizeof(buf) - 1);
-            buf[sizeof(buf) - 1] = '\0';
-            if (ImGui::InputText("name", buf, sizeof(buf),
-                                 ImGuiInputTextFlags_EnterReturnsTrue))
+            std::string name = lbl->name;
+            if (ImGui::InputText("name", &name, ImGuiInputTextFlags_EnterReturnsTrue) and name != lbl->name)
             {
-                std::string const new_name{ buf };
-                if (new_name != lbl->name)
-                {
-                    stack.push(std::make_unique<SetLabelNameCommand>(selected, new_name),
-                               graph);
-                    dirty = true;
-                }
+                stack.push(std::make_unique<SetLabelNameCommand>(selected, name), graph);
+                dirty = true;
             }
 
             // Cluster color: SetLabelColorCommand fans out to all
@@ -92,8 +85,9 @@ namespace piper::studio
                 float(lbl->color.b()) / 255.0f,
                 float(lbl->color.a()) / 255.0f,
             };
-            if (ImGui::ColorEdit4("color", col,
-                                   ImGuiColorEditFlags_AlphaBar))
+            bool const colour_changed = ImGui::ColorEdit4("color", col, ImGuiColorEditFlags_AlphaBar);
+            held.follow_last_item();
+            if (colour_changed)
             {
                 auto to_byte = [](float x) -> uint8_t
                 {
@@ -135,48 +129,22 @@ namespace piper::studio
         }
         ImGui::Text("id:   %llu", (unsigned long long)node->id);
 
-        // Name -- InputText with deferred commit on Enter / focus loss.
+        std::string name = node->name;
+        if (ImGui::InputText("name", &name, ImGuiInputTextFlags_EnterReturnsTrue) and name != node->name)
         {
-            char buf[128];
-            std::strncpy(buf, node->name.c_str(), sizeof(buf) - 1);
-            buf[sizeof(buf) - 1] = '\0';
-            if (ImGui::InputText("name", buf, sizeof(buf),
-                                 ImGuiInputTextFlags_EnterReturnsTrue))
-            {
-                std::string const new_name = buf;
-                if (new_name != node->name)
-                {
-                    stack.push(std::make_unique<RenameNodeCommand>(selected, new_name), graph);
-                    dirty = true;
-                }
-            }
+            stack.push(std::make_unique<RenameNodeCommand>(selected, name), graph);
+            dirty = true;
         }
 
-        // Per-instance note: panel-buffered so we can commit on focus loss
-        // rather than spamming a command per keystroke. Refreshed when
-        // the selection changes; undo/redo refreshes on re-select.
+        std::string note = node->note;
+        ImGui::InputTextMultiline("##note", &note, ImVec2{ -FLT_MIN, ImGui::GetTextLineHeight() * 4.0f });
+        held.follow_last_item();
+        if (note != node->note)
         {
-            if (selected != note_buf_node_)
-            {
-                note_buf_node_ = selected;
-                std::strncpy(note_buf_.data(), node->note.c_str(),
-                             note_buf_.size() - 1);
-                note_buf_.back() = '\0';
-            }
-            ImVec2 const note_size{ -FLT_MIN, ImGui::GetTextLineHeight() * 4.0f };
-            ImGui::InputTextMultiline("##note", note_buf_.data(), note_buf_.size(),
-                                       note_size);
-            if (ImGui::IsItemDeactivatedAfterEdit())
-            {
-                std::string const new_note{ note_buf_.data() };
-                if (new_note != node->note)
-                {
-                    stack.push(std::make_unique<SetNodeNoteCommand>(selected, new_note), graph);
-                    dirty = true;
-                }
-            }
-            ImGui::TextDisabled("note");
+            stack.push(std::make_unique<SetNodeNoteCommand>(selected, note), graph);
+            dirty = true;
         }
+        ImGui::TextDisabled("note");
 
         ImGui::Separator();
         ImGui::TextUnformatted("Stage");
@@ -338,22 +306,14 @@ namespace piper::studio
                     ImGui::TableNextRow();
 
                     ImGui::TableNextColumn();
-                    char buf[256];
-                    std::strncpy(buf, attr_const.value.c_str(), sizeof(buf) - 1);
-                    buf[sizeof(buf) - 1] = '\0';
+                    std::string value = attr_const.value;
                     ImGui::SetNextItemWidth(-FLT_MIN);
-                    if (ImGui::InputTextWithHint("##external_name", "not exported", buf,
-                                                 sizeof(buf),
-                                                 ImGuiInputTextFlags_EnterReturnsTrue))
+                    if (ImGui::InputTextWithHint("##external_name", "not exported", &value,
+                                                 ImGuiInputTextFlags_EnterReturnsTrue)
+                        and value != attr_const.value)
                     {
-                        std::string const new_val = buf;
-                        if (new_val != attr_const.value)
-                        {
-                            stack.push(std::make_unique<SetAttributeValueCommand>(
-                                           selected, attr_const.name, new_val),
-                                       graph);
-                            dirty = true;
-                        }
+                        stack.push(std::make_unique<SetAttributeValueCommand>(selected, attr_const.name, value), graph);
+                        dirty = true;
                     }
                     if (ImGui::IsItemHovered())
                     {
@@ -451,14 +411,12 @@ namespace piper::studio
             }
             else
             {
-                char buf[64];
-                std::strncpy(buf, modes[i].c_str(), sizeof(buf) - 1);
-                buf[sizeof(buf) - 1] = '\0';
+                std::string renamed = modes[i];
                 ImGui::SetNextItemWidth(160.0f);
-                if (ImGui::InputText("##mode", buf, sizeof(buf), ImGuiInputTextFlags_EnterReturnsTrue)
-                    and mode_name_blocker(modes, buf).empty())
+                if (ImGui::InputText("##mode", &renamed, ImGuiInputTextFlags_EnterReturnsTrue)
+                    and mode_name_blocker(modes, renamed).empty())
                 {
-                    cmd = std::make_unique<RenameNodeModeCommand>(node.id, modes[i], std::string{ buf });
+                    cmd = std::make_unique<RenameNodeModeCommand>(node.id, modes[i], renamed);
                 }
                 ImGui::SameLine();
                 std::string remove_reason;
@@ -476,13 +434,12 @@ namespace piper::studio
         ImGui::TextDisabled("disable");
 
         ImGui::SetNextItemWidth(160.0f);
-        ImGui::InputTextWithHint("##new_mode", "new mode", new_mode_buf_.data(), new_mode_buf_.size());
+        ImGui::InputTextWithHint("##new_mode", "new mode", &new_mode_);
         ImGui::SameLine();
-        std::string const new_mode = new_mode_buf_.data();
-        if (ui::button("Add mode", ui::Look::plain, mode_name_blocker(modes, new_mode)))
+        if (ui::button("Add mode", ui::Look::plain, mode_name_blocker(modes, new_mode_)))
         {
-            cmd = std::make_unique<AddNodeModeCommand>(node.id, new_mode);
-            new_mode_buf_.fill('\0');
+            cmd = std::make_unique<AddNodeModeCommand>(node.id, new_mode_);
+            new_mode_.clear();
         }
 
         if (cmd == nullptr)
@@ -498,22 +455,12 @@ namespace piper::studio
                                      piper::Node const&      node,
                                      piper::Attribute const& attr)
     {
-        std::unique_ptr<Command> cmd;
-
-        char buf[256];
-        std::strncpy(buf, attr.value.c_str(), sizeof(buf) - 1);
-        buf[sizeof(buf) - 1] = '\0';
-        if (ImGui::InputText(attr.name.c_str(), buf, sizeof(buf), ImGuiInputTextFlags_EnterReturnsTrue)
-            and attr.value != buf)
-        {
-            cmd = std::make_unique<SetAttributeValueCommand>(node.id, attr.name, std::string{ buf });
-        }
-
-        if (cmd == nullptr)
+        std::string value = attr.value;
+        if (not ImGui::InputText(attr.name.c_str(), &value, ImGuiInputTextFlags_EnterReturnsTrue) or value == attr.value)
         {
             return false;
         }
-        stack.push(std::move(cmd), graph);
+        stack.push(std::make_unique<SetAttributeValueCommand>(node.id, attr.name, value), graph);
         return true;
     }
 
@@ -585,26 +532,24 @@ namespace piper::studio
                             ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, highlight);
                         }
                         auto const it = a.mode_overloads.find(modes[m]);
-                        char buf[128] = {};
+                        std::string current_value;
                         if (it != a.mode_overloads.end())
                         {
-                            std::strncpy(buf, it->second.c_str(), sizeof(buf) - 1);
+                            current_value = it->second;
                         }
+                        std::string text = current_value;
                         ImGui::PushID(int(m));
                         ImGui::SetNextItemWidth(-FLT_MIN);
-                        if (ImGui::InputTextWithHint("##value", a.value.c_str(), buf, sizeof(buf),
-                                                     ImGuiInputTextFlags_EnterReturnsTrue))
+                        if (ImGui::InputTextWithHint("##value", a.value.c_str(), &text,
+                                                     ImGuiInputTextFlags_EnterReturnsTrue)
+                            and text != current_value)
                         {
                             std::optional<std::string> value;
-                            if (buf[0] != '\0')
+                            if (not text.empty())
                             {
-                                value = std::string{ buf };
+                                value = text;
                             }
-                            bool const had = it != a.mode_overloads.end();
-                            if (value.has_value() or had)
-                            {
-                                cmd = std::make_unique<SetModeOverloadCommand>(node.id, a.name, modes[m], value);
-                            }
+                            cmd = std::make_unique<SetModeOverloadCommand>(node.id, a.name, modes[m], value);
                         }
                         ImGui::SetItemTooltip("%s in mode %s; empty uses the default (%s)",
                                               a.name.c_str(), modes[m].c_str(), a.value.c_str());

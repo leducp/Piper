@@ -1,8 +1,10 @@
 add_executable(piper_app_test
     actions-t.cc
     app_folder.cc
+    canvas_edit-t.cc
     canvas_input-t.cc
     document_files-t.cc
+    inspector-t.cc
     live_engine-t.cc
     live_timeline-t.cc
     load_diagnostics-t.cc
@@ -17,6 +19,7 @@ add_executable(piper_app_test
     scope_csv-t.cc
     session_log-t.cc
     settings-t.cc
+    window_test.cc
 )
 target_link_libraries(piper_app_test PRIVATE
     piper_studio

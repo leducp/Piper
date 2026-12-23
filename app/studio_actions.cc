@@ -150,7 +150,7 @@ namespace piper::studio
         std::string nodes_reason;
         if (doc.editor.selection_ids().empty())
         {
-            nodes_reason = "No node is selected";
+            nodes_reason = "No node or label is selected";
         }
         std::string delete_reason;
         if (doc.editor.selection_ids().empty() and doc.editor.selected_link() == canvas::invalid_link_id)
@@ -158,9 +158,9 @@ namespace piper::studio
             delete_reason = "Nothing is selected";
         }
         std::string paste_reason;
-        if (clipboard_.nodes.empty())
+        if (clipboard_.nodes.empty() and clipboard_.labels.empty())
         {
-            paste_reason = "No node was copied";
+            paste_reason = "No node or label was copied";
         }
         add("edit.undo", "edit", "Undo", { ImGuiMod_Ctrl | ImGuiKey_Z }, undo_reason,
             [d] { d->command_stack.undo(d->graph); d->edited(); })->area = KeyArea::canvas;

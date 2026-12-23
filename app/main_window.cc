@@ -70,14 +70,7 @@ namespace piper::studio
         {
             recent_files_ = *s.recent_files;
         }
-        if (s.font_path.has_value())
-        {
-            theme_.font_path = *s.font_path;
-        }
-        if (s.font_size.has_value())
-        {
-            theme_.font_size = *s.font_size;
-        }
+        use_saved_font(s);
         if (not theme_.font_path.empty()
             and not theme_.font_path.starts_with("bundled:"))
         {
@@ -101,6 +94,18 @@ namespace piper::studio
         if (not autosave_pending_.empty())
         {
             autosave_recovery_open_ = true;
+        }
+    }
+
+    void MainWindow::use_saved_font(Settings const& settings)
+    {
+        if (settings.font_path.has_value())
+        {
+            theme_.font_path = *settings.font_path;
+        }
+        if (settings.font_size.has_value())
+        {
+            theme_.font_size = *settings.font_size;
         }
     }
 
@@ -152,7 +157,9 @@ namespace piper::studio
 
     void MainWindow::apply_current_theme()
     {
+        bool const snap = canvas_style_.snap_to_grid;
         canvas_style_  = canvas::Style{};
+        canvas_style_.snap_to_grid = snap;
         canvas_layout_ = canvas::LayoutMetrics{};
         apply_theme(theme_, canvas_style_, ImGui::GetStyle(), dpi_scale_);
 
@@ -212,12 +219,10 @@ namespace piper::studio
         try
         {
             auto result = piper::load_theme(theme_path_);
-            bool const font_changed =
-                  result.theme.font_path != theme_.font_path
-               or result.theme.font_size != theme_.font_size;
-            theme_ = std::move(result.theme);
+            piper::Theme const previous = std::exchange(theme_, std::move(result.theme));
+            use_saved_font(load_settings());
             apply_current_theme();
-            if (font_changed)
+            if (theme_.font_path != previous.font_path or theme_.font_size != previous.font_size)
             {
                 wants_font_reload_ = true;
             }
@@ -398,6 +403,10 @@ namespace piper::studio
         draw_annotation_popup(adoc);
         draw_node_popup(adoc);
         draw_label_popup(adoc);
+        for (auto& d : documents_)
+        {
+            d->held_edit.end_frame();
+        }
 
         process_pending_close();
         return running_;

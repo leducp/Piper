@@ -292,10 +292,13 @@ namespace piper::studio
         {
             selected = doc.selection.front();
         }
-        if (inspector_.draw(doc.graph, registry_, doc.command_stack, selected, doc.active_profile))
+        // Node ids repeat across tabs: a field must not stay active in the next one.
+        ImGui::PushID(&doc);
+        if (inspector_.draw(doc.graph, registry_, doc.command_stack, doc.held_edit, selected, doc.active_profile))
         {
             doc.edited();
         }
+        ImGui::PopID();
     }
 
     void MainWindow::draw_profiles(Document& doc)

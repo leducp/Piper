@@ -6,6 +6,7 @@
 #include "piper/app/settings.h"
 #include "piper/file.h"
 #include "piper/serialize_v2.h"
+#include "piper/stage.h"
 
 namespace piper::studio
 {
@@ -26,6 +27,11 @@ namespace piper::studio
     {
         dirty      = true;
         lint_dirty = true;
+        if (find_stage(graph, current_stage) == nullptr)
+        {
+            current_stage.clear();
+            adapter.set_current_stage(current_stage);
+        }
         adapter.rebuild();
     }
 
