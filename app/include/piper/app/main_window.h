@@ -71,7 +71,7 @@ namespace piper::studio
             if (stage_cycle_active_) { return true; }
             for (auto const& d : documents_)
             {
-                if (d->engine_running) { return true; }
+                if (d->engine_running and not d->live_timeline.paused()) { return true; }
             }
             return false;
         }

@@ -14,6 +14,9 @@ namespace piper::studio
 {
     using std::chrono::nanoseconds;
 
+    // The wall clock that paces the live runs.
+    nanoseconds wall_now();
+
     // The stage runs every `period` base ticks, each run drawn within
     // +/- `jitter` ticks of the nominal grid.
     struct StageTiming
@@ -46,6 +49,12 @@ namespace piper::studio
         void restart(nanoseconds wall);
         // Re-paces from `wall` without moving time(), e.g. after a pause.
         void resume(nanoseconds wall);
+
+        // Paused, no tick is due but those asked by step(). A restart stays paused.
+        void set_paused(bool paused, nanoseconds wall);
+        bool paused() const { return paused_; }
+        // One tick for the next due_ticks(); ignored unless paused.
+        void step() { step_ = paused_; }
 
         // Base ticks to run so time() catches up with `wall`. A backlog
         // beyond max_catch_up is dropped: time() then lags the wall clock.
@@ -88,6 +97,8 @@ namespace piper::studio
         nanoseconds  rate_wall_{ 0 };
         uint64_t     rate_ticks_{ 0 };
         bool         dropped_{ false };
+        bool         paused_{ false };
+        bool         step_{ false };
         std::optional<double> lagging_hz_;
     };
 }

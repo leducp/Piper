@@ -1330,12 +1330,6 @@ namespace piper::studio
         }
     }
 
-    nanoseconds wall_now()
-    {
-        return std::chrono::duration_cast<nanoseconds>(
-            std::chrono::steady_clock::now().time_since_epoch());
-    }
-
     double to_seconds(nanoseconds t)
     {
         return std::chrono::duration<double>(t).count();
@@ -1345,7 +1339,12 @@ namespace piper::studio
     {
         if (doc.engine_running)
         {
-            ImGui::TextDisabled("running -- t = %.3f s", to_seconds(doc.live_timeline.time()));
+            char const* state = "running";
+            if (doc.live_timeline.paused())
+            {
+                state = "paused";
+            }
+            ImGui::TextDisabled("%s -- t = %.3f s", state, to_seconds(doc.live_timeline.time()));
         }
         else if (doc.scope.capture.history().empty())
         {
@@ -1801,6 +1800,7 @@ namespace piper::studio
         doc.scope.readers.clear();
         doc.engine.reset();
         doc.engine_built_revision = 0;
+        doc.live_timeline.set_paused(false, wall_now());
     }
 
     bool MainWindow::apply_live_profile(Document& doc)
@@ -1878,22 +1878,7 @@ namespace piper::studio
         uint64_t const due = timeline.due_ticks(wall_now());
         for (uint64_t i = 0; i < due; ++i)
         {
-            timeline.advance();
-            uint64_t fired = 0;
-            unsigned bit   = 0;
-            for (auto const& stage : doc.engine->stages())
-            {
-                if (timeline.fires(stage.name))
-                {
-                    doc.engine->tick(stage);
-                    if (bit < 64)
-                    {
-                        fired |= uint64_t{ 1 } << bit;
-                    }
-                }
-                ++bit;
-            }
-            scope::record(doc.scope, to_seconds(timeline.time()), fired);
+            run_base_tick(*doc.engine, timeline, doc.scope);
         }
     }
 

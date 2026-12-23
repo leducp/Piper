@@ -105,6 +105,8 @@ fits the view; press `M` over the canvas to hide or show it.
    **Ctrl+S**.
    Run is greyed while the pipeline has errors, or holds a node type the studio
    has no step for; hover it to see why.
+   **Pause** (`F6`) holds the run with its state; **Step** (`F10`) then runs one
+   base tick, and only the stages due on it. **Resume** goes on from there.
 
 ## Check the problems
 

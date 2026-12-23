@@ -5,6 +5,8 @@
 #include <string_view>
 #include <vector>
 
+#include "piper/app/live_timeline.h"
+#include "piper/app/scope.h"
 #include "piper/diagnostic.h"
 #include "piper/engine/engine.h"
 #include "piper/graph.h"
@@ -15,6 +17,9 @@ namespace piper::studio
     // success; otherwise why it failed, and the engine must be rebuilt
     // before it runs that profile.
     std::string activate_profile(piper::engine::Engine& engine, std::string_view profile);
+
+    // Next base tick: runs the stages due on it, then samples the scope.
+    void run_base_tick(piper::engine::Engine& engine, LiveTimeline& timeline, scope::Scope& scope);
 
     // What stopped the build, as problems of the graph. A cycle names its wire
     // and the pin that wire feeds; the others name no wire.

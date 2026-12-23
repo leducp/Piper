@@ -185,3 +185,21 @@ TEST(LiveEngine, OneErrorPerPin)
     EXPECT_EQ(problems[2].node_id, 2u);
     EXPECT_EQ(problems[3].node_id, piper::invalid_node_id);
 }
+
+TEST(LiveEngine, BaseTickRunsTheStagesDueAndRecords)
+{
+    TrapPipeline p;
+    ASSERT_TRUE(p.engine.build(p.graph, p.steps).ok);
+    piper::studio::LiveTimeline timeline{ 1 };
+    timeline.set_timing("control", { 3, 0 });
+    piper::studio::scope::Scope scope;
+    scope.capture.restart({}, { "control" });
+    for (int i = 0; i < 4; ++i)
+    {
+        run_base_tick(p.engine, timeline, scope);
+    }
+    EXPECT_EQ(p.step->ticks, 2);
+    EXPECT_EQ(timeline.ticks(), 4u);
+    EXPECT_EQ(scope.capture.history().fired, (std::vector<uint64_t>{ 1, 0, 0, 1 }));
+    EXPECT_DOUBLE_EQ(scope.capture.history().time.back(), 0.004);
+}
