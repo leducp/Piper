@@ -52,11 +52,9 @@ Five roles, declared in `AttributeSpec::Role`:
   inspector (PID gains, default sample rate, etc.). Members are not
   link endpoints.
 - `ExternalInput` -- a value written by the host process. The
-  attribute's value is its external name, used with
-  `Engine::input<T>(name)`.
-- `ExternalOutput` -- a value read by the host process through
-  `Engine::output<T>(name)`, the name again being the attribute's
-  value.
+  attribute's value is its [external name](engine.md#external-io).
+- `ExternalOutput` -- a value read by the host process, by its external
+  name too.
 
 `is_pin(role)` (Input/Output) and `is_external(role)` (the two
 external roles) in `piper/attribute.h` classify them. Only pins are
@@ -76,10 +74,6 @@ Two ways to attach a stage:
 - **Node-level** -- `Node::stage` applies to every pin by default.
 - **Per-pin override** -- `Attribute::stages` lists the stages this
   pin is live in. Empty list = inherit `Node::stage`.
-
-V2 is permissive: `Node::stage` and `Attribute::stages` may reference
-a stage name not present in `graph.stages`. Such references surface as
-`UnknownStageReference` diagnostics on load; the data is preserved.
 
 ## Profiles and modes
 
@@ -198,15 +192,6 @@ nt.category = "my_project/hal/motor";   // Add node > my_project > hal > motor
 
 An empty `category` puts the type at the menu root.
 
-## Drift detection
-
-When a graph saved against an older registry is loaded against a newer
-one (or vice versa), `v2::deserialize` walks every saved attribute
-against the current spec and emits diagnostics:
-
-- `AttributeMissing` -- saved attribute is no longer in the spec.
-- `AttributeAdded`   -- spec has an attribute the saved graph doesn't.
-- `AttributeDrift`   -- same name, different `data_type` or `role`.
-
-The graph still loads with verbatim saved data; the editor surfaces
-the diagnostics in a problems panel for the user to address.
+A graph saved before a type changed still loads as saved. The loader reports the
+difference as `AttributeMissing`, `AttributeAdded` or `AttributeDrift`
+([diagnostic kinds](v2_format.md#diagnostic-kinds)).

@@ -119,7 +119,7 @@ in, what comes out, and which settings you want to tune from the Inspector.
 Then write the calculation and give the type its own name.
 
 For more detail, see the [node pack format](v2_format.md#registry-catalog-format)
-and [host inputs and outputs](architecture.md#external-io).
+and [host inputs and outputs](engine.md#external-io).
 
 ## Use Piper from your own project
 

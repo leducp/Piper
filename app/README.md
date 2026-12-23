@@ -55,35 +55,5 @@ reported in the log, as are metrics out of range (e.g.
 `disabled_alpha` outside 0 to 1, a negative padding), which keep
 their default.
 
-## Examples
-
-- `examples/filter_demo/` -- low-pass filter pipeline.
-- `examples/am_radio/` -- AM modulator + receiver chain.
-- `examples/pid_demo/` -- PID loop with three gain profiles.
-- `examples/multi_rate_demo/` -- jittery 50 Hz sensor resampled at 1 kHz.
-- `examples/signals/` -- tour of the built-in generators, editor only.
-- `examples/motor_control_dual_jacobian/` -- two-channel motor
-  control with cross-stage feedback, to look at only
-  ([walkthrough](../docs/motor_control_walkthrough.md)).
-
-The first four have a runner binary and a plot script; see their READMEs.
-
-## Architecture
-
-```
-        canvas events                edit commands
-piper-editor (app/) ----------> CommandStack ----> piper::Graph
-       ^                                                |
-       |                                                |
-       +-- PiperCanvasGraph adapter (mirror) <----------+
-                  ^
-                  |
-           piper::canvas::Editor (rendering, selection, drag)
-```
-
-- The canvas framework is **type-agnostic**: it knows about pins,
-  nodes, links, and `type_tag` equality. Every domain rule
-  (Connect verdicts, mode/stage dimming, type colors) is host
-  policy injected through `PiperCanvasGraph`.
-- The host (this binary) bridges canvas events into `core`
-  commands so the canvas and the panels share one undo stack.
+[Architecture](../docs/architecture.md#pull-then-push-rendering) describes how
+the canvas, the commands and the graph fit together.

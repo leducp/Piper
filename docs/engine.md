@@ -143,17 +143,11 @@ producer never ran since the step was created.
 The third row is what lets stages run at different rates without any
 buffering: a step on a stage ticked at 1 kHz reads the latest value of a
 producer on a stage ticked at 50 Hz. With
-[`pin_active`](architecture.md#time-and-multi-rate-steps), a step can
+[`pin_active`](#time-and-multi-rate-steps), a step can
 tell which of its inputs the current tick is about. A tick of an event
 stage means new data only because the host ticks that stage when data
 arrives; to detect fresh data from the data itself, the producer must
 publish a timestamp or a sequence number.
-
-External I/O uses the same storage. `Engine::input<T>(name)` and
-`Engine::output<T>(name)` return a pointer to the step's own field:
-resolve them once after `build()`, then read and write through the
-pointer between ticks. `Engine::output<T>(node_id, pin)` does the same for
-any output pin, named outside or not.
 
 Every pointer and reference the build hands out is valid until the next
 `build()`, which recreates the steps.
@@ -186,8 +180,82 @@ the name as given. Each call still hashes the name, and `input()` and
 and checks for null, and its type was checked when the link was wired.
 The built-in steps read their inputs through handles.
 
-`build()` and `set_profile()` are the only calls that change modes or
-member values; ticking never does.
+## External I/O
+
+A step exposes a value to the host with an attribute whose role is
+`ExternalInput` or `ExternalOutput`. The attribute's value is the external name,
+chosen in the pipeline, and the step backs it with a field of its own, as it
+does for an output pin:
+
+| Role             | Step declaration (in `declare_io`)       | Host access                                         |
+|---               |---                                       |---                                                  |
+| `ExternalInput`  | `declare_external_input(name, field)`    | `result<T*> Engine::input<T>(external_name)`        |
+| `ExternalOutput` | `declare_external_output(name, field)`   | `result<T const*> Engine::output<T>(external_name)` |
+
+The host's pointer is the step's field: resolve it once after `build()`, then
+read or write through it between ticks. An unknown name is
+`EngineError::UnknownExternal`, another `T` is `EngineError::WrongType`.
+`Engine::output<T>(node_id, pin)` gives the same access to any output pin.
+
+An external input or output without a name builds and runs; the host just cannot
+reach it. External attributes are never linked and have no stage. The built-in
+`external_input<T>` and `external_output<T>` nodes use this same contract, and a
+step of your own can too.
+
+## Profiles and modes
+
+`Engine::set_profile("name")` switches the whole pipeline. Each step whose mode
+changes gets that mode's member values (the default, or the mode's override),
+then `on_mode_change()`, where it reads them with `member()`. An unknown name is
+`EngineError::UnknownProfile` and changes nothing. When `on_mode_change()` fails,
+the host gets its error (or its exception), and the engine stops until the next
+`build()`. Ticking never changes a mode or a member value.
+
+The engine acts on one mode only, `"disable"`: it skips the step, without calling
+`on_mode_change()`. The step decides what every other mode means, by reading
+`current_mode()`. `current_profile()` tells the steps of a pipeline which
+profile is active. Both return a `HashedString`, like the stage `compute()`
+receives: comparing it with a literal compares two 64-bit hashes.
+
+```cpp
+std::error_code compute(HashedString) override
+{
+    if (current_mode() == "loose")
+    {
+        ...
+    }
+    return {};
+}
+```
+
+## Time and multi-rate steps
+
+`Step::now()` gives the engine's time as `std::chrono::nanoseconds`. The clock is
+`monotonic_now()` unless the host installs another with
+`Engine::set_clock()`: `since_unix_epoch()` when producers stamp their
+data with a synchronized wall clock, or a simulated clock for replay and
+tests. Timestamps a producer attaches to its data must come from the
+same clock.
+
+Keep absolute times in integer nanoseconds and convert only differences
+to seconds (`seconds_f`, a `double` duration): a `double` second count
+since a distant epoch cannot represent nanoseconds (about 0.2 us of
+resolution since 1970).
+
+A step active on several stages can ask which of its pins a tick is
+about with `Step::pin_active(pin, stage)`. Staging an input pin on an
+event stage (ticked when new data arrives) and the output on a periodic
+stage lets one step reset on each sample and resample in between, with
+no stage name written in the step: the built-in `alpha_beta` does so in
+`examples/multi_rate_demo/`.
+
+## Errors
+
+An engine or graph call that can fail returns a `piper::result<T>` (a
+`std::expected<T, std::error_code>`) when it has a value to give, a
+`std::error_code` when it has none. It reports and nothing else; whether
+the error matters is up to the caller. `GraphError` and `EngineError` codes
+compare equal to the matching `std::errc` and keep a message of their own.
 
 ## Hardware steps in several engines
 

@@ -69,36 +69,8 @@ stack.push(std::make_unique<piper::MoveNodeCommand>(sin_id, piper::Point{ 100, 0
 stack.undo(g);
 ```
 
-## V2 file format
+## See also
 
-See `docs/v2_format.md` for the authoritative schema reference (graph
-files and registry catalog files).
-
-## Adding a new builtin node type
-
-Edit `core/src/builtin_nodes.cc`:
-
-```cpp
-NodeType nt;
-nt.type     = "my_node";
-nt.category = "filter";
-nt.help     = "What my_node does";
-nt.attributes = {
-    { "in",     "float", AttributeSpec::Role::Input,  "" },
-    { "param",  "float", AttributeSpec::Role::Member, "1.0" },
-    { "out",    "float", AttributeSpec::Role::Output, "" },
-};
-reg.add("my_library", nt);
-```
-
-For external engines that ship their own catalog, see
-`v2::serialize_registry` / `v2::deserialize_registry` --
-`docs/v2_format.md` documents the registry JSON schema.
-
-## Tests
-
-Built and run as part of the standard test suite:
-- `cmake --build build`
-- `cd build && ctest`
-
-Test executable is `build/tests/core/piper_core_test`.
+- [V2 file format](../docs/v2_format.md) -- graph files and registry catalogs.
+- [Type system](../docs/type_system.md) -- type tags, the built-in node types,
+  how to add one.

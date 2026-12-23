@@ -146,10 +146,9 @@ A member with values per mode:
 
 An attribute with role `"external_input"` or `"external_output"` is
 host-facing I/O rather than a pin. Its `value` is the **external
-name** the host process uses to reach it
-(`Engine::input<T>(name)` / `Engine::output<T>(name)`); `data_type`
-is the C++ type behind it. A node type may declare any number of
-them.
+name** the [host process](engine.md#external-io) uses to reach it;
+`data_type` is the C++ type behind it. A node type may declare any
+number of them.
 
 ```json
 { "name": "cmd",   "data_type": "float", "role": "external_input",  "value": "joint0.cmd" }
@@ -200,16 +199,10 @@ attribute is still loaded verbatim.
 | `to`        | object  | yes      | Input endpoint. Same shape. |
 | `data_type` | string  | optional | Snapshot of the link's data type at creation. Empty allowed but discouraged. |
 
-Diagnostics:
-
-- `LinkOrphanedNode`: an endpoint is neither a node nor a label. The
-  link is dropped.
-- `LinkOrphanedAttribute`: endpoint's `attr` is not present on the
-  resolved node or label. The link is dropped.
-- `LinkTypeMismatch`: `data_type` differs from either endpoint's
-  current `data_type`, or endpoints disagree. The link is **kept** so
-  that the user can re-route it. A link that ends on a label is not
-  checked.
+A link whose endpoint does not exist is dropped. A link whose types disagree is
+**kept** so that the user can re-route it. Both are reported
+([diagnostic kinds](#diagnostic-kinds)). A label has no type, so nothing is
+checked on its links.
 
 An input takes one link. The editor refuses a second one, but the loader
 does not report it: the last link listed in the file is the one the engine
@@ -230,19 +223,14 @@ reads.
 | `color` | string | optional | `"#RRGGBBAA"`. Defaults to the next free palette colour. |
 
 Stage references in `Node.stage` and `Attribute.stages` use this
-`name` as the foreign key. If a referenced stage is not in `stages[]`,
-an `UnknownStageReference` diagnostic fires; the verbatim string is
-preserved on disk and in memory.
-
-Stages are NOT cascaded on remove -- V2 is permissive: deleted stages
-leave dangling references that surface as diagnostics on next load.
+`name` as the foreign key. Removing a stage does not touch them: a reference
+to a stage that is not in `stages[]` is preserved, and reported as
+`UnknownStageReference` on load.
 
 ## Profile
 
-A **profile** selects a **mode** for each node in the pipeline. Valid
-selections are the node's modes and the reserved `"disable"` mode. A node
-starts with the modes declared by its type or with `"enable"` if its type
-declares none. Users can add modes to individual nodes in the Inspector.
+A **profile** selects a **mode** for each node in the pipeline: one of the
+node's modes, or the reserved `"disable"`.
 
 ```json
 {
@@ -257,22 +245,13 @@ declares none. Users can add modes to individual nodes in the Inspector.
 | Field      | Type   | Required | Notes |
 |---         |---     |---       |---    |
 | `name`     | string | yes      | Unique within `profiles`. |
-| `per_node` | array  | optional | Each entry is `{node: NodeId, mode: string}`. A node without an entry has an empty mode; `piper::check_profile_modes()` reports it as `MissingMode`. |
+| `per_node` | array  | optional | Each entry is `{node: ID, mode: string}`. A node without an entry has an empty mode. |
 
-The default profile is named at the top level (`"default_profile": "..."`),
-not inside the profile entry. A file without `profiles` loads with a
-single `default` profile giving every node its first mode.
+A file without `profiles` loads with a single `default` profile giving every
+node its first mode.
 
-`per_node` is keyed by `NodeId`, NOT by `Node::name`. Renaming a node
+`per_node` is keyed by node ID, NOT by name. Renaming a node
 does not break profile entries.
-
-The loader preserves mode names as written. `piper::check_profile_modes()`
-reports a selection outside the node's available modes as `UnknownMode`.
-The editor dims nodes in `"disable"` and uses `Theme::mode_colors` or a pastel
-hue derived from the mode name for other modes.
-
-If a `per_node` entry references a `node` not in the graph, an
-`OrphanProfileReference` diagnostic fires; the entry is preserved.
 
 ## Label
 
@@ -345,8 +324,8 @@ A rectangle with text, drawn behind the graph. It plays no part in the run.
 | `DefaultProfileRepaired`   | `default_profile` is absent or names a profile not in `profiles[]`; the first profile becomes the default. |
 | `LabelClusterRepaired`     | Labels of one name had several colors; they take the color of the first. |
 
-The loader does not check the modes a profile selects:
-`piper::check_profile_modes()` does, with the kinds `UnknownMode` (a mode the
+The loader keeps the modes a profile selects as written:
+`piper::check_profile_modes()` checks them, with the kinds `UnknownMode` (a mode the
 node does not have) and `MissingMode` (a node without an entry).
 
 The editor adds its own lints with the kinds `NodeWithoutStage`,
