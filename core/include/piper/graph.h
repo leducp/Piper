@@ -181,15 +181,13 @@ namespace piper
         // Returns nullptr if not found.
         Node* find_node_mut(NodeId id);
 
-        // Forces the next-id counters past the given values. Used by
-        // deserialize after loading a graph with sparse / non-monotonic ids.
-        void reserve_ids_above(NodeId max_node_id, LinkId max_link_id);
-        void reserve_annotation_id_above(AnnotationId id);
+        // UnknownNode or UnknownAttribute when a link cannot end on `ref`: an
+        // attribute of a node, or label_pin_name of a label.
+        std::error_code check_pin(PinRef const& ref) const;
 
     private:
         // The attribute, to edit in place.
         result<Attribute*> attribute(NodeId id, std::string_view name);
-        std::error_code check_pin(PinRef const& ref) const;
 
         std::vector<Node>                  nodes_;
         std::vector<Link>                  links_;
@@ -208,6 +206,9 @@ namespace piper
 
     // nullptr when no stage has this name.
     Stage const* find_stage(Graph const& graph, std::string_view name);
+
+    // nullptr when there is no such node or attribute.
+    Attribute const* find_attribute(Graph const& graph, NodeId node, std::string_view name);
 
     // True when the node's home stage or one of its pin stages is declared on
     // the graph; the engine never runs any other node.

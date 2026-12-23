@@ -287,47 +287,6 @@ TEST(SerializeV2, RoundTripPreservesLabels)
     EXPECT_EQ(lb->name, "tap");
 }
 
-TEST(SerializeV2, MigratesOldLabelNodes)
-{
-    auto registry = default_registry();
-    // V1-ish: labels were Node entries with type "label_in"/"label_out"
-    // and a "name" Member attribute.
-    std::string const json = R"({
-        "version": 2,
-        "pipelines": [{
-            "name": "main",
-            "nodes": [
-                { "id": 7, "type": "label_in",  "name": "Aold", "stage": "",
-                  "pos": [10, 20],
-                  "attrs": [{ "name": "name", "data_type": "string",
-                              "role": "member", "value": "tap" }] },
-                { "id": 8, "type": "label_out", "name": "Bold", "stage": "",
-                  "pos": [30, 40],
-                  "attrs": [{ "name": "name", "data_type": "string",
-                              "role": "member", "value": "tap" }] }
-            ],
-            "links": [],
-            "stages": [],
-            "profiles": []
-        }]
-    })";
-
-    auto bundle = v2::deserialize_bundle(json, registry);
-    ASSERT_EQ(bundle.pipelines.size(), 1u);
-    auto const& g = bundle.pipelines.front().graph;
-    EXPECT_TRUE(g.nodes().empty());
-    ASSERT_EQ(g.labels().size(), 2u);
-
-    Label const* a = g.find_label(7);
-    Label const* b = g.find_label(8);
-    ASSERT_NE(a, nullptr);
-    ASSERT_NE(b, nullptr);
-    EXPECT_EQ(a->kind, LabelKind::In);
-    EXPECT_EQ(a->name, "tap");
-    EXPECT_EQ(b->kind, LabelKind::Out);
-    EXPECT_EQ(b->name, "tap");
-}
-
 TEST(SerializeV2, EmptyGraphRoundTrips)
 {
     Graph empty_graph;

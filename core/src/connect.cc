@@ -10,24 +10,9 @@ namespace piper
                                 PinRef const& to,
                                 TypeCheck const& tc)
     {
-        Node const* from_node = g.find_node(from.node);
-        if (from_node == nullptr)
-        {
-            return Connect::UnknownPin;
-        }
-        Node const* to_node = g.find_node(to.node);
-        if (to_node == nullptr)
-        {
-            return Connect::UnknownPin;
-        }
-
-        Attribute const* from_attr = from_node->find_attr(from.attr);
-        if (from_attr == nullptr)
-        {
-            return Connect::UnknownPin;
-        }
-        Attribute const* to_attr = to_node->find_attr(to.attr);
-        if (to_attr == nullptr)
+        Attribute const* from_attr = find_attribute(g, from.node, from.attr);
+        Attribute const* to_attr   = find_attribute(g, to.node, to.attr);
+        if (from_attr == nullptr or to_attr == nullptr)
         {
             return Connect::UnknownPin;
         }

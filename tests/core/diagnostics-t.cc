@@ -106,7 +106,7 @@ TEST(LoadDiagnostic, LinkOrphanedAttribute)
 
     // Hand-built JSON with a link referencing an attr that doesn't exist.
     std::string text = R"({
-        "version": 2,
+        "version": 3, "pipelines": [{
         "nodes": [
             {
                 "id": 1, "type": "Simple", "name": "a", "stage": "", "pos": [0, 0],
@@ -133,7 +133,7 @@ TEST(LoadDiagnostic, LinkOrphanedAttribute)
         ],
         "stages": [],
         "profiles": []
-    })";
+    }]})";
 
     auto loaded = v2::deserialize(text, r);
     EXPECT_TRUE(any_of_kind(loaded.diagnostics, Diagnostic::Kind::LinkOrphanedAttribute));
@@ -146,7 +146,7 @@ TEST(LoadDiagnostic, LinkOrphanedNode)
     r.add(simple);
 
     std::string text = R"({
-        "version": 2,
+        "version": 3, "pipelines": [{
         "nodes": [
             {
                 "id": 1, "type": "Simple", "name": "a", "stage": "", "pos": [0, 0],
@@ -165,7 +165,7 @@ TEST(LoadDiagnostic, LinkOrphanedNode)
         ],
         "stages": [],
         "profiles": []
-    })";
+    }]})";
 
     auto loaded = v2::deserialize(text, r);
     EXPECT_TRUE(any_of_kind(loaded.diagnostics, Diagnostic::Kind::LinkOrphanedNode));
@@ -179,7 +179,7 @@ TEST(LoadDiagnostic, LinkTypeMismatch)
 
     // Link declares "double" but endpoints are both "float".
     std::string text = R"({
-        "version": 2,
+        "version": 3, "pipelines": [{
         "nodes": [
             {
                 "id": 1, "type": "Simple", "name": "a", "stage": "", "pos": [0, 0],
@@ -200,7 +200,7 @@ TEST(LoadDiagnostic, LinkTypeMismatch)
         ],
         "stages": [],
         "profiles": []
-    })";
+    }]})";
 
     auto loaded = v2::deserialize(text, r);
     EXPECT_TRUE(any_of_kind(loaded.diagnostics, Diagnostic::Kind::LinkTypeMismatch));
@@ -213,7 +213,7 @@ TEST(LoadDiagnostic, OrphanProfileReference)
     r.add(simple);
 
     std::string text = R"({
-        "version": 2,
+        "version": 3, "pipelines": [{
         "nodes": [
             {
                 "id": 1, "type": "Simple", "name": "a", "stage": "", "pos": [0, 0],
@@ -229,7 +229,7 @@ TEST(LoadDiagnostic, OrphanProfileReference)
                 "per_node": [{"node": 9999, "mode": "enable"}]
             }
         ]
-    })";
+    }]})";
 
     auto loaded = v2::deserialize(text, r);
     EXPECT_TRUE(any_of_kind(loaded.diagnostics, Diagnostic::Kind::OrphanProfileReference));
@@ -242,7 +242,7 @@ TEST(LoadDiagnostic, UnknownStageReferenceFromNode)
     r.add(simple);
 
     std::string text = R"({
-        "version": 2,
+        "version": 3, "pipelines": [{
         "nodes": [
             {
                 "id": 1, "type": "Simple", "name": "a", "stage": "ghost_stage",
@@ -252,7 +252,7 @@ TEST(LoadDiagnostic, UnknownStageReferenceFromNode)
         "links": [],
         "stages": [],
         "profiles": []
-    })";
+    }]})";
 
     auto loaded = v2::deserialize(text, r);
     EXPECT_TRUE(any_of_kind(loaded.diagnostics, Diagnostic::Kind::UnknownStageReference));
@@ -265,7 +265,7 @@ TEST(LoadDiagnostic, UnknownStageReferenceFromAttribute)
     r.add(simple);
 
     std::string text = R"({
-        "version": 2,
+        "version": 3, "pipelines": [{
         "nodes": [
             {
                 "id": 1, "type": "Simple", "name": "a", "stage": "control",
@@ -279,7 +279,7 @@ TEST(LoadDiagnostic, UnknownStageReferenceFromAttribute)
         "links": [],
         "stages": [{"name": "control", "color": "#FF0000FF"}],
         "profiles": []
-    })";
+    }]})";
 
     auto loaded = v2::deserialize(text, r);
     EXPECT_TRUE(any_of_kind(loaded.diagnostics, Diagnostic::Kind::UnknownStageReference));
@@ -292,7 +292,7 @@ TEST(LoadDiagnostic, DuplicateNodeId)
     r.add(simple);
 
     std::string text = R"({
-        "version": 2,
+        "version": 3, "pipelines": [{
         "nodes": [
             {"id": 1, "type": "Simple", "name": "a", "stage": "", "pos": [0,0], "attrs": []},
             {"id": 1, "type": "Simple", "name": "b", "stage": "", "pos": [0,0], "attrs": []}
@@ -300,7 +300,7 @@ TEST(LoadDiagnostic, DuplicateNodeId)
         "links": [],
         "stages": [],
         "profiles": []
-    })";
+    }]})";
 
     auto loaded = v2::deserialize(text, r);
     EXPECT_TRUE(any_of_kind(loaded.diagnostics, Diagnostic::Kind::DuplicateNodeId));
@@ -321,7 +321,7 @@ TEST(LoadDiagnostic, AttributeAdded)
     r.add(extended);
 
     std::string text = R"({
-        "version": 2,
+        "version": 3, "pipelines": [{
         "nodes": [
             {
                 "id": 1, "type": "Simple", "name": "n", "stage": "", "pos": [0, 0],
@@ -334,7 +334,7 @@ TEST(LoadDiagnostic, AttributeAdded)
         "links": [],
         "stages": [],
         "profiles": []
-    })";
+    }]})";
 
     auto loaded = v2::deserialize(text, r);
     EXPECT_TRUE(any_of_kind(loaded.diagnostics, Diagnostic::Kind::AttributeAdded));
@@ -347,14 +347,14 @@ TEST(LoadDiagnostic, MalformedPosFiresSchemaError)
     r.add(simple);
 
     std::string text = R"({
-        "version": 2,
+        "version": 3, "pipelines": [{
         "nodes": [
             {"id": 1, "type": "Simple", "name": "n", "stage": "", "pos": [320], "attrs": []}
         ],
         "links": [],
         "stages": [],
         "profiles": []
-    })";
+    }]})";
 
     auto loaded = v2::deserialize(text, r);
     EXPECT_TRUE(any_of_kind(loaded.diagnostics, Diagnostic::Kind::SchemaError));
@@ -372,7 +372,7 @@ TEST(LoadDiagnostic, LinkTypeMismatchStillInsertsLink)
     r.add(simple);
 
     std::string text = R"({
-        "version": 2,
+        "version": 3, "pipelines": [{
         "nodes": [
             {"id": 1, "type": "Simple", "name": "a", "stage": "", "pos": [0, 0],
              "attrs": [{"name": "out", "data_type": "float", "role": "output"}]},
@@ -385,7 +385,7 @@ TEST(LoadDiagnostic, LinkTypeMismatchStillInsertsLink)
         ],
         "stages": [],
         "profiles": []
-    })";
+    }]})";
 
     auto loaded = v2::deserialize(text, r);
     EXPECT_TRUE(any_of_kind(loaded.diagnostics, Diagnostic::Kind::LinkTypeMismatch));
@@ -396,12 +396,12 @@ TEST(LoadDiagnostic, SchemaErrorOnMissingNodeFields)
 {
     NodeRegistry r;
     std::string text = R"({
-        "version": 2,
+        "version": 3, "pipelines": [{
         "nodes": [{"name": "noid"}],
         "links": [],
         "stages": [],
         "profiles": []
-    })";
+    }]})";
 
     auto loaded = v2::deserialize(text, r);
     EXPECT_TRUE(any_of_kind(loaded.diagnostics, Diagnostic::Kind::SchemaError));
@@ -433,7 +433,7 @@ TEST(LoadDiagnostic, MutateAndSavePreservesDriftReferences)
 
     // First load: a graph that references a stage not in stages[].
     std::string text_v1 = R"({
-        "version": 2,
+        "version": 3, "pipelines": [{
         "nodes": [
             {"id": 1, "type": "Simple", "name": "a", "stage": "ghost",
              "pos": [0, 0], "attrs": [
@@ -443,7 +443,7 @@ TEST(LoadDiagnostic, MutateAndSavePreservesDriftReferences)
         "links": [],
         "stages": [],
         "profiles": []
-    })";
+    }]})";
 
     auto first_load = v2::deserialize(text_v1, r);
     EXPECT_TRUE(any_of_kind(first_load.diagnostics, Diagnostic::Kind::UnknownStageReference));
