@@ -3,6 +3,7 @@ find_package(nlohmann_json REQUIRED)
 # The editor is an executable: build the units under test from source.
 add_executable(piper_app_test
     actions-t.cc
+    canvas_input-t.cc
     live_engine-t.cc
     live_timeline-t.cc
     load_diagnostics-t.cc
@@ -23,6 +24,7 @@ add_executable(piper_app_test
     ${CMAKE_SOURCE_DIR}/app/live_timeline.cc
     ${CMAKE_SOURCE_DIR}/app/load_diagnostics.cc
     ${CMAKE_SOURCE_DIR}/app/map_view.cc
+    ${CMAKE_SOURCE_DIR}/app/minimap.cc
     ${CMAKE_SOURCE_DIR}/app/probe_overlay.cc
     ${CMAKE_SOURCE_DIR}/app/probes.cc
     ${CMAKE_SOURCE_DIR}/app/problem_fix.cc

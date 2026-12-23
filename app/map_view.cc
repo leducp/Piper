@@ -21,6 +21,11 @@ namespace piper::studio
         return r;
     }
 
+    Point nearest(Box const& box, Point p)
+    {
+        return Point{ std::clamp(p.x, box.min.x, box.max.x), std::clamp(p.y, box.min.y, box.max.y) };
+    }
+
     Point MapTransform::to_map(Point canvas) const
     {
         return Point{ offset.x + canvas.x * scale, offset.y + canvas.y * scale };

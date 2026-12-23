@@ -297,13 +297,16 @@ namespace piper::canvas
                 cursor_canvas.y - drag_start_canvas_.y,
             };
             drag_delta_ = raw_delta;
+            float const screen_dx    = raw_delta.x * transform_.zoom;
+            float const screen_dy    = raw_delta.y * transform_.zoom;
+            bool const  moved_enough = screen_dx * screen_dx + screen_dy * screen_dy > 16.0f;
 
             // Snap the lead node's final position to the absolute
             // grid (round((lead_start + raw_delta) / g)). The other
             // selected nodes inherit the same delta so the cluster
             // shifts as one and the lead lands on grid regardless of
             // its starting offset.
-            if (style_.snap_to_grid and style_.grid_spacing > 0.0f)
+            if (moved_enough and style_.snap_to_grid and style_.grid_spacing > 0.0f)
             {
                 float const g = style_.grid_spacing;
                 ImVec2 const naive_final{
@@ -322,11 +325,7 @@ namespace piper::canvas
 
             if (ImGui::IsMouseReleased(ImGuiMouseButton_Left))
             {
-                float const screen_dx     = drag_delta_.x * transform_.zoom;
-                float const screen_dy     = drag_delta_.y * transform_.zoom;
-                bool  const moved_enough  = screen_dx * screen_dx + screen_dy * screen_dy > 16.0f;
-
-                if (moved_enough)
+                if (moved_enough and (drag_delta_.x != 0.0f or drag_delta_.y != 0.0f))
                 {
                     for (auto const& entry : drag_start_positions_)
                     {
@@ -360,6 +359,14 @@ namespace piper::canvas
     {
         auto const& nodes = source_.nodes();
         bool selection_changed = false;
+        // The release happened while the canvas was not drawn.
+        if (box_selecting_
+            and not ImGui::IsMouseDown(ImGuiMouseButton_Left)
+            and not ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+        {
+            box_selecting_ = false;
+            box_select_base_.clear();
+        }
         if (box_selecting_)
         {
             box_current_canvas_ = cursor_canvas;

@@ -115,22 +115,27 @@ namespace piper::studio
 
         Box const view_map = intersect(t.to_map(view), map);
         Point const mouse{ io.MousePos.x, io.MousePos.y };
+        // The map also covers the view: past the graph, each drag step would scale up the next one.
+        auto const center_on = [&](Point p)
+        {
+            Point const c = nearest(graph, p);
+            doc.editor.center_on(ImVec2{ c.x, c.y });
+        };
         if (ImGui::IsItemActivated() and not view_map.contains(mouse))
         {
-            Point const p = t.to_canvas(mouse);
-            doc.editor.center_on(ImVec2{ p.x, p.y });
+            center_on(t.to_canvas(mouse));
         }
         else if (active and (io.MouseDelta.x != 0.0f or io.MouseDelta.y != 0.0f))
         {
             Point const c = view.centre();
-            doc.editor.center_on(ImVec2{ c.x + io.MouseDelta.x / t.scale, c.y + io.MouseDelta.y / t.scale });
+            center_on(Point{ c.x + io.MouseDelta.x / t.scale, c.y + io.MouseDelta.y / t.scale });
         }
         if (hovered and io.MouseWheel != 0.0f)
         {
-            Point const p = t.to_canvas(mouse);
+            Point const p = nearest(graph, t.to_canvas(mouse));
             if (not view.contains(p))
             {
-                doc.editor.center_on(ImVec2{ p.x, p.y });
+                center_on(p);
             }
             doc.editor.zoom_around(ImVec2{ p.x, p.y }, io.MouseWheel);
         }
