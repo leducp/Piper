@@ -319,9 +319,9 @@ namespace piper::studio
         float const gap = ui::scaled(16.0f);
         // Plain text lines, centred in the frame-high bar, keep dots and pills aligned.
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ImGui::GetStyle().FramePadding.y);
-        if (not doc.loaded_path.empty())
+        if (not doc.file->path.empty())
         {
-            ui::muted(doc.loaded_path.c_str());
+            ui::muted(doc.file->path.c_str());
         }
         else
         {

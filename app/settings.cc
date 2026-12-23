@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include "piper/app/settings.h"
+#include "piper/file.h"
 
 namespace piper::studio
 {
@@ -252,21 +253,7 @@ namespace piper::studio
             merge_pipelines(doc["timing"], *s.timing);
         }
 
-        std::string const tmp = path + ".tmp";
-        {
-            std::ofstream out{tmp};
-            if (not out.is_open())
-            {
-                return std::make_error_code(std::errc::io_error);
-            }
-            out << doc.dump(2) << '\n';
-        }
-        std::filesystem::rename(tmp, path, ec);
-        if (ec)
-        {
-            std::error_code ignored;
-            std::filesystem::remove(tmp, ignored);
-        }
-        return ec;
+        // A path may hold bytes that are not UTF-8.
+        return write_file(path, doc.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) + '\n');
     }
 }

@@ -1,14 +1,12 @@
 #include <cstdio>
 #include <filesystem>
-#include <fstream>
-#include <ios>
-#include <sstream>
-#include <stdexcept>
 #include <string>
+#include <system_error>
 
 #include <argparse/argparse.hpp>
 
 #include "piper/builtin_nodes.h"
+#include "piper/file.h"
 #include "piper/migrate/v1_reader.h"
 #include "piper/registry.h"
 #include "piper/serialize_v2.h"
@@ -17,28 +15,6 @@ namespace fs = std::filesystem;
 
 namespace
 {
-    std::string read_file(fs::path const& path)
-    {
-        std::ifstream in(path, std::ios::binary);
-        if (not in)
-        {
-            throw std::runtime_error("cannot open: " + path.string());
-        }
-        std::stringstream buf;
-        buf << in.rdbuf();
-        return buf.str();
-    }
-
-    void write_file(fs::path const& path, std::string_view data)
-    {
-        std::ofstream out(path, std::ios::binary | std::ios::trunc);
-        if (not out)
-        {
-            throw std::runtime_error("cannot write: " + path.string());
-        }
-        out.write(data.data(), static_cast<std::streamsize>(data.size()));
-    }
-
     fs::path default_output(fs::path const& input)
     {
         fs::path out = input;
@@ -127,6 +103,13 @@ int main(int argc, char* argv[])
             output = raw;
         }
     }
+    std::error_code ec;
+    if (fs::equivalent(input, output, ec))
+    {
+        std::fprintf(stderr, "piper-migrate: the output would overwrite the input %s; choose another with -o\n",
+                     input.string().c_str());
+        return 1;
+    }
     bool const dry_run = cli.get<bool>("--dry-run");
     bool const strict  = cli.get<bool>("--strict");
 
@@ -138,8 +121,14 @@ int main(int argc, char* argv[])
 
     try
     {
-        std::string const v1_json = read_file(input);
-        auto              bundle  = piper::migrate::read_v1(v1_json, registry, opts);
+        piper::result<std::string> const v1_json = piper::read_file(input);
+        if (not v1_json)
+        {
+            std::fprintf(stderr, "piper-migrate: cannot read %s: %s\n",
+                         input.string().c_str(), v1_json.error().message().c_str());
+            return 1;
+        }
+        auto bundle = piper::migrate::read_v1(*v1_json, registry, opts);
 
         std::size_t total_diags     = bundle.diagnostics.size();
         std::size_t critical_diags  = 0;
@@ -190,6 +179,13 @@ int main(int argc, char* argv[])
             return 2;
         }
 
+        if (bundle.pipelines.empty())
+        {
+            std::fprintf(stderr, "piper-migrate: %s holds no V1 pipeline (no output written)\n",
+                         input.string().c_str());
+            return 1;
+        }
+
         if (dry_run)
         {
             std::fprintf(stdout, "piper-migrate: dry-run, %zu pipeline(s), %zu diagnostic(s)\n",
@@ -204,7 +200,12 @@ int main(int argc, char* argv[])
             refs.push_back({ p.name, &p.graph });
         }
         std::string const v2_json = piper::v2::serialize_bundle(refs);
-        write_file(output, v2_json);
+        if (std::error_code const error = piper::write_file(output, v2_json))
+        {
+            std::fprintf(stderr, "piper-migrate: cannot write %s: %s\n",
+                         output.string().c_str(), error.message().c_str());
+            return 1;
+        }
         std::fprintf(stdout, "piper-migrate: wrote %s (%zu pipeline(s))\n",
                      output.string().c_str(), bundle.pipelines.size());
         return 0;

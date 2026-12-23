@@ -58,7 +58,8 @@ add_custom_command(
     VERBATIM
 )
 
-add_executable(piper_editor
+# Everything but main(), for the editor and its tests.
+add_library(piper_studio STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/actions.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/autosave.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/canvas_adapter.cc
@@ -78,7 +79,6 @@ add_executable(piper_editor
     ${CMAKE_CURRENT_SOURCE_DIR}/live_run.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/live_timeline.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/load_diagnostics.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/main.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/main_window.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/map_view.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/minimap.cc
@@ -112,8 +112,8 @@ add_executable(piper_editor
     ${PIPER_PROJECT_LICENSE_CC}
     ${PIPER_BUNDLED_THEME_CC}
 )
-target_include_directories(piper_editor PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(piper_editor PRIVATE
+target_include_directories(piper_studio PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(piper_studio PUBLIC
     piper_canvas
     piper_core
     piper_engine
@@ -122,6 +122,9 @@ target_link_libraries(piper_editor PRIVATE
     nlohmann_json::nlohmann_json
     portable-file-dialogs::portable-file-dialogs
 )
+
+add_executable(piper_editor ${CMAKE_CURRENT_SOURCE_DIR}/main.cc)
+target_link_libraries(piper_editor PRIVATE piper_studio)
 set_target_properties(piper_editor PROPERTIES OUTPUT_NAME piper-editor)
 
 # Wheel scripts land on PATH, so installing the wheel provides the piper-editor command.

@@ -1,3 +1,5 @@
+find_package(nlohmann_json REQUIRED)
+
 add_executable(piper_core_test
     basic-t.cc
     bundle-t.cc
@@ -6,7 +8,9 @@ add_executable(piper_core_test
     diagnostics-t.cc
     errors-t.cc
     example_load-t.cc
+    file-t.cc
     format_pass-t.cc
+    load_recovery-t.cc
     modes-t.cc
     observed-t.cc
     profile_roundtrip-t.cc
@@ -19,6 +23,7 @@ add_executable(piper_core_test
 target_link_libraries(piper_core_test PRIVATE
     piper_core
     piper_test_fixtures
+    nlohmann_json::nlohmann_json
     GTest::gtest
     GTest::gtest_main
 )

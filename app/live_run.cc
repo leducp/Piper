@@ -375,7 +375,7 @@ namespace piper::studio
 
     void MainWindow::export_scope(Document const& doc)
     {
-        std::filesystem::path const start = std::filesystem::path{ dialog_start_dir(doc.loaded_path) } / "scope.csv";
+        std::filesystem::path const start = std::filesystem::path{ dialog_start_dir(doc.file->path) } / "scope.csv";
         std::string const path = pfd::save_file("Export the scope to CSV", start.string(),
                                                 { "CSV", "*.csv", "All files", "*" }).result();
         if (path.empty())

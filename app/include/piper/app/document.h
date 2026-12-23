@@ -79,6 +79,16 @@ namespace piper::studio
         ImVec2                   annotation_drag_start_canvas{0.0f, 0.0f};
     };
 
+    // A file on disk, shared by the tabs that show its pipelines.
+    struct PipelineFile
+    {
+        // Empty until it is saved.
+        std::string              path;
+        // Every pipeline as last saved, in file order, each as a bundle of one:
+        // those without a tab stay in the file.
+        std::vector<std::string> pipelines = std::vector<std::string>(1);
+    };
+
     // One open pipeline. Held inside MainWindow via std::unique_ptr so
     // the address is stable -- the canvas::Editor and PiperCanvasGraph
     // bind references to this Document's `graph` and the shared theme
@@ -103,11 +113,10 @@ namespace piper::studio
         PiperCanvasGraph            adapter;
         canvas::Editor              editor;
 
-        // Empty when the document has never been saved (untitled).
-        std::string                 loaded_path;
+        std::shared_ptr<PipelineFile> file{std::make_shared<PipelineFile>()};
+        // Place in `file->pipelines`.
+        std::size_t                 file_index{0};
         // Name within the bundle file (the JSON `pipelines[i].name`).
-        // When multiple tabs share a `loaded_path`, this disambiguates
-        // them and is preserved on save.
         std::string                 pipeline_name;
         std::vector<NodeId>         selection;
         std::string                 current_stage;
@@ -138,11 +147,12 @@ namespace piper::studio
         // lazily by the host once per dirty cycle, not every frame.
         bool                        lint_dirty = true;
 
-        // Per-session id used as the autosave filename stem. Stable for
-        // the document's lifetime; assigned by MainWindow at construction.
+        // Stable for the document's lifetime; assigned by MainWindow at
+        // construction.
         int                         session_id{0};
-        // Path of this doc's autosave file, or empty if it hasn't been
-        // autosaved yet. Cleared when a clean save deletes the file.
+        // Path of this doc's autosave file (the recovered one after a
+        // recovery), or empty if it hasn't been autosaved yet. Cleared when
+        // a clean save deletes the file.
         std::string                 autosave_path;
         std::chrono::steady_clock::time_point last_autosave_at{};
         // Of the last attempt: a failure that repeats is logged once.
@@ -172,6 +182,17 @@ namespace piper::studio
         // engine's clock.
         LiveTimeline                               live_timeline;
     };
+
+    using Documents = std::vector<std::unique_ptr<Document>>;
+
+    // A document of the file at `path`, however the path is written.
+    Document* find_document(Documents const& documents, std::string const& path);
+
+    // Writes the file of `doc` to `path`: the pipelines with a tab as they are
+    // now, the others as last saved. Every tab of the file moves to `path` and
+    // becomes clean. std::errc::device_or_resource_busy when `path` is another
+    // open file.
+    std::error_code save_document(Documents const& documents, Document const& doc, std::string const& path);
 }
 
 #endif

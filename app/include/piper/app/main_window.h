@@ -20,6 +20,7 @@
 #include "piper/canvas/style.h"
 #include "piper/diagnostic.h"
 #include "piper/registry.h"
+#include "piper/serialize_v2.h"
 
 #include "piper/engine/builtin_steps.h"
 #include "piper/engine/registry.h"
@@ -50,11 +51,11 @@ namespace piper::studio
         // warning or error. Only the UI thread calls this.
         void log(Diagnostic::Severity severity, std::string message);
 
-        // Returns false on a hard load error (missing file / malformed
+        // Fails on a hard load error (missing file / malformed
         // JSON / unsupported version). Soft drift goes to the session log
         // and does not fail the load; what describes the graph stays a
         // problem of the document until an edit resolves it.
-        // The loaded graph appears as a new tab.
+        // Each pipeline of the file gets a tab, unless it has one already.
         std::error_code load_file(std::string const& path);
 
         // Renders the current frame. Call between ImGui::NewFrame
@@ -142,8 +143,18 @@ namespace piper::studio
                          piper::NodeType const& type,
                          ImVec2 const& canvas_pos);
 
-        // Writes the active document to `path` as V2 JSON. Updates the
-        // document's loaded_path on success.
+        // Opens an autosave as unsaved work; its file stays until that work is
+        // saved or discarded.
+        std::error_code recover_autosave(std::string const& path);
+        // Logs why the file cannot be read.
+        result<PipelineFile> read_pipelines(std::string const& path);
+        // A tab for each pipeline of `file` that has none; `source` names the
+        // file in the log.
+        std::error_code open_tabs(std::shared_ptr<PipelineFile> const& file, std::string const& source);
+        void open_pipeline(v2::Pipeline pipeline, std::shared_ptr<PipelineFile> const& file,
+                           std::size_t index, std::string const& source);
+
+        // save_document(), logged, then the settings of every tab of the file.
         std::error_code save_to(Document& doc, std::string const& path);
         // Saves to the document's path, asking for one when it has none.
         // std::errc::operation_canceled when the user picks none.
@@ -300,7 +311,7 @@ namespace piper::studio
         StagesPanel         stages_panel_;
         ProfilesPanel          profiles_panel_;
 
-        std::vector<std::unique_ptr<Document>> documents_;
+        Documents                              documents_;
         int                                    next_session_id_{1};
         std::chrono::steady_clock::time_point  autosave_last_check_{};
         std::vector<std::string>               recent_files_;
