@@ -4,12 +4,14 @@
 #include <cstdio>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <imgui.h>
 
 #include "piper/app/main_window.h"
 #include "piper/app/minimap.h"
+#include "piper/app/ui.h"
 
 namespace piper::studio
 {
@@ -18,24 +20,24 @@ namespace piper::studio
         return static_cast<std::size_t>(severity);
     }
 
-    ImU32 severity_color(Diagnostic::Severity severity)
+    char const* severity_name(Diagnostic::Severity severity)
     {
         switch (severity)
         {
             case Diagnostic::Severity::Error:
             {
-                return IM_COL32(0xF5, 0x7A, 0x7A, 0xFF);
+                return "error";
             }
             case Diagnostic::Severity::Warning:
             {
-                return IM_COL32(0xEA, 0x90, 0x12, 0xFF);
+                return "warning";
             }
             case Diagnostic::Severity::Info:
             {
-                return IM_COL32(0x89, 0x8A, 0xC1, 0xFF);
+                return "info";
             }
         }
-        return IM_COL32(0xF5, 0x7A, 0x7A, 0xFF);
+        return "error";
     }
 
     // "1 error", "3 warnings", "2 info".
@@ -90,10 +92,11 @@ namespace piper::studio
     }
 
     // One segment of a toggle group: optional coloured dot, label, then a
-    // muted hint (e.g. the shortcut). Unselected, it takes ImGuiCol_Button.
+    // muted hint (e.g. the shortcut or a count).
     bool segment_button(char const* id, char const* label, char const* hint,
-                        bool selected, ImU32 dot)
+                        bool selected, ImU32 dot, std::string_view reason)
     {
+        ui::Palette const& palette = ui::palette();
         ImGuiStyle const& style = ImGui::GetStyle();
         float const gap    = style.ItemInnerSpacing.x;
         float const line   = ImGui::GetTextLineHeight();
@@ -111,16 +114,30 @@ namespace piper::studio
         ImVec2 const size{ style.FramePadding.x * 2.0f + dot_w + label_size.x + hint_w,
                            ImGui::GetFrameHeight() };
 
+        ImU32 fill       = palette.panel;
+        ImU32 hover      = palette.panel3;
+        ImU32 text       = palette.muted;
+        ImU32 hint_color = palette.dim;
         if (selected)
         {
-            ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+            fill       = palette.accent2;
+            hover      = palette.accent2;
+            text       = IM_COL32(0xFF, 0xFF, 0xFF, 0xFF);
+            hint_color = IM_COL32(0xFF, 0xFF, 0xFF, 0xB0);
         }
+        ImGui::PushStyleColor(ImGuiCol_Button, fill);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hover);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, hover);
+        ui::begin_greyed(reason);
         bool const pressed = ImGui::Button(id, size);
-        if (selected)
-        {
-            ImGui::PopStyleColor();
-        }
+        ui::end_greyed(reason);
+        ImGui::PopStyleColor(3);
 
+        float alpha = 1.0f;
+        if (not reason.empty())
+        {
+            alpha = style.DisabledAlpha;
+        }
         ImDrawList* dl = ImGui::GetWindowDrawList();
         ImVec2 const min = ImGui::GetItemRectMin();
         float x = min.x + style.FramePadding.x;
@@ -128,21 +145,16 @@ namespace piper::studio
         if (dot != 0)
         {
             float const r = line * 0.25f;
-            dl->AddCircleFilled(ImVec2{ x + r, y + line * 0.5f }, r, dot);
+            dl->AddCircleFilled(ImVec2{ x + r, y + line * 0.5f }, r, ImGui::GetColorU32(dot, alpha));
             x += dot_w;
         }
-        dl->AddText(ImVec2{ x, y }, ImGui::GetColorU32(ImGuiCol_Text), label);
+        dl->AddText(ImVec2{ x, y }, ImGui::GetColorU32(text, alpha), label);
         if (hint != nullptr)
         {
             x += label_size.x + gap * 2.0f;
-            ImU32 hint_color = ImGui::GetColorU32(ImGuiCol_TextDisabled);
-            if (selected)
-            {
-                hint_color = ImGui::GetColorU32(ImGuiCol_Text, 0.7f);
-            }
-            dl->AddText(ImVec2{ x, y }, hint_color, hint);
+            dl->AddText(ImVec2{ x, y }, ImGui::GetColorU32(hint_color, alpha), hint);
         }
-        return pressed;
+        return pressed and reason.empty();
     }
 
     // Drag handle between two panels; `direction` is +1 when dragging
@@ -181,9 +193,18 @@ namespace piper::studio
         workspace_ = workspace;
     }
 
-    void MainWindow::toggle_inspector()
+    std::string MainWindow::inspector_blocker() const
     {
         if (workspace_ == Workspace::Check)
+        {
+            return "Check has no inspector";
+        }
+        return {};
+    }
+
+    void MainWindow::toggle_inspector()
+    {
+        if (not inspector_blocker().empty())
         {
             return;
         }
@@ -201,12 +222,32 @@ namespace piper::studio
         doc.editor.center_on(cn);
     }
 
+    std::string MainWindow::run_blocker(Document const& doc) const
+    {
+        std::size_t const errors =
+            count_by_severity(document_problems(doc))[severity_index(Diagnostic::Severity::Error)];
+        if (errors > 0)
+        {
+            return "Fix " + severity_count(Diagnostic::Severity::Error, errors) + " first (Check, F3)";
+        }
+        for (Node const& node : doc.graph.nodes())
+        {
+            if (step_registry_.find(node.type) == nullptr)
+            {
+                return "The studio cannot run '" + node.name + "': no step is built in for type '" + node.type + "'";
+            }
+        }
+        return {};
+    }
+
     void MainWindow::draw_stage_menu(Document& doc)
     {
-        if (ImGui::MenuItem("(all)", nullptr, doc.current_stage.empty()))
+        std::string const stage_reason = stages_blocker(doc);
+        if (ImGui::MenuItem("(all)", nullptr, doc.current_stage.empty(), stage_reason.empty()))
         {
             select_stage(doc, {});
         }
+        ui::reason_tooltip(stage_reason);
         for (auto const& s : doc.graph.stages())
         {
             if (ImGui::MenuItem(s.name.c_str(), nullptr, s.name == doc.current_stage))
@@ -215,18 +256,27 @@ namespace piper::studio
             }
         }
         ImGui::Separator();
-        if (ImGui::MenuItem("Previous stage", "Alt+Left"))
+        if (ImGui::MenuItem("Previous stage", "Alt+Left", false, stage_reason.empty()))
         {
             step_stage(doc, -1);
         }
-        if (ImGui::MenuItem("Next stage", "Alt+Right"))
+        ui::reason_tooltip(stage_reason);
+        if (ImGui::MenuItem("Next stage", "Alt+Right", false, stage_reason.empty()))
         {
             step_stage(doc, 1);
         }
-        if (ImGui::MenuItem("Cycle every 2 s", nullptr, stage_cycle_active_))
+        ui::reason_tooltip(stage_reason);
+        // Stopping the cycle is always allowed.
+        std::string cycle_reason;
+        if (not stage_cycle_active_)
+        {
+            cycle_reason = stage_reason;
+        }
+        if (ImGui::MenuItem("Cycle every 2 s", nullptr, stage_cycle_active_, cycle_reason.empty()))
         {
             toggle_stage_cycle();
         }
+        ui::reason_tooltip(cycle_reason);
     }
 
     void MainWindow::draw_toolbar(Document& doc)
@@ -242,45 +292,41 @@ namespace piper::studio
         Tab const tabs[] = {
             { Workspace::Edit,  "##ws_edit",  "Edit",  "F1", "Edit: canvas, inspector, profiles (F1)" },
             { Workspace::Run,   "##ws_run",   "Run",   "F2", "Run: canvas, stage timing, live inputs and plots (F2)" },
-            { Workspace::Check, "##ws_check", "Check", "F3", "Check: problems by severity (F3)" },
+            { Workspace::Check, "##ws_check", "Check", "F3", "Check: problems by severity and the session log (F3)" },
         };
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
-                            ImVec2{ 1.0f, ImGui::GetStyle().ItemSpacing.y });
-        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
+                            ImVec2{ ui::scaled(2.0f), ImGui::GetStyle().ItemSpacing.y });
         for (auto const& tab : tabs)
         {
-            if (segment_button(tab.id, tab.label, tab.key, workspace_ == tab.workspace, 0))
+            if (segment_button(tab.id, tab.label, tab.key, workspace_ == tab.workspace, 0, {}))
             {
                 set_workspace(tab.workspace);
             }
             ImGui::SetItemTooltip("%s", tab.tip);
             ImGui::SameLine();
         }
-        ImGui::PopStyleColor();
         ImGui::PopStyleVar();
 
         // Engine Run: the only control that starts the pipeline.
-        ImGui::Dummy(ImVec2{ 16.0f * dpi_scale_, 0.0f });
-        ImGui::SameLine();
-        ImVec4 run_color{ 0.16f, 0.52f, 0.30f, 1.0f };
+        ImGui::SameLine(0.0f, ui::scaled(16.0f));
+        ui::Look    run_look  = ui::Look::go;
         char const* run_label = "Run##tb_engine_run";
         char const* run_tip   = "Start the live engine on the base tick";
+        std::string run_reason;
         if (doc.engine_running)
         {
-            run_color = ImVec4{ 0.68f, 0.24f, 0.24f, 1.0f };
+            run_look  = ui::Look::stop;
             run_label = "Stop##tb_engine_run";
             run_tip   = "Stop the live engine";
         }
-        ImGui::PushStyleColor(ImGuiCol_Button, run_color);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
-                              ImVec4{ run_color.x + 0.08f, run_color.y + 0.08f, run_color.z + 0.08f, 1.0f });
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, run_color);
-        if (ImGui::Button(run_label, ImVec2{ 72.0f * dpi_scale_, 0.0f }))
+        else
+        {
+            run_reason = run_blocker(doc);
+        }
+        if (ui::button(run_label, run_look, run_reason, run_tip, ImVec2{ 72.0f * dpi_scale_, 0.0f }))
         {
             toggle_engine_run(doc);
         }
-        ImGui::PopStyleColor(3);
-        ImGui::SetItemTooltip("%s", run_tip);
         if (doc.engine_running)
         {
             ImGui::SameLine();
@@ -289,14 +335,18 @@ namespace piper::studio
                         std::chrono::duration<double>(doc.live_timeline.time()).count());
         }
 
-        ImGui::SameLine();
-        ImGui::Dummy(ImVec2{ 16.0f * dpi_scale_, 0.0f });
-        ImGui::SameLine();
+        ImGui::SameLine(0.0f, ui::scaled(16.0f));
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted("profile");
+        ui::muted("profile");
         ImGui::SameLine();
         ImGui::SetNextItemWidth(140.0f * dpi_scale_);
         ensure_active_profile(doc);
+        std::string profile_reason;
+        if (doc.graph.profiles().empty())
+        {
+            profile_reason = "This pipeline has no profiles";
+        }
+        ui::begin_greyed(profile_reason);
         if (ImGui::BeginCombo("##tb_profile", doc.active_profile.c_str()))
         {
             for (auto const& mp : doc.graph.profiles())
@@ -313,20 +363,22 @@ namespace piper::studio
             }
             ImGui::EndCombo();
         }
+        ui::end_greyed(profile_reason);
 
         // Display stage: only dims the canvas, never runs anything.
-        ImGui::SameLine();
-        ImGui::Dummy(ImVec2{ 16.0f * dpi_scale_, 0.0f });
-        ImGui::SameLine();
         std::string stage_label = "stage: all";
         if (not doc.current_stage.empty())
         {
             stage_label = "stage: " + doc.current_stage;
         }
+        std::string stage_reason = stages_blocker(doc);
         if (stage_cycle_active_)
         {
             stage_label += " (cycle)";
+            stage_reason.clear();
         }
+        ImGui::SameLine(0.0f, ui::scaled(16.0f));
+        ui::begin_greyed(stage_reason);
         bool const open = ImGui::BeginCombo("##tb_stage_menu", stage_label.c_str(),
                                             ImGuiComboFlags_WidthFitPreview | ImGuiComboFlags_HeightLargest);
         if (open)
@@ -334,7 +386,8 @@ namespace piper::studio
             draw_stage_menu(doc);
             ImGui::EndCombo();
         }
-        else
+        ui::end_greyed(stage_reason);
+        if (stage_reason.empty() and not open)
         {
             ImGui::SetItemTooltip("Highlight one stage on the canvas, step or cycle through them (display only)");
         }
@@ -379,7 +432,7 @@ namespace piper::studio
             }
             case Workspace::Check:
             {
-                draw_problems(doc);
+                draw_check_side(doc);
                 break;
             }
         }
@@ -571,13 +624,13 @@ namespace piper::studio
 
     void MainWindow::draw_run_side(Document& doc)
     {
-        ImGui::TextUnformatted("Stages - run order");
+        ImGui::TextUnformatted("Stages");
+        ImGui::SameLine();
+        ui::muted("run order");
         ImGui::Separator();
         draw_stage_timing(doc);
         ImGui::Spacing();
-        ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextDisabled("Timing is a studio setting, not saved in the file.");
-        ImGui::PopTextWrapPos();
+        ui::note("Timing is a studio setting, not saved in the file.");
         ImGui::Spacing();
         if (ImGui::CollapsingHeader("Edit stages"))
         {
@@ -591,35 +644,68 @@ namespace piper::studio
         }
     }
 
+    void MainWindow::draw_check_side(Document& doc)
+    {
+        std::string const problem_count = std::to_string(document_problems(doc).size());
+        std::string const log_count     = std::to_string(log_.entries().size());
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
+                            ImVec2{ ui::scaled(2.0f), ImGui::GetStyle().ItemSpacing.y });
+        if (segment_button("##check_problems", "Problems", problem_count.c_str(),
+                           check_tab_ == CheckTab::Problems, 0, {}))
+        {
+            check_tab_ = CheckTab::Problems;
+        }
+        ImGui::SetItemTooltip("Lints and load diagnostics of this pipeline");
+        ImGui::SameLine();
+        if (segment_button("##check_log", "Log", log_count.c_str(), check_tab_ == CheckTab::Log, 0, {}))
+        {
+            check_tab_ = CheckTab::Log;
+        }
+        ImGui::SetItemTooltip("Messages of this session: saves, loads, engine builds");
+        ImGui::PopStyleVar();
+        ImGui::Separator();
+        switch (check_tab_)
+        {
+            case CheckTab::Problems:
+            {
+                draw_problems(doc);
+                break;
+            }
+            case CheckTab::Log:
+            {
+                draw_log();
+                break;
+            }
+        }
+    }
+
     void MainWindow::draw_problems(Document& doc)
     {
         std::vector<Diagnostic const*> const problems = document_problems(doc);
         std::array<std::size_t, 3> const counts = count_by_severity(problems);
 
-        ImGui::TextUnformatted("Problems");
-        ImGui::SameLine();
-        ImGui::TextDisabled("%zu", problems.size());
-        ImGui::Separator();
-
         ImGui::AlignTextToFramePadding();
-        ImGui::TextDisabled("Show");
+        ui::muted("Show");
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
-                            ImVec2{ 1.0f, ImGui::GetStyle().ItemSpacing.y });
-        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
+                            ImVec2{ ui::scaled(2.0f), ImGui::GetStyle().ItemSpacing.y });
         for (Diagnostic::Severity severity : all_severities)
         {
             std::size_t const i = severity_index(severity);
             ImGui::SameLine();
             std::string const label = severity_count(severity, counts[i]);
+            std::string reason;
+            if (counts[i] == 0)
+            {
+                reason = "Nothing to show or hide: " + label;
+            }
             ImGui::PushID(int(i));
             if (segment_button("##show", label.c_str(), nullptr, problems_shown_[i],
-                               severity_color(severity)))
+                               ui::tone_colour(ui::severity_tone(severity)), reason))
             {
                 problems_shown_[i] = not problems_shown_[i];
             }
             ImGui::PopID();
         }
-        ImGui::PopStyleColor();
         ImGui::PopStyleVar();
         ImGui::Spacing();
 
@@ -635,20 +721,10 @@ namespace piper::studio
                 continue;
             }
             any_shown = true;
-            char const* title = "ERRORS";
-            if (severity == Diagnostic::Severity::Warning)
-            {
-                title = "WARNINGS";
-            }
-            else if (severity == Diagnostic::Severity::Info)
-            {
-                title = "INFO";
-            }
-            ImU32 const color = severity_color(severity);
+            ui::Tone const tone = ui::severity_tone(severity);
+            ImU32 const color = ui::tone_colour(tone);
             ImGui::Spacing();
-            ImGui::PushStyleColor(ImGuiCol_Text, color);
-            ImGui::Text("%s - %zu", title, counts[i]);
-            ImGui::PopStyleColor();
+            ui::pill(severity_count(severity, counts[i]).c_str(), tone);
 
             for (Diagnostic const* d : problems)
             {
@@ -716,7 +792,7 @@ namespace piper::studio
                 }
                 ImVec2 const mark_size = ImGui::CalcTextSize(mark);
                 dl->AddText(ImVec2{ c.x - mark_size.x * 0.5f, c.y - mark_size.y * 0.5f },
-                            IM_COL32(0x0B, 0x0B, 0x14, 0xFF), mark);
+                            ui::palette().view, mark);
 
                 ImGui::SetCursorScreenPos(ImVec2{ p.x + indent, p.y });
                 ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap_w);
@@ -725,7 +801,7 @@ namespace piper::studio
                 if (not where.empty())
                 {
                     ImGui::SetCursorScreenPos(ImVec2{ p.x + indent, ImGui::GetCursorScreenPos().y });
-                    ImGui::TextDisabled("%s", where.c_str());
+                    ui::muted(where.c_str());
                 }
                 ImGui::PopID();
             }
@@ -734,78 +810,146 @@ namespace piper::studio
         ImGui::Spacing();
         if (problems.empty())
         {
-            ImGui::TextDisabled("No problems.");
+            ui::muted("No problems.");
         }
         else if (not any_shown)
         {
-            ImGui::TextDisabled("All problems are hidden by the severity filter.");
+            ui::muted("All problems are hidden by the severity filter.");
         }
         ImGui::Spacing();
-        ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextDisabled("Click a problem to select and centre its node.");
-        ImGui::PopTextWrapPos();
+        ui::note("Click a problem to select and centre its node.");
+    }
+
+    std::string log_line(SessionLog::Entry const& entry)
+    {
+        std::string text = clock_time(entry.time) + "  " + entry.text;
+        if (entry.repeats > 0)
+        {
+            text += " (x" + std::to_string(entry.repeats + 1) + ")";
+        }
+        return text;
+    }
+
+    void MainWindow::draw_log()
+    {
+        std::string empty_reason;
+        if (log_.entries().empty())
+        {
+            empty_reason = "The log is empty";
+        }
+        if (ui::small_button("Copy", ui::Look::plain, empty_reason, "Copy the log to the clipboard"))
+        {
+            std::string all;
+            for (SessionLog::Entry const& entry : log_.entries())
+            {
+                all += log_line(entry) + "  [" + severity_name(entry.severity) + "]\n";
+            }
+            ImGui::SetClipboardText(all.c_str());
+        }
+        ImGui::SameLine();
+        if (ui::small_button("Clear", ui::Look::plain, empty_reason))
+        {
+            log_.clear();
+        }
+        ImGui::Spacing();
+
+        if (ImGui::BeginChild("##log_lines", ImVec2{ 0.0f, 0.0f }, ImGuiChildFlags_Borders))
+        {
+            bool const follow = ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.0f;
+            if (log_.entries().empty())
+            {
+                ui::muted("No messages.");
+            }
+            ImGui::PushTextWrapPos(0.0f);
+            for (SessionLog::Entry const& entry : log_.entries())
+            {
+                ui::Tone tone = ui::Tone::idle;
+                ImU32 ink = ui::palette().ink;
+                if (entry.severity != Diagnostic::Severity::Info)
+                {
+                    tone = ui::severity_tone(entry.severity);
+                    ink  = ui::tone_colour(tone);
+                }
+                ui::dot(tone);
+                ImGui::SameLine();
+                ImGui::PushStyleColor(ImGuiCol_Text, ink);
+                ImGui::TextUnformatted(log_line(entry).c_str());
+                ImGui::PopStyleColor();
+            }
+            ImGui::PopTextWrapPos();
+            if (follow)
+            {
+                ImGui::SetScrollHereY(1.0f);
+            }
+        }
+        ImGui::EndChild();
     }
 
     void MainWindow::draw_status_bar(Document& doc)
     {
-        ImGui::AlignTextToFramePadding();
+        float const gap = ui::scaled(16.0f);
+        // Plain text lines, centred in the frame-high bar, keep dots and pills aligned.
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ImGui::GetStyle().FramePadding.y);
         if (not doc.loaded_path.empty())
         {
-            ImGui::TextDisabled("%s", doc.loaded_path.c_str());
+            ui::muted(doc.loaded_path.c_str());
         }
         else
         {
-            ImGui::TextDisabled("(unsaved)");
+            ui::muted("(unsaved)");
         }
 
         if (doc.engine_running)
         {
             double const tick_s = std::chrono::duration<double>(doc.live_timeline.tick_period()).count();
-            ImGui::SameLine(0.0f, 16.0f * dpi_scale_);
-            ImGui::TextColored(ImVec4{ 0.45f, 0.86f, 0.60f, 1.0f },
-                               "running - %.4g Hz base tick - %llu ticks",
-                               1.0 / tick_s,
-                               static_cast<unsigned long long>(doc.live_timeline.ticks()));
             std::optional<double> const measured = doc.live_timeline.lagging_hz();
+            char running[128];
+            std::snprintf(running, sizeof(running), "running - %.4g Hz base tick - %llu ticks",
+                          1.0 / tick_s, static_cast<unsigned long long>(doc.live_timeline.ticks()));
+            ui::Tone tone = ui::Tone::ok;
             if (measured)
             {
-                ImGui::SameLine();
-                ImGui::TextColored(ImVec4{ 0.92f, 0.56f, 0.07f, 1.0f },
-                                   "- behind real time: %.4g Hz measured", *measured);
+                std::snprintf(running, sizeof(running), "behind real time - %.4g of %.4g Hz base tick - %llu ticks",
+                              *measured, 1.0 / tick_s,
+                              static_cast<unsigned long long>(doc.live_timeline.ticks()));
+                tone = ui::Tone::warn;
             }
+            ImGui::SameLine(0.0f, gap);
+            ui::dot(tone);
+            ImGui::SameLine();
+            ui::muted(running);
         }
 
         if (workspace_ != Workspace::Check)
         {
             std::vector<Diagnostic const*> const problems = document_problems(doc);
             std::array<std::size_t, 3> const counts = count_by_severity(problems);
-            ImU32 dot = IM_COL32(0x6F, 0xDC, 0x98, 0xFF);
+            ui::Tone tone = ui::Tone::ok;
             for (auto it = all_severities.rbegin(); it != all_severities.rend(); ++it)
             {
                 if (counts[severity_index(*it)] > 0)
                 {
-                    dot = severity_color(*it);
+                    tone = ui::severity_tone(*it);
                 }
             }
-            std::string label = std::to_string(problems.size()) + " problems";
+            std::string label = std::to_string(problems.size()) + " problems##status_problems";
             if (problems.size() == 1)
             {
-                label = "1 problem";
+                label = "1 problem##status_problems";
             }
-            ImGui::SameLine(0.0f, 16.0f * dpi_scale_);
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4{ 0.0f, 0.0f, 0.0f, 0.0f });
-            if (segment_button("##status_problems", label.c_str(), nullptr, false, dot))
+            ImGui::SameLine(0.0f, gap);
+            if (ui::pill(label.c_str(), tone, true))
             {
                 set_workspace(Workspace::Check);
+                check_tab_ = CheckTab::Problems;
             }
-            ImGui::PopStyleColor();
             ImGui::SetItemTooltip("%s - %s - %s - open Check (F3)",
                                   severity_count(Diagnostic::Severity::Error,   counts[0]).c_str(),
                                   severity_count(Diagnostic::Severity::Warning, counts[1]).c_str(),
                                   severity_count(Diagnostic::Severity::Info,    counts[2]).c_str());
         }
 
-        ImGui::SameLine(0.0f, 16.0f * dpi_scale_);
+        ImGui::SameLine(0.0f, gap);
         ImVec2 const mouse     = ImGui::GetMousePos();
         auto   const editor_vp = doc.editor.viewport();
         bool const inside =
@@ -823,7 +967,29 @@ namespace piper::studio
         {
             ImGui::TextDisabled("x: --   y: --");
         }
-        ImGui::SameLine(0.0f, 16.0f * dpi_scale_);
+        ImGui::SameLine(0.0f, gap);
         ImGui::TextDisabled("zoom: %.0f%%", doc.editor.zoom() * 100.0f);
+
+        ImGui::SameLine(0.0f, gap);
+        SessionLog::Entry const* latest = log_.latest_problem();
+        std::string message = "No warnings or errors";
+        ui::Tone    tone    = ui::Tone::idle;
+        if (latest != nullptr)
+        {
+            message = log_line(*latest);
+            tone    = ui::severity_tone(latest->severity);
+        }
+        ui::dot(tone);
+        ImGui::SameLine();
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::palette().muted);
+        message += "##status_log";
+        if (ImGui::Selectable(message.c_str(), false, ImGuiSelectableFlags_None,
+                              ImVec2{ ImGui::GetContentRegionAvail().x, 0.0f }))
+        {
+            set_workspace(Workspace::Check);
+            check_tab_ = CheckTab::Log;
+        }
+        ImGui::PopStyleColor();
+        ImGui::SetItemTooltip("Open the log (Check, F3)");
     }
 }

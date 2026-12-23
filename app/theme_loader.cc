@@ -2,11 +2,14 @@
 
 #include "piper/app/theme_loader.h"
 
+#include "piper/app/ui.h"
+
 namespace piper::studio
 {
     void apply_theme(piper::Theme const& theme,
                      canvas::Style&      canvas_style,
-                     ImGuiStyle&         imgui_style)
+                     ImGuiStyle&         imgui_style,
+                     float               scale)
     {
         canvas_style.canvas_bg            = to_imu32(theme.canvas_bg);
         canvas_style.grid_line            = to_imu32(theme.grid_line);
@@ -17,20 +20,7 @@ namespace piper::studio
         canvas_style.link_thickness       = theme.link_thickness;
         canvas_style.link_bezier_strength = theme.link_bezier_strength;
         canvas_style.link_invalid         = to_imu32(theme.link_invalid);
-
-        // ImGuiStyle: keep the defaults from StyleColorsDark; only
-        // override the surfaces that should match the canvas. Window
-        // and frame backgrounds pick up the canvas/body palette so
-        // the menu bar reads as part of the same scene.
-        imgui_style.WindowRounding        = 0.0f;
-        imgui_style.FrameRounding         = theme.node_rounding;
-        imgui_style.GrabRounding          = theme.node_rounding;
-
-        ImVec4 const window_bg = ImGui::ColorConvertU32ToFloat4(to_imu32(theme.canvas_bg));
-        ImVec4 const frame_bg  = ImGui::ColorConvertU32ToFloat4(to_imu32(theme.node_default_body));
-        imgui_style.Colors[ImGuiCol_WindowBg] = window_bg;
-        imgui_style.Colors[ImGuiCol_MenuBarBg] = window_bg;
-        imgui_style.Colors[ImGuiCol_PopupBg]   = frame_bg;
+        ui::apply(theme.ui, scale, imgui_style);
     }
 
     rgba color_for_type(piper::Theme const& theme, std::string const& data_type)

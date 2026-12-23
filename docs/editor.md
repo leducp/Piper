@@ -16,7 +16,7 @@ selection and its view stay the same.
 |---        |---   |---     |
 | **Edit**  | `F1` | **Profiles** on the left, **Inspector** on the right. |
 | **Run**   | `F2` | **Stages** and their timing on the left, **Live** under the canvas, the **Inspector** collapsed on the right (`Ctrl+B` opens it). |
-| **Check** | `F3` | **Problems** on the left. |
+| **Check** | `F3` | **Problems** and the session **Log** on the left. |
 
 ## Edit a member value
 
@@ -57,14 +57,26 @@ the active profile in the **Inspector**.
    **External name** field and press **Enter**.
 4. Click **Run**: the studio switches to the Run workspace, and `plant_copy`
    shows the same value as `probe_measured` in **Live**. Save with **Ctrl+S**.
+   Run is greyed while the pipeline has errors, or holds a node type the studio
+   has no step for; hover it to see why.
 
 ## Check the problems
 
 The status bar shows the number of problems, in the colour of the worst
-one: red for an error, orange for a warning, purple for info. Click it, or
+one: red for an error, orange for a warning, blue for info. Click it, or
 press `F3`, to open **Check**. Problems are grouped by severity; the count
 buttons at the top show or hide each group. Click a problem to select and
-centre its node.
+centre its node. Problems follow the current graph: a problem found on load,
+such as a link between pins of different types, disappears once you fix it.
+
+**Log**, next to **Problems**, lists the messages of the session: saves,
+loads with every message of the loader, engine build failures. What the
+loader dropped or repaired, such as a duplicate id, is listed there only. The end of the status bar repeats the latest
+warning or error; click it to open the log.
+
+A control that cannot act is greyed rather than hidden. Hover it to read
+why, for example **Delete** on the default profile or **Align** with a
+single node selected.
 
 ## Time the stages
 
@@ -97,7 +109,7 @@ and is not saved in the pipeline file.
 | `Ctrl+C` / `Ctrl+V`         | copy / paste selection (preserves cluster |
 |                             | shape relative to the cursor)             |
 | `Ctrl+Z` / `Ctrl+Shift+Z`   | undo / redo                               |
-| `Ctrl+S`                    | save (Save As if no path)                 |
+| `Ctrl+S`                    | save (asks for a path if none)            |
 | `Ctrl+Q`                    | quit                                      |
 | `F1` / `F2` / `F3`          | Edit / Run / Check workspace              |
 | `Ctrl+B`                    | toggle the inspector (Edit, Run)          |

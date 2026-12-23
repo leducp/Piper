@@ -37,6 +37,14 @@ once a second. Edit the file (e.g. tweak `types.float` or add a
 `mode_colors.passthrough` entry), save, and the canvas restyles
 within a frame. See `docs/v2_format.md` for the full schema.
 
+The `ui` section styles the studio chrome: `colors`
+(surfaces, text, accent and status colours), `tones` (text, border
+and fill of the ok / warn / bad / info / idle pills and boxes) and
+`metrics` (rounding, padding, spacing, borders). Unknown keys under `ui` are
+reported in the log, as are metrics out of range (e.g.
+`disabled_alpha` outside 0 to 1, a negative padding), which keep
+their default.
+
 ## Examples
 
 - `examples/filter_demo/` -- low-pass filter pipeline.
