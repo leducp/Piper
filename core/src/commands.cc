@@ -219,15 +219,9 @@ namespace piper
         if (first_apply_)
         {
             first_apply_ = false;
-            snapshot_.id = g.add_link(from_, to_, data_type_);
-            if (snapshot_.id == invalid_link_id)
+            if (result<LinkId> const id = g.add_link(from_, to_, data_type_))
             {
-                return;
-            }
-            Link const* live = g.find_link(snapshot_.id);
-            if (live != nullptr)
-            {
-                snapshot_ = *live;
+                snapshot_ = *g.find_link(*id);
             }
             return;
         }

@@ -40,8 +40,8 @@ namespace piper_engine_test
         g.set_attr_value(cf_id, "value", "1.0");
         g.set_attr_value(lp_id, "cutoff", "10.0");
 
-        g.add_link(PinRef{ cf_id, "out" }, PinRef{ lp_id, "in" }, "float");
-        g.add_link(PinRef{ lp_id, "out" }, PinRef{ pr_id, "in" }, "float");
+        EXPECT_TRUE(g.add_link(PinRef{ cf_id, "out" }, PinRef{ lp_id, "in" }, "float"));
+        EXPECT_TRUE(g.add_link(PinRef{ lp_id, "out" }, PinRef{ pr_id, "in" }, "float"));
         return g;
     }
 }
@@ -81,7 +81,7 @@ TEST(EngineBuild, UnwiredRequiredInputFailsBuild)
 
     // Wire only the output; low_pass "in" (required) is left unwired.
     // "dt_in" is also unwired but optional, so it must not be flagged.
-    g.add_link(PinRef{ lp_id, "out" }, PinRef{ pr_id, "in" }, "float");
+    EXPECT_TRUE(g.add_link(PinRef{ lp_id, "out" }, PinRef{ pr_id, "in" }, "float"));
 
     StepRegistry sr;
     piper::engine::register_builtin_steps(sr);

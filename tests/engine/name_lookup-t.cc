@@ -88,7 +88,7 @@ namespace piper_engine_test
             auto const source = graph.add_node(*nodes.find("constant<double>"), "source", "control", Point{ 0.0f, 0.0f });
             graph.set_attr_value(source, "value", "2.5");
             step_id = graph.add_node(nt, "long", "control", Point{ 1.0f, 0.0f });
-            graph.add_link(PinRef{ source, "out" }, PinRef{ step_id, std::string{ long_input } }, "double");
+            EXPECT_TRUE(graph.add_link(PinRef{ source, "out" }, PinRef{ step_id, std::string{ long_input } }, "double"));
         }
 
         LongNames& step()

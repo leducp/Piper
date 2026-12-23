@@ -212,9 +212,9 @@ TEST(DeleteNodeCommand, RestoresNodeAndIncidentLinks)
     auto a = g.add_node(type, "a", "", {});
     auto b = g.add_node(type, "b", "", {});
     auto c = g.add_node(type, "c", "", {});
-    g.add_link({ a, "out" }, { b, "in" }, "float");
-    g.add_link({ b, "out" }, { c, "in" }, "float");
-    g.add_link({ a, "out" }, { c, "in" }, "float");
+    EXPECT_TRUE(g.add_link({ a, "out" }, { b, "in" }, "float"));
+    EXPECT_TRUE(g.add_link({ b, "out" }, { c, "in" }, "float"));
+    EXPECT_TRUE(g.add_link({ a, "out" }, { c, "in" }, "float"));
     ASSERT_EQ(g.links().size(), 3u);
 
     CommandStack stack;
@@ -315,7 +315,7 @@ TEST(DeleteLinkCommand, RestoresExactLink)
     auto type = make_simple();
     auto a = g.add_node(type, "a", "", {});
     auto b = g.add_node(type, "b", "", {});
-    auto link_id = g.add_link({ a, "out" }, { b, "in" }, "float");
+    auto link_id = *g.add_link({ a, "out" }, { b, "in" }, "float");
     CommandStack stack;
 
     stack.push(std::make_unique<DeleteLinkCommand>(link_id), g);
@@ -845,7 +845,7 @@ TEST(StageCommands, NewStagesTakeTheNextFreeColour)
     EXPECT_EQ(g.stages()[2].color, a);
 
     Stage const white{ "white", 0xFFFFFFFFu };
-    ASSERT_TRUE(g.add_stage(white));
+    ASSERT_FALSE(g.add_stage(white));
     EXPECT_EQ(g.stages()[3].color, white.color);
 }
 
@@ -1047,7 +1047,7 @@ TEST(LabelCommands, DeleteCascadesAndRestoresIncidentLinks)
     auto type = make_simple();
     auto src  = g.add_node(type, "src", "", Point{});
     auto in   = g.add_label(LabelKind::In, "tap", Point{});
-    g.add_link({ src, "out" }, { in, label_pin_name }, "float");
+    EXPECT_TRUE(g.add_link({ src, "out" }, { in, label_pin_name }, "float"));
     ASSERT_EQ(g.links().size(), 1u);
 
     CommandStack stack;

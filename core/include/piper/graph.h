@@ -23,6 +23,7 @@ namespace piper
     // remove_stage does NOT cascade -- references in Node::stage and
     // Attribute::stages survive verbatim and are surfaced as
     // UnknownStageReference diagnostics at load time.
+    // Edits that fail change nothing and say why with a GraphError.
     class Graph
     {
     public:
@@ -35,64 +36,53 @@ namespace piper
                         Point pos);
 
         // Re-insert a fully-formed Node (used by deserialize and undo to
-        // restore an exact id). Returns false if the id already exists.
-        bool insert_node(Node const& node);
+        // restore an exact id).
+        std::error_code insert_node(Node const& node);
 
-        // No-op if id is unknown.
-        void remove_node(NodeId id);
+        std::error_code remove_node(NodeId id);
 
-        // Returns invalid_link_id if either endpoint cannot be resolved.
-        // Type compatibility is the caller's responsibility.
-        LinkId add_link(PinRef const& from, PinRef const& to, std::string const& data_type);
+        // Both ends must exist. Type compatibility is the caller's
+        // responsibility.
+        result<LinkId> add_link(PinRef const& from, PinRef const& to, std::string const& data_type);
 
-        // Re-insert a fully-formed Link. Returns false if the id already
-        // exists or either endpoint cannot be resolved on the graph.
-        bool insert_link(Link const& link);
+        // Re-insert a fully-formed Link.
+        std::error_code insert_link(Link const& link);
 
-        void remove_link(LinkId id);
+        std::error_code remove_link(LinkId id);
 
-        // Per-attribute mutators. Return false if the node or named
-        // attribute does not exist.
-        bool set_attr_value(NodeId id,
-                            std::string_view attr_name,
-                            std::string const& value);
-        bool set_attr_stages(NodeId id,
-                             std::string_view attr_name,
-                             std::vector<std::string> const& stages);
-        bool set_attr_flip_side(NodeId id,
-                                std::string_view attr_name,
-                                bool flip);
+        std::error_code set_attr_value(NodeId id,
+                                       std::string_view attr_name,
+                                       std::string const& value);
+        std::error_code set_attr_stages(NodeId id,
+                                        std::string_view attr_name,
+                                        std::vector<std::string> const& stages);
+        std::error_code set_attr_flip_side(NodeId id,
+                                           std::string_view attr_name,
+                                           bool flip);
 
-        // Per-node mutators. Return false if the node does not exist.
-        bool move_node(NodeId id, Point pos);
-        bool set_node_stage(NodeId id, std::string const& stage);
-        bool rename_node(NodeId id, std::string const& new_name);
-        bool set_node_note(NodeId id, std::string const& note);
+        std::error_code move_node(NodeId id, Point pos);
+        std::error_code set_node_stage(NodeId id, std::string const& stage);
+        std::error_code rename_node(NodeId id, std::string const& new_name);
+        std::error_code set_node_note(NodeId id, std::string const& note);
 
-        // Returns false on duplicate name; existing entry kept.
-        bool add_stage(Stage const& stage);
-        // No-op if name is unknown. Does NOT cascade to nodes.
-        void remove_stage(std::string_view name);
+        // A duplicate name keeps the existing entry.
+        std::error_code add_stage(Stage const& stage);
+        // Does NOT cascade to nodes.
+        std::error_code remove_stage(std::string_view name);
 
-        bool set_stage_color(std::string_view name, rgba color);
-
-        // Adjacent-swap reorder helpers. Return false when name is
-        // unknown OR the stage is already at the relevant boundary.
-        bool move_stage_up(std::string_view name);
-        bool move_stage_down(std::string_view name);
+        std::error_code set_stage_color(std::string_view name, rgba color);
 
         // Drops `name` at the slot currently occupied by `target`
         // (drag-drop semantics): if `name` was above `target`, it
         // lands just after `target`'s old position; if `name` was
         // below, it lands just before. Empty / unknown `target`
-        // appends `name` to the end. Returns false if `name` is
-        // unknown or `name == target`.
-        bool move_stage_to(std::string_view name, std::string_view target);
+        // appends `name` to the end.
+        std::error_code move_stage_to(std::string_view name, std::string_view target);
 
         // Re-insert a stage at a specific index. Used by undo to
-        // restore a removed stage at its original position. Returns
-        // false on duplicate name. Index is clamped into range.
-        bool insert_stage_at(Stage const& stage, std::size_t index);
+        // restore a removed stage at its original position. Index is
+        // clamped into range.
+        std::error_code insert_stage_at(Stage const& stage, std::size_t index);
 
         // Reorder stages in place to match `order` (names only).
         // Names not present in the current stage list are skipped;
@@ -103,11 +93,10 @@ namespace piper
 
         // Re-insert a profile at a specific index. Used by undo to
         // restore a removed profile at its original position.
-        // Returns false on duplicate name.
-        bool insert_profile_at(Profile const& profile, std::size_t index);
+        std::error_code insert_profile_at(Profile const& profile, std::size_t index);
 
-        // Returns false on duplicate name; existing entry kept.
-        bool add_profile(Profile const& profile);
+        // A duplicate name keeps the existing entry.
+        std::error_code add_profile(Profile const& profile);
         std::error_code remove_profile(std::string_view name);
 
         // Loader entry point. Empty `profiles` keeps a single empty "default"
@@ -117,15 +106,14 @@ namespace piper
         // In-place edit of a single (profile, node) -> mode cell.
         // Empty mode erases the entry. Preserves profile order in
         // the graph (unlike remove + add which would reorder).
-        // Returns false if the profile is unknown.
-        bool set_node_mode(std::string_view   profile,
-                           NodeId             node_id,
-                           std::string const& mode);
+        std::error_code set_node_mode(std::string_view   profile,
+                                      NodeId             node_id,
+                                      std::string const& mode);
 
         // (profile name, mode) for every profile that has an entry for node_id.
         std::vector<std::pair<std::string, std::string>> node_modes(NodeId node_id) const;
 
-        // Node mode list (errors: GraphError). The last mode cannot be
+        // Node mode list. The last mode cannot be
         // removed. Removing a mode drops its member overloads; renaming one
         // renames its overloads and the profile entries that use it.
         std::error_code add_node_mode(NodeId id, std::string const& mode, std::size_t index);
@@ -140,13 +128,13 @@ namespace piper
         std::error_code clear_mode_overload(NodeId id, std::string_view attr, std::string_view mode);
 
         AnnotationId add_annotation(Annotation const& a);
-        bool         insert_annotation(Annotation const& a);
-        bool         insert_annotation_at(Annotation const& a, std::size_t index);
-        void         remove_annotation(AnnotationId id);
-        bool         set_annotation_pos(AnnotationId id, Point pos);
-        bool         set_annotation_size(AnnotationId id, Point size);
-        bool         set_annotation_text(AnnotationId id, std::string const& text);
-        bool         set_annotation_color(AnnotationId id, rgba color);
+        std::error_code insert_annotation(Annotation const& a);
+        std::error_code insert_annotation_at(Annotation const& a, std::size_t index);
+        std::error_code remove_annotation(AnnotationId id);
+        std::error_code set_annotation_pos(AnnotationId id, Point pos);
+        std::error_code set_annotation_size(AnnotationId id, Point size);
+        std::error_code set_annotation_text(AnnotationId id, std::string const& text);
+        std::error_code set_annotation_color(AnnotationId id, rgba color);
         Annotation const* find_annotation(AnnotationId id) const;
         Annotation*       find_annotation_mut(AnnotationId id);
 
@@ -154,12 +142,12 @@ namespace piper
         // generates a fresh id from the same counter as nodes so PinRef
         // can address labels with no schema change.
         LabelId      add_label(LabelKind kind, std::string const& name, Point pos);
-        bool         insert_label(Label const& l);
-        bool         insert_label_at(Label const& l, std::size_t index);
-        void         remove_label(LabelId id);
-        bool         set_label_name(LabelId id, std::string const& name);
-        bool         set_label_pos(LabelId id, Point pos);
-        bool         set_label_color(LabelId id, rgba color);
+        std::error_code insert_label(Label const& l);
+        std::error_code insert_label_at(Label const& l, std::size_t index);
+        std::error_code remove_label(LabelId id);
+        std::error_code set_label_name(LabelId id, std::string const& name);
+        std::error_code set_label_pos(LabelId id, Point pos);
+        std::error_code set_label_color(LabelId id, rgba color);
         Label const* find_label(LabelId id) const;
         Label*       find_label_mut(LabelId id);
 
@@ -199,7 +187,9 @@ namespace piper
         void reserve_annotation_id_above(AnnotationId id);
 
     private:
-        bool resolve_pin(PinRef const& ref) const;
+        // The attribute, to edit in place.
+        result<Attribute*> attribute(NodeId id, std::string_view name);
+        std::error_code check_pin(PinRef const& ref) const;
 
         std::vector<Node>                  nodes_;
         std::vector<Link>                  links_;

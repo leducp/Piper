@@ -70,10 +70,10 @@ namespace piper::studio::scope
         std::vector<std::vector<double> const*> columns;
         for (Channel const& channel : scope.channels)
         {
-            int const index = data->channel(channel.signal.id);
-            if (channel.on and index >= 0)
+            result<std::size_t> const index = data->channel(channel.signal.id);
+            if (channel.on and index)
             {
-                columns.push_back(&data->values[std::size_t(index)]);
+                columns.push_back(&data->values[*index]);
                 out << ',' << csv_text(channel.signal.label);
             }
         }

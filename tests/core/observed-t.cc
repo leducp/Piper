@@ -17,7 +17,7 @@ namespace piper_observed_test
         Fixture()
         {
             register_builtin_nodes(reg);
-            EXPECT_TRUE(g.add_stage(Stage{ "control", 0xFFFFFFFFu }));
+            EXPECT_FALSE(g.add_stage(Stage{ "control", 0xFFFFFFFFu }));
         }
 
         NodeId add(std::string const& type, std::string const& name)
@@ -29,7 +29,7 @@ namespace piper_observed_test
 
         void link(NodeId from, NodeId to, std::string const& pin = "in")
         {
-            EXPECT_NE(g.add_link(PinRef{ from, "out" }, PinRef{ to, pin }, "float"), invalid_link_id);
+            EXPECT_TRUE(g.add_link(PinRef{ from, "out" }, PinRef{ to, pin }, "float"));
         }
 
         // source -> filter -> sink, plus a dangling branch source -> spare.
@@ -100,7 +100,7 @@ TEST(Observed, DisabledNodesStopTheWalk)
 {
     Fixture f;
     f.chain("measured");
-    ASSERT_TRUE(f.g.set_node_mode("default", f.filter, "disable"));
+    ASSERT_FALSE(f.g.set_node_mode("default", f.filter, "disable"));
     Profile const* profile = find_profile(f.g, "default");
     EXPECT_TRUE(is_disabled(profile, f.filter));
     EXPECT_FALSE(is_disabled(profile, f.source));
@@ -114,7 +114,7 @@ TEST(Observed, DisabledObserverObservesNothing)
 {
     Fixture f;
     f.chain("measured");
-    ASSERT_TRUE(f.g.set_node_mode("default", f.sink, "disable"));
+    ASSERT_FALSE(f.g.set_node_mode("default", f.sink, "disable"));
     EXPECT_TRUE(observed_nodes(f.g, f.reg, find_profile(f.g, "default")).empty());
 }
 
@@ -124,7 +124,7 @@ TEST(Observed, OtherProfilesDoNotDisable)
     f.chain("measured");
     Profile off{ "off", {} };
     off.per_node[f.filter] = "disable";
-    ASSERT_TRUE(f.g.add_profile(off));
+    ASSERT_FALSE(f.g.add_profile(off));
     EXPECT_EQ(observed_nodes(f.g, f.reg, find_profile(f.g, "default")).count(f.source), 1u);
     EXPECT_EQ(observed_nodes(f.g, f.reg, find_profile(f.g, "off")).count(f.source), 0u);
     EXPECT_EQ(find_profile(f.g, "missing"), nullptr);
@@ -139,8 +139,8 @@ TEST(Observed, LabelsCarryTheWalkByName)
     LabelId const in    = f.g.add_label(LabelKind::In, "tap", Point{});
     LabelId const out   = f.g.add_label(LabelKind::Out, "tap", Point{});
     LabelId const other = f.g.add_label(LabelKind::In, "other", Point{});
-    ASSERT_NE(f.g.add_link(PinRef{ source, "out" }, PinRef{ in, label_pin_name }, "float"), invalid_link_id);
-    ASSERT_NE(f.g.add_link(PinRef{ out, label_pin_name }, PinRef{ sink, "in" }, "float"), invalid_link_id);
+    ASSERT_TRUE(f.g.add_link(PinRef{ source, "out" }, PinRef{ in, label_pin_name }, "float"));
+    ASSERT_TRUE(f.g.add_link(PinRef{ out, label_pin_name }, PinRef{ sink, "in" }, "float"));
 
     auto const observed = observed_nodes(f.g, f.reg, nullptr);
     EXPECT_EQ(observed.count(out), 1u);
@@ -153,10 +153,10 @@ TEST(Observed, UnscheduledSinkObservesNothing)
 {
     Fixture f;
     f.chain("measured");
-    ASSERT_TRUE(f.g.set_node_stage(f.sink, ""));
+    ASSERT_FALSE(f.g.set_node_stage(f.sink, ""));
     EXPECT_TRUE(observed_nodes(f.g, f.reg, nullptr).empty());
 
-    ASSERT_TRUE(f.g.set_node_stage(f.sink, "undeclared"));
+    ASSERT_FALSE(f.g.set_node_stage(f.sink, "undeclared"));
     EXPECT_TRUE(observed_nodes(f.g, f.reg, nullptr).empty());
 }
 
@@ -164,7 +164,7 @@ TEST(Observed, UnscheduledNodesStopTheWalk)
 {
     Fixture f;
     f.chain("measured");
-    ASSERT_TRUE(f.g.set_node_stage(f.filter, ""));
+    ASSERT_FALSE(f.g.set_node_stage(f.filter, ""));
     auto const observed = observed_nodes(f.g, f.reg, nullptr);
     EXPECT_EQ(observed.count(f.sink), 1u);
     EXPECT_EQ(observed.count(f.filter), 0u);
@@ -175,8 +175,8 @@ TEST(Observed, PinStagesScheduleANode)
 {
     Fixture f;
     f.chain("measured");
-    ASSERT_TRUE(f.g.set_node_stage(f.sink, ""));
-    ASSERT_TRUE(f.g.set_attr_stages(f.sink, "in", { "control" }));
+    ASSERT_FALSE(f.g.set_node_stage(f.sink, ""));
+    ASSERT_FALSE(f.g.set_attr_stages(f.sink, "in", { "control" }));
     auto const observed = observed_nodes(f.g, f.reg, nullptr);
     EXPECT_EQ(observed.count(f.sink), 1u);
     EXPECT_EQ(observed.count(f.source), 1u);

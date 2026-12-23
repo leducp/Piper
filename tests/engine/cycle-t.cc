@@ -35,8 +35,8 @@ TEST(EngineBuild, CycleIsDiagnosedWithOffendingLink)
     g.set_attr_value(a_id, "cutoff", "10.0");
     g.set_attr_value(b_id, "cutoff", "10.0");
 
-    LinkId const link_ab = g.add_link(PinRef{ a_id, "out" }, PinRef{ b_id, "in" }, "float");
-    LinkId const link_ba = g.add_link(PinRef{ b_id, "out" }, PinRef{ a_id, "in" }, "float");
+    LinkId const link_ab = *g.add_link(PinRef{ a_id, "out" }, PinRef{ b_id, "in" }, "float");
+    LinkId const link_ba = *g.add_link(PinRef{ b_id, "out" }, PinRef{ a_id, "in" }, "float");
     ASSERT_NE(link_ab, piper::invalid_link_id);
     ASSERT_NE(link_ba, piper::invalid_link_id);
 
@@ -72,7 +72,7 @@ TEST(EngineBuild, SelfLoopIsRejectedAsCycle)
     auto a_id = g.add_node(*lp, "a", "control", Point{ 0.0f, 0.0f });
     g.set_attr_value(a_id, "cutoff", "10.0");
 
-    LinkId const self = g.add_link(PinRef{ a_id, "out" }, PinRef{ a_id, "in" }, "float");
+    LinkId const self = *g.add_link(PinRef{ a_id, "out" }, PinRef{ a_id, "in" }, "float");
     ASSERT_NE(self, piper::invalid_link_id);
 
     StepRegistry sr;
@@ -109,8 +109,8 @@ TEST(EngineBuild, LabelClusterFeedbackLoopIsRejectedAsCycle)
     auto in_id  = g.add_label(LabelKind::In,  "loop", Point{ 1.0f, 0.0f });
     auto out_id = g.add_label(LabelKind::Out, "loop", Point{ 2.0f, 0.0f });
 
-    g.add_link(PinRef{ a_id,   "out" },                 PinRef{ in_id,  piper::label_pin_name }, "float");
-    g.add_link(PinRef{ out_id, piper::label_pin_name }, PinRef{ a_id,   "in" },                  "float");
+    EXPECT_TRUE(g.add_link(PinRef{ a_id,   "out" },                 PinRef{ in_id,  piper::label_pin_name }, "float"));
+    EXPECT_TRUE(g.add_link(PinRef{ out_id, piper::label_pin_name }, PinRef{ a_id,   "in" },                  "float"));
 
     StepRegistry sr;
     piper::engine::register_builtin_steps(sr);

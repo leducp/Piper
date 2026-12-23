@@ -41,8 +41,8 @@ TEST(EngineTick, ConstantPropagatesThroughLowPass)
     g.set_attr_value(cf_id, "value",  "1.0");
     g.set_attr_value(lp_id, "cutoff", "10.0");
 
-    g.add_link(PinRef{ cf_id, "out" }, PinRef{ lp_id, "in" }, "float");
-    g.add_link(PinRef{ lp_id, "out" }, PinRef{ pr_id, "in" }, "float");
+    EXPECT_TRUE(g.add_link(PinRef{ cf_id, "out" }, PinRef{ lp_id, "in" }, "float"));
+    EXPECT_TRUE(g.add_link(PinRef{ lp_id, "out" }, PinRef{ pr_id, "in" }, "float"));
 
     StepRegistry sr;
     piper::engine::register_builtin_steps(sr);
@@ -80,8 +80,8 @@ TEST(EngineTick, LabelClusterRoutesValueFromInToOut)
     g.set_attr_value(probe_id, "value", "probe");
 
     g.set_attr_value(src_id, "value", "7.0");
-    g.add_link(PinRef{ src_id, "out" }, PinRef{ in_id,    piper::label_pin_name }, "float");
-    g.add_link(PinRef{ out_id, piper::label_pin_name }, PinRef{ probe_id, "in" }, "float");
+    EXPECT_TRUE(g.add_link(PinRef{ src_id, "out" }, PinRef{ in_id,    piper::label_pin_name }, "float"));
+    EXPECT_TRUE(g.add_link(PinRef{ out_id, piper::label_pin_name }, PinRef{ probe_id, "in" }, "float"));
 
     StepRegistry sr;
     piper::engine::register_builtin_steps(sr);
@@ -110,7 +110,7 @@ TEST(EngineTick, LabelOutWithoutInFlagsDiagnostic)
     auto out_id   = g.add_label(piper::LabelKind::Out, "tap", Point{ 0.0f, 0.0f });
     auto probe_id = g.add_node(*pr, "probe", "control", Point{ 1.0f, 0.0f });
 
-    g.add_link(PinRef{ out_id, piper::label_pin_name }, PinRef{ probe_id, "in" }, "float");
+    EXPECT_TRUE(g.add_link(PinRef{ out_id, piper::label_pin_name }, PinRef{ probe_id, "in" }, "float"));
 
     StepRegistry sr;
     piper::engine::register_builtin_steps(sr);
@@ -147,8 +147,8 @@ TEST(EngineTick, LabelClusterTypeMismatchFlagsDiagnostic)
     auto probe_id = g.add_node(*pr_int, "probe", "control", Point{ 3.0f, 0.0f });
 
     g.set_attr_value(src_id, "value", "5.0");
-    g.add_link(PinRef{ src_id, "out" }, PinRef{ in_id,    piper::label_pin_name }, "float");
-    g.add_link(PinRef{ out_id, piper::label_pin_name }, PinRef{ probe_id, "in" }, "int32_t");
+    EXPECT_TRUE(g.add_link(PinRef{ src_id, "out" }, PinRef{ in_id,    piper::label_pin_name }, "float"));
+    EXPECT_TRUE(g.add_link(PinRef{ out_id, piper::label_pin_name }, PinRef{ probe_id, "in" }, "int32_t"));
 
     StepRegistry sr;
     piper::engine::register_builtin_steps(sr);
@@ -182,7 +182,7 @@ TEST(EngineTick, LabelInWithoutOutFlagsDiagnostic)
     auto in_id  = g.add_label(piper::LabelKind::In, "orphan", Point{ 1.0f, 0.0f });
 
     g.set_attr_value(src_id, "value", "1.0");
-    g.add_link(PinRef{ src_id, "out" }, PinRef{ in_id, piper::label_pin_name }, "float");
+    EXPECT_TRUE(g.add_link(PinRef{ src_id, "out" }, PinRef{ in_id, piper::label_pin_name }, "float"));
 
     StepRegistry sr;
     piper::engine::register_builtin_steps(sr);
@@ -217,12 +217,10 @@ TEST(EngineTick, LabelClusterWithMultipleInsFlagsDiagnostic)
     auto in_a_id = g.add_label(piper::LabelKind::In, "tap", Point{ 1.0f, 0.0f });
     auto in_b_id = g.add_label(piper::LabelKind::In, "tap", Point{ 1.0f, 1.0f });
 
-    g.set_attr_value(src_a,   "value", "1.0");
-    g.set_attr_value(src_b,   "value", "2.0");
-    g.set_attr_value(in_a_id, "name",  "tap");
-    g.set_attr_value(in_b_id, "name",  "tap");
-    g.add_link(PinRef{ src_a, "out" }, PinRef{ in_a_id, "in" }, "float");
-    g.add_link(PinRef{ src_b, "out" }, PinRef{ in_b_id, "in" }, "float");
+    g.set_attr_value(src_a, "value", "1.0");
+    g.set_attr_value(src_b, "value", "2.0");
+    EXPECT_TRUE(g.add_link(PinRef{ src_a, "out" }, PinRef{ in_a_id, piper::label_pin_name }, "float"));
+    EXPECT_TRUE(g.add_link(PinRef{ src_b, "out" }, PinRef{ in_b_id, piper::label_pin_name }, "float"));
 
     StepRegistry sr;
     piper::engine::register_builtin_steps(sr);
@@ -262,8 +260,8 @@ TEST(EngineTick, Vec2ConstantsAddComponentWise)
     g.set_attr_value(a_id, "value", "1,2");
     g.set_attr_value(b_id, "value", "10,20");
 
-    g.add_link(PinRef{ a_id, "out" }, PinRef{ sum, "a" }, "vec2<float>");
-    g.add_link(PinRef{ b_id, "out" }, PinRef{ sum, "b" }, "vec2<float>");
+    EXPECT_TRUE(g.add_link(PinRef{ a_id, "out" }, PinRef{ sum, "a" }, "vec2<float>"));
+    EXPECT_TRUE(g.add_link(PinRef{ b_id, "out" }, PinRef{ sum, "b" }, "vec2<float>"));
 
     StepRegistry sr;
     piper::engine::register_builtin_steps(sr);

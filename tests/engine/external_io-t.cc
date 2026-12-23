@@ -45,8 +45,8 @@ namespace
         g.set_attr_value(lp_id,  "cutoff", "100.0");
         g.set_attr_value(out_id, "value",  "measured");
 
-        g.add_link(PinRef{ in_id,  "out" }, PinRef{ lp_id,  "in" }, "float");
-        g.add_link(PinRef{ lp_id,  "out" }, PinRef{ out_id, "in" }, "float");
+        EXPECT_TRUE(g.add_link(PinRef{ in_id,  "out" }, PinRef{ lp_id,  "in" }, "float"));
+        EXPECT_TRUE(g.add_link(PinRef{ lp_id,  "out" }, PinRef{ out_id, "in" }, "float"));
 
         return g;
     }
@@ -71,8 +71,8 @@ namespace
         g.set_attr_value(lp_id,  "cutoff", "100.0");
         g.set_attr_value(out_id, "value",  "measured");
 
-        g.add_link(PinRef{ in_id,  "out" }, PinRef{ lp_id,  "in" }, "double");
-        g.add_link(PinRef{ lp_id,  "out" }, PinRef{ out_id, "in" }, "double");
+        EXPECT_TRUE(g.add_link(PinRef{ in_id,  "out" }, PinRef{ lp_id,  "in" }, "double"));
+        EXPECT_TRUE(g.add_link(PinRef{ lp_id,  "out" }, PinRef{ out_id, "in" }, "double"));
 
         return g;
     }
@@ -329,7 +329,7 @@ TEST(EngineExternalIO, EmptyOutputNameIsNotExportedButStillTicks)
     auto src_id  = g.add_node(*cf,    "src",  "control", Point{ 0.0f, 0.0f });
     auto sink_id = g.add_node(*out_t, "sink", "control", Point{ 1.0f, 0.0f });
     g.set_attr_value(src_id, "value", "2.0");
-    g.add_link(PinRef{ src_id, "out" }, PinRef{ sink_id, "in" }, "float");
+    EXPECT_TRUE(g.add_link(PinRef{ src_id, "out" }, PinRef{ sink_id, "in" }, "float"));
 
     StepRegistry sr;
     piper::engine::register_builtin_steps(sr);
@@ -357,7 +357,7 @@ TEST(EngineExternalIO, EmptyInputNameIsNotExportedButStillTicks)
     auto sink_id = g.add_node(*nr.find("external_output<float>"), "sink", "control",
                               Point{ 1.0f, 0.0f });
     g.set_attr_value(sink_id, "value", "measured");
-    g.add_link(PinRef{ in_id, "out" }, PinRef{ sink_id, "in" }, "float");
+    EXPECT_TRUE(g.add_link(PinRef{ in_id, "out" }, PinRef{ sink_id, "in" }, "float"));
 
     StepRegistry sr;
     piper::engine::register_builtin_steps(sr);
@@ -521,7 +521,7 @@ TEST(EngineExternalIO, HandBuiltLinkToExternalAttributeFailsBuild)
     g.set_attr_value(in_id, "value", "target");
 
     // Bypass editor validation to check that the engine rejects this link.
-    g.add_link(PinRef{ src_id, "out" }, PinRef{ in_id, "value" }, "float");
+    EXPECT_TRUE(g.add_link(PinRef{ src_id, "out" }, PinRef{ in_id, "value" }, "float"));
 
     StepRegistry sr;
     piper::engine::register_builtin_steps(sr);

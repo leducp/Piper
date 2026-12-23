@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <memory>
 #include <string>
+#include <system_error>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -144,6 +145,8 @@ namespace piper::studio
         // autosaved yet. Cleared when a clean save deletes the file.
         std::string                 autosave_path;
         std::chrono::steady_clock::time_point last_autosave_at{};
+        // Of the last attempt: a failure that repeats is logged once.
+        std::error_code             autosave_error;
 
         PopupState                  popup;
 

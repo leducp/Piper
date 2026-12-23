@@ -6,6 +6,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "piper/errors.h"
 #include "piper/node.h"
 #include "piper/node_type.h"
 
@@ -14,16 +15,16 @@ namespace piper
     class NodeRegistry
     {
     public:
-        // Returns false on a duplicate type name (existing entry kept) or when
+        // GraphError::DuplicateType (existing entry kept), or InvalidModeList when
         // `modes` holds "disable", an empty name or a duplicate. Adds the type
         // with no library tag.
-        bool add(NodeType const& type);
+        std::error_code add(NodeType const& type);
 
         // Adds the type and records its library. Library is a
         // registration-time sorting concern -- the editor uses it to
         // group nodes in the palette; runtime users (engines) ignore
         // it. NodeType itself does not carry a library field.
-        bool add(std::string library, NodeType const& type);
+        std::error_code add(std::string library, NodeType const& type);
 
         NodeType const* find(std::string_view type_name) const;
 

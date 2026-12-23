@@ -139,7 +139,7 @@ TEST(LiveEngine, BuildErrorsBecomeProblemsOfTheGraph)
     graph.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
     auto const a    = graph.add_node(nt, "a", "control", piper::Point{});
     auto const b    = graph.add_node(nt, "b", "control", piper::Point{});
-    auto const wire = graph.add_link({ a, "out" }, { b, "in" }, "double");
+    auto const wire = *graph.add_link({ a, "out" }, { b, "in" }, "double");
 
     using Kind = piper::engine::BuildDiagnostic::Kind;
     piper::engine::Engine::BuildResult result;

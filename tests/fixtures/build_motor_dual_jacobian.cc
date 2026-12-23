@@ -1,6 +1,8 @@
 #include "build_motor_dual_jacobian.h"
 
 #include <stdexcept>
+#include <string>
+#include <utility>
 
 namespace piper::fixtures
 {
@@ -48,12 +50,21 @@ namespace piper::fixtures
         g.set_attr_value(target_x, "value", "1.0");
         g.set_attr_value(target_y, "value", "0.0");
 
-        g.add_link(PinRef{ target_x, "out"      }, PinRef{ jac,     "in_a"    }, "float");
-        g.add_link(PinRef{ target_y, "out"      }, PinRef{ jac,     "in_b"    }, "float");
-        g.add_link(PinRef{ jac,      "out_a"    }, PinRef{ motor_a, "command" }, "float");
-        g.add_link(PinRef{ jac,      "out_b"    }, PinRef{ motor_b, "command" }, "float");
-        g.add_link(PinRef{ motor_a,  "measured" }, PinRef{ pose_a,  "in"      }, "float");
-        g.add_link(PinRef{ motor_b,  "measured" }, PinRef{ pose_b,  "in"      }, "float");
+        std::pair<PinRef, PinRef> const wires[] = {
+            { { target_x, "out"      }, { jac,     "in_a"    } },
+            { { target_y, "out"      }, { jac,     "in_b"    } },
+            { { jac,      "out_a"    }, { motor_a, "command" } },
+            { { jac,      "out_b"    }, { motor_b, "command" } },
+            { { motor_a,  "measured" }, { pose_a,  "in"      } },
+            { { motor_b,  "measured" }, { pose_b,  "in"      } },
+        };
+        for (auto const& [from, to] : wires)
+        {
+            if (not g.add_link(from, to, "float"))
+            {
+                throw std::runtime_error("build_motor_dual_jacobian: no pin " + from.attr + " or " + to.attr);
+            }
+        }
 
         return g;
     }

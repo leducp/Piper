@@ -131,8 +131,12 @@ namespace piper::studio
     {
         doc.selection.clear();
         doc.editor.select_link(canvas::LinkId{ link.id });
-        result<ImVec2> const from = doc.editor.pin_screen_pos(doc.adapter.ref_to_pin_id(link.from));
-        result<ImVec2> const to   = doc.editor.pin_screen_pos(doc.adapter.ref_to_pin_id(link.to));
+        auto const position = [&](PinRef const& ref)
+        {
+            return doc.adapter.ref_to_pin_id(ref).and_then([&](canvas::PinId pin) { return doc.editor.pin_screen_pos(pin); });
+        };
+        result<ImVec2> const from = position(link.from);
+        result<ImVec2> const to   = position(link.to);
         if (from.has_value() and to.has_value())
         {
             doc.editor.center_on(doc.editor.screen_to_canvas(ImVec2{ 0.5f * (from->x + to->x), 0.5f * (from->y + to->y) }));
@@ -164,7 +168,7 @@ namespace piper::studio
         if (dragged != canvas::invalid_pin_id and ImGui::IsMouseReleased(ImGuiMouseButton_Left)
             and ImGui::IsMouseHoveringRect(scope_drop_min_, scope_drop_max_, false))
         {
-            ProbeTarget const target = probe_at(doc.graph, doc.adapter.pin_id_to_ref(dragged));
+            ProbeTarget const target = probe_at(doc.graph, doc.adapter.pin_id_to_ref(dragged).value_or(PinRef{}));
             if (target.blocker.empty())
             {
                 add_probe(doc, *target.probe);

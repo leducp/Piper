@@ -45,9 +45,8 @@ namespace piper::studio::scope
 
         std::size_t size() const   { return time.size(); }
         bool        empty() const  { return time.empty(); }
-        // -1 when absent.
-        int channel(std::string_view id) const;
-        int stage(std::string_view name) const;
+        result<std::size_t> channel(std::string_view id) const;
+        result<std::size_t> stage(std::string_view name) const;
         // First sample at or after t.
         std::size_t lower_bound(double t) const;
         // First sample after t.
@@ -55,7 +54,7 @@ namespace piper::studio::scope
         // Copy of the samples with time in [t0, t1].
         Samples slice(double t0, double t1) const;
         // Value held at t (the latest sample at or before t); not found outside the data.
-        result<double> value_at(int channel, double t) const;
+        result<double> value_at(std::size_t channel, double t) const;
     };
 
     // Samples with time in [from, to] are drawn at screen fraction (t - origin) / span.
@@ -171,8 +170,8 @@ namespace piper::studio::scope
         void record(double time, uint64_t fired, std::span<double const> values);
         // Joins the run with no samples before now; returns its index.
         std::size_t add_channel(std::string id);
-        // Returns the index the channel had; -1 when absent.
-        int  remove_channel(std::string_view id);
+        // Returns the index the channel had.
+        result<std::size_t> remove_channel(std::string_view id);
 
         Samples const& history() const { return history_; }
         // Not found until the channel has a sample.
@@ -238,7 +237,7 @@ namespace piper::studio::scope
         double                chosen_timebase_{0.1};
         Mode                  mode_{Mode::scan};
         Trigger               trigger_;
-        int                   source_index_{-1};
+        std::optional<std::size_t> source_index_;
         // Seconds acquired, monotonic across restarts.
         double                clock_{0.0};
         std::optional<double> last_time_;
@@ -286,7 +285,7 @@ namespace piper::studio::scope
         std::optional<double> frequency;
     };
 
-    Measurements measure(Samples const& data, int channel, double t0, double t1);
+    Measurements measure(Samples const& data, std::size_t channel, double t0, double t1);
 
     struct Extent
     {
@@ -296,7 +295,7 @@ namespace piper::studio::scope
     };
 
     // Min and max only, for ranging.
-    Extent extent(Samples const& data, int channel, double t0, double t1);
+    Extent extent(Samples const& data, std::size_t channel, double t0, double t1);
 
     // Per pixel column min/max, so a one-sample spike always reaches the screen.
     struct Column
@@ -309,7 +308,7 @@ namespace piper::studio::scope
     };
 
     // Columns of one segment over `columns` pixels spanning `span` seconds.
-    std::vector<Column> envelope(Samples const& data, int channel, Segment const& segment,
+    std::vector<Column> envelope(Samples const& data, std::size_t channel, Segment const& segment,
                                  double span, int columns);
 
     // 1-2-5 ladder.

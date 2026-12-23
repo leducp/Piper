@@ -67,7 +67,7 @@ TEST(LoadDiagnostics, RewiringClearsALinkTypeMismatchAndUndoRestoresIt)
 
     piper::Link const original = *loaded.graph.find_link(1);
     loaded.graph.remove_link(1);
-    loaded.graph.add_link({ 1, "out" }, { 2, "in" }, "float");
+    EXPECT_TRUE(loaded.graph.add_link({ 1, "out" }, { 2, "in" }, "float"));
     EXPECT_EQ(count_kind(still_applying(loaded.diagnostics, loaded.graph, registry),
                          Diagnostic::Kind::LinkTypeMismatch), 0);
 

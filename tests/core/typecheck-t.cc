@@ -228,7 +228,7 @@ TEST(ValidateConnection, AlreadyConnectedRejected)
     TypeCheck tc;
 
     // First link occupies b.a
-    auto lid = g.add_link({ a, "out" }, { b, "a" }, "float");
+    auto lid = *g.add_link({ a, "out" }, { b, "a" }, "float");
     ASSERT_NE(lid, invalid_link_id);
 
     // Second attempt at b.a: rejected

@@ -12,12 +12,12 @@ namespace piper::studio
         PinRef at = from;
         if (Label const* label = graph.find_label(from.node); label != nullptr)
         {
-            engine::LabelSource const source = engine::find_label_source(graph, label->name);
-            if (source.upstream == nullptr)
+            auto const source = engine::find_label_source(graph, label->name);
+            if (not source)
             {
-                return { std::nullopt, source.error };
+                return { std::nullopt, source.error().reason };
             }
-            at = source.upstream->from;
+            at = (*source)->from;
         }
         Probe const probe{ at.node, at.attr };
         return { probe, probe_blocker(graph, probe) };
@@ -78,51 +78,53 @@ namespace piper::studio
         return Probe{ node, std::string{ text.substr(colon + 1) } };
     }
 
-    ProbeReader probe_reader(engine::Engine const& engine, Graph const& graph, Probe const& probe)
+    result<std::function<double()>, std::string> probe_reader(engine::Engine const& engine, Graph const& graph,
+                                                              Probe const& probe)
     {
-        ProbeReader reader;
-        reader.error = probe_blocker(graph, probe);
-        if (not reader.error.empty())
+        std::string const blocker = probe_blocker(graph, probe);
+        if (not blocker.empty())
         {
-            return reader;
+            return std::unexpected(blocker);
         }
+        std::function<double()> read;
         Attribute const* attr = graph.find_node(probe.node)->find_attr(probe.pin);
         with_scalar_type(attr->data_type, [&]<typename T>()
         {
             T const* value = engine.output<T>(probe.node, probe.pin);
             if (value != nullptr)
             {
-                reader.read = [value] { return static_cast<double>(*value); };
+                read = [value] { return static_cast<double>(*value); };
             }
         });
-        if (not reader.read)
+        if (not read)
         {
-            reader.error = "the engine has no " + attr->data_type + " output '" + probe_name(graph, probe) + "'";
+            return std::unexpected("the engine has no " + attr->data_type + " output '" + probe_name(graph, probe) + "'");
         }
-        return reader;
+        return read;
     }
 
-    bool Probes::add(Graph const& graph, Probe probe)
+    std::error_code Probes::add(Graph const& graph, Probe probe)
     {
-        if (find(probe) != nullptr or not probe_blocker(graph, probe).empty())
+        if (find(probe) != nullptr)
         {
-            return false;
+            return std::make_error_code(std::errc::file_exists);
+        }
+        if (not probe_blocker(graph, probe).empty())
+        {
+            return std::make_error_code(std::errc::invalid_argument);
         }
         std::string name = probe_name(graph, probe);
         entries_.push_back(Entry{ std::move(probe), std::move(name) });
-        return true;
+        return {};
     }
 
-    bool Probes::remove(Probe const& probe)
+    std::error_code Probes::remove(Probe const& probe)
     {
-        auto const it = std::find_if(entries_.begin(), entries_.end(),
-                                     [&](Entry const& e) { return e.probe == probe; });
-        if (it == entries_.end())
+        if (std::erase_if(entries_, [&](Entry const& e) { return e.probe == probe; }) == 0)
         {
-            return false;
+            return std::make_error_code(std::errc::no_such_file_or_directory);
         }
-        entries_.erase(it);
-        return true;
+        return {};
     }
 
     Probes::Entry const* Probes::find(Probe const& probe) const
@@ -176,12 +178,12 @@ namespace piper::studio
     std::string attach_probe(scope::Capture& capture, scope::Readers& readers, engine::Engine const& engine,
                              Graph const& graph, Probes::Entry const& entry)
     {
-        ProbeReader const reader = probe_reader(engine, graph, entry.probe);
-        if (not reader.read)
+        auto const read = probe_reader(engine, graph, entry.probe);
+        if (not read)
         {
-            return reader.error;
+            return read.error();
         }
-        scope::attach(capture, readers, probe_channel_id(entry.probe), reader.read);
+        scope::attach(capture, readers, probe_channel_id(entry.probe), *read);
         return {};
     }
 }

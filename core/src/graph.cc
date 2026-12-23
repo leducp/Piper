@@ -45,39 +45,34 @@ namespace piper
         return assigned;
     }
 
-    bool Graph::insert_node(Node const& node)
+    std::error_code Graph::insert_node(Node const& node)
     {
         // Nodes and Labels share the NodeId space; reject collisions
         // with either kind so loaders can't produce ambiguous lookups.
         if (find_node(node.id) != nullptr or find_label(node.id) != nullptr)
         {
-            return false;
+            return GraphError::DuplicateId;
         }
         nodes_.push_back(node);
         if (node.id >= next_node_id_)
         {
             next_node_id_ = node.id + 1;
         }
-        return true;
+        return {};
     }
 
-    void Graph::remove_node(NodeId id)
+    std::error_code Graph::remove_node(NodeId id)
     {
-        auto link_pred = [id](Link const& l)
+        if (std::erase_if(nodes_, [id](Node const& n) { return n.id == id; }) == 0)
         {
-            return l.from.node == id or l.to.node == id;
-        };
-        links_.erase(std::remove_if(links_.begin(), links_.end(), link_pred),
-                     links_.end());
-
-        auto node_pred = [id](Node const& n) { return n.id == id; };
-        nodes_.erase(std::remove_if(nodes_.begin(), nodes_.end(), node_pred),
-                     nodes_.end());
-
+            return GraphError::UnknownNode;
+        }
+        std::erase_if(links_, [id](Link const& l) { return l.from.node == id or l.to.node == id; });
         for (auto& profile : profiles_)
         {
             profile.per_node.erase(id);
         }
+        return {};
     }
 
     std::vector<std::pair<std::string, std::string>> Graph::node_modes(NodeId node_id) const
@@ -204,62 +199,69 @@ namespace piper
     std::error_code Graph::set_mode_overload(NodeId id, std::string_view attr, std::string const& mode,
                                              std::string const& value)
     {
-        Node* node = find_node_mut(id);
-        if (node == nullptr)
+        result<Attribute*> const a = attribute(id, attr);
+        if (not a)
         {
-            return GraphError::UnknownNode;
+            return a.error();
         }
-        for (auto& a : node->attrs)
-        {
-            if (a.name == attr)
-            {
-                a.mode_overloads[mode] = value;
-                return {};
-            }
-        }
-        return GraphError::UnknownAttribute;
+        (*a)->mode_overloads[mode] = value;
+        return {};
     }
 
     std::error_code Graph::clear_mode_overload(NodeId id, std::string_view attr, std::string_view mode)
     {
+        result<Attribute*> const a = attribute(id, attr);
+        if (not a)
+        {
+            return a.error();
+        }
+        if ((*a)->mode_overloads.erase(std::string{ mode }) == 0)
+        {
+            return GraphError::UnknownMode;
+        }
+        return {};
+    }
+
+    result<Attribute*> Graph::attribute(NodeId id, std::string_view name)
+    {
         Node* node = find_node_mut(id);
         if (node == nullptr)
         {
-            return GraphError::UnknownNode;
+            return std::unexpected(GraphError::UnknownNode);
         }
-        for (auto& a : node->attrs)
+        for (auto& attr : node->attrs)
         {
-            if (a.name == attr)
+            if (attr.name == name)
             {
-                if (a.mode_overloads.erase(std::string{ mode }) == 0)
-                {
-                    return GraphError::UnknownMode;
-                }
-                return {};
+                return &attr;
             }
         }
-        return GraphError::UnknownAttribute;
+        return std::unexpected(GraphError::UnknownAttribute);
     }
 
-    bool Graph::resolve_pin(PinRef const& ref) const
+    std::error_code Graph::check_pin(PinRef const& ref) const
     {
-        if (Label const* l = find_label(ref.node); l != nullptr)
+        Node const* node = find_node(ref.node);
+        if (node == nullptr and find_label(ref.node) == nullptr)
         {
-            return ref.attr == label_pin_name;
+            return GraphError::UnknownNode;
         }
-        Node const* n = find_node(ref.node);
-        if (n == nullptr)
+        if ((node == nullptr and ref.attr != label_pin_name)
+            or (node != nullptr and node->find_attr(ref.attr) == nullptr))
         {
-            return false;
+            return GraphError::UnknownAttribute;
         }
-        return n->find_attr(ref.attr) != nullptr;
+        return {};
     }
 
-    LinkId Graph::add_link(PinRef const& from, PinRef const& to, std::string const& data_type)
+    result<LinkId> Graph::add_link(PinRef const& from, PinRef const& to, std::string const& data_type)
     {
-        if (not resolve_pin(from) or not resolve_pin(to))
+        for (PinRef const* pin : { &from, &to })
         {
-            return invalid_link_id;
+            if (std::error_code const error = check_pin(*pin))
+            {
+                return std::unexpected(error);
+            }
         }
 
         Link link;
@@ -273,140 +275,118 @@ namespace piper
         return assigned;
     }
 
-    bool Graph::insert_link(Link const& link)
+    std::error_code Graph::insert_link(Link const& link)
     {
         if (find_link(link.id) != nullptr)
         {
-            return false;
+            return GraphError::DuplicateId;
         }
-        if (not resolve_pin(link.from) or not resolve_pin(link.to))
+        for (PinRef const* pin : { &link.from, &link.to })
         {
-            return false;
+            if (std::error_code const error = check_pin(*pin))
+            {
+                return error;
+            }
         }
         links_.push_back(link);
         if (link.id >= next_link_id_)
         {
             next_link_id_ = link.id + 1;
         }
-        return true;
+        return {};
     }
 
-    void Graph::remove_link(LinkId id)
+    std::error_code Graph::remove_link(LinkId id)
     {
-        auto pred = [id](Link const& l) { return l.id == id; };
-        links_.erase(std::remove_if(links_.begin(), links_.end(), pred),
-                     links_.end());
+        if (std::erase_if(links_, [id](Link const& l) { return l.id == id; }) == 0)
+        {
+            return GraphError::UnknownLink;
+        }
+        return {};
     }
 
-    bool Graph::set_attr_value(NodeId id,
-                               std::string_view attr_name,
-                               std::string const& value)
+    std::error_code Graph::set_attr_value(NodeId id, std::string_view attr_name, std::string const& value)
     {
-        Node* n = find_node_mut(id);
-        if (n == nullptr)
+        result<Attribute*> const attr = attribute(id, attr_name);
+        if (not attr)
         {
-            return false;
+            return attr.error();
         }
-        for (auto& a : n->attrs)
-        {
-            if (a.name == attr_name)
-            {
-                a.value = value;
-                return true;
-            }
-        }
-        return false;
+        (*attr)->value = value;
+        return {};
     }
 
-    bool Graph::set_attr_stages(NodeId id,
-                                std::string_view attr_name,
-                                std::vector<std::string> const& stages)
+    std::error_code Graph::set_attr_stages(NodeId id, std::string_view attr_name, std::vector<std::string> const& stages)
     {
-        Node* n = find_node_mut(id);
-        if (n == nullptr)
+        result<Attribute*> const attr = attribute(id, attr_name);
+        if (not attr)
         {
-            return false;
+            return attr.error();
         }
-        for (auto& a : n->attrs)
-        {
-            if (a.name == attr_name)
-            {
-                a.stages = stages;
-                return true;
-            }
-        }
-        return false;
+        (*attr)->stages = stages;
+        return {};
     }
 
-    bool Graph::set_attr_flip_side(NodeId id,
-                                   std::string_view attr_name,
-                                   bool flip)
+    std::error_code Graph::set_attr_flip_side(NodeId id, std::string_view attr_name, bool flip)
+    {
+        result<Attribute*> const attr = attribute(id, attr_name);
+        if (not attr)
+        {
+            return attr.error();
+        }
+        (*attr)->flip_side = flip;
+        return {};
+    }
+
+    std::error_code Graph::move_node(NodeId id, Point pos)
     {
         Node* n = find_node_mut(id);
         if (n == nullptr)
         {
-            return false;
-        }
-        for (auto& a : n->attrs)
-        {
-            if (a.name == attr_name)
-            {
-                a.flip_side = flip;
-                return true;
-            }
-        }
-        return false;
-    }
-
-    bool Graph::move_node(NodeId id, Point pos)
-    {
-        Node* n = find_node_mut(id);
-        if (n == nullptr)
-        {
-            return false;
+            return GraphError::UnknownNode;
         }
         n->pos = pos;
-        return true;
+        return {};
     }
 
-    bool Graph::set_node_stage(NodeId id, std::string const& stage)
+    std::error_code Graph::set_node_stage(NodeId id, std::string const& stage)
     {
         Node* n = find_node_mut(id);
         if (n == nullptr)
         {
-            return false;
+            return GraphError::UnknownNode;
         }
         n->stage = stage;
-        return true;
+        return {};
     }
 
-    bool Graph::rename_node(NodeId id, std::string const& new_name)
+    std::error_code Graph::rename_node(NodeId id, std::string const& new_name)
     {
         Node* n = find_node_mut(id);
         if (n == nullptr)
         {
-            return false;
+            return GraphError::UnknownNode;
         }
         n->name = new_name;
-        return true;
+        return {};
     }
 
-    bool Graph::set_node_note(NodeId id, std::string const& note)
+    std::error_code Graph::set_node_note(NodeId id, std::string const& note)
     {
         Node* n = find_node_mut(id);
         if (n == nullptr)
         {
-            return false;
+            return GraphError::UnknownNode;
         }
         n->note = note;
-        return true;
+        return {};
     }
 
-    bool Graph::add_stage(Stage const& stage)
+    std::error_code Graph::add_stage(Stage const& stage)
     {
         if (find_stage(*this, stage.name) != nullptr)
         {
-            return false;
+            return GraphError::DuplicateStage;
         }
         Stage added = stage;
         for (int i = 0; added.color == rgba{}; ++i)
@@ -418,77 +398,37 @@ namespace piper
             }
         }
         stages_.push_back(added);
-        return true;
+        return {};
     }
 
-    void Graph::remove_stage(std::string_view name)
+    std::error_code Graph::remove_stage(std::string_view name)
     {
-        auto pred = [name](Stage const& s) { return s.name == name; };
-        stages_.erase(std::remove_if(stages_.begin(), stages_.end(), pred),
-                      stages_.end());
-    }
-
-    bool Graph::set_stage_color(std::string_view name, rgba color)
-    {
-        for (auto& s : stages_)
+        if (std::erase_if(stages_, [name](Stage const& s) { return s.name == name; }) == 0)
         {
-            if (s.name == name)
-            {
-                s.color = color;
-                return true;
-            }
+            return GraphError::UnknownStage;
         }
-        return false;
+        return {};
     }
 
-    bool Graph::move_stage_up(std::string_view name)
+    std::error_code Graph::set_stage_color(std::string_view name, rgba color)
     {
-        for (std::size_t i = 0; i < stages_.size(); ++i)
+        auto const it = std::ranges::find(stages_, name, &Stage::name);
+        if (it == stages_.end())
         {
-            if (stages_[i].name != name)
-            {
-                continue;
-            }
-            if (i == 0)
-            {
-                return false;
-            }
-            std::swap(stages_[i], stages_[i - 1]);
-            return true;
+            return GraphError::UnknownStage;
         }
-        return false;
+        it->color = color;
+        return {};
     }
 
-    bool Graph::move_stage_down(std::string_view name)
-    {
-        for (std::size_t i = 0; i < stages_.size(); ++i)
-        {
-            if (stages_[i].name != name)
-            {
-                continue;
-            }
-            if (i + 1 >= stages_.size())
-            {
-                return false;
-            }
-            std::swap(stages_[i], stages_[i + 1]);
-            return true;
-        }
-        return false;
-    }
-
-    bool Graph::insert_stage_at(Stage const& stage, std::size_t index)
+    std::error_code Graph::insert_stage_at(Stage const& stage, std::size_t index)
     {
         if (find_stage(*this, stage.name) != nullptr)
         {
-            return false;
+            return GraphError::DuplicateStage;
         }
-        if (index > stages_.size())
-        {
-            index = stages_.size();
-        }
-        stages_.insert(stages_.begin() + index, stage);
-        return true;
+        stages_.insert(stages_.begin() + std::ptrdiff_t(std::min(index, stages_.size())), stage);
+        return {};
     }
 
     void Graph::set_stages_order(std::vector<std::string> const& order)
@@ -513,30 +453,18 @@ namespace piper
         stages_ = std::move(reordered);
     }
 
-    bool Graph::insert_profile_at(Profile const& profile, std::size_t index)
+    std::error_code Graph::insert_profile_at(Profile const& profile, std::size_t index)
     {
-        for (auto const& m : profiles_)
+        if (std::ranges::contains(profiles_, profile.name, &Profile::name))
         {
-            if (m.name == profile.name)
-            {
-                return false;
-            }
+            return GraphError::DuplicateProfile;
         }
-        if (index > profiles_.size())
-        {
-            index = profiles_.size();
-        }
-        profiles_.insert(profiles_.begin() + index, profile);
-        return true;
+        profiles_.insert(profiles_.begin() + std::ptrdiff_t(std::min(index, profiles_.size())), profile);
+        return {};
     }
 
-    bool Graph::move_stage_to(std::string_view name, std::string_view target)
+    std::error_code Graph::move_stage_to(std::string_view name, std::string_view target)
     {
-        if (name == target)
-        {
-            return false;
-        }
-
         // Capture indices BEFORE the erase so the insertion point is
         // computed in original-coordinate space. Inserting at
         // tgt_idx in the post-erase vector lands the moved stage:
@@ -558,7 +486,11 @@ namespace piper
         }
         if (src_idx < 0)
         {
-            return false;
+            return GraphError::UnknownStage;
+        }
+        if (src_idx == tgt_idx)
+        {
+            return {};
         }
 
         Stage moved = std::move(stages_[src_idx]);
@@ -567,23 +499,15 @@ namespace piper
         if (tgt_idx < 0)
         {
             stages_.push_back(std::move(moved));
-            return true;
+            return {};
         }
         stages_.insert(stages_.begin() + tgt_idx, std::move(moved));
-        return true;
+        return {};
     }
 
-    bool Graph::add_profile(Profile const& profile)
+    std::error_code Graph::add_profile(Profile const& profile)
     {
-        for (auto const& m : profiles_)
-        {
-            if (m.name == profile.name)
-            {
-                return false;
-            }
-        }
-        profiles_.push_back(profile);
-        return true;
+        return insert_profile_at(profile, profiles_.size());
     }
 
     std::error_code Graph::remove_profile(std::string_view name_view)
@@ -630,27 +554,24 @@ namespace piper
         return GraphError::UnknownProfile;
     }
 
-    bool Graph::set_node_mode(std::string_view   profile,
-                              NodeId             node_id,
-                              std::string const& mode)
+    std::error_code Graph::set_node_mode(std::string_view   profile,
+                                         NodeId             node_id,
+                                         std::string const& mode)
     {
-        for (auto& m : profiles_)
+        auto const it = std::ranges::find(profiles_, profile, &Profile::name);
+        if (it == profiles_.end())
         {
-            if (m.name != profile)
-            {
-                continue;
-            }
-            if (mode.empty())
-            {
-                m.per_node.erase(node_id);
-            }
-            else
-            {
-                m.per_node[node_id] = mode;
-            }
-            return true;
+            return GraphError::UnknownProfile;
         }
-        return false;
+        if (mode.empty())
+        {
+            it->per_node.erase(node_id);
+        }
+        else
+        {
+            it->per_node[node_id] = mode;
+        }
+        return {};
     }
 
     Node const* Graph::find_node(NodeId id) const
@@ -720,84 +641,77 @@ namespace piper
         return copy.id;
     }
 
-    bool Graph::insert_annotation(Annotation const& a)
+    std::error_code Graph::insert_annotation(Annotation const& a)
+    {
+        return insert_annotation_at(a, annotations_.size());
+    }
+
+    std::error_code Graph::insert_annotation_at(Annotation const& a, std::size_t index)
     {
         if (a.id == invalid_annotation_id)
         {
-            return false;
+            return GraphError::InvalidId;
         }
-        for (auto const& existing : annotations_)
+        if (find_annotation(a.id) != nullptr)
         {
-            if (existing.id == a.id) { return false; }
+            return GraphError::DuplicateId;
         }
-        annotations_.push_back(a);
-        if (a.id >= next_annotation_id_)
-        {
-            next_annotation_id_ = a.id + 1;
-        }
-        return true;
+        annotations_.insert(annotations_.begin() + std::ptrdiff_t(std::min(index, annotations_.size())), a);
+        reserve_annotation_id_above(a.id);
+        return {};
     }
 
-    bool Graph::insert_annotation_at(Annotation const& a, std::size_t index)
+    std::error_code Graph::remove_annotation(AnnotationId id)
     {
-        if (a.id == invalid_annotation_id)
+        if (std::erase_if(annotations_, [id](Annotation const& a) { return a.id == id; }) == 0)
         {
-            return false;
+            return GraphError::UnknownAnnotation;
         }
-        for (auto const& existing : annotations_)
-        {
-            if (existing.id == a.id) { return false; }
-        }
-        if (index > annotations_.size())
-        {
-            index = annotations_.size();
-        }
-        annotations_.insert(annotations_.begin() + index, a);
-        if (a.id >= next_annotation_id_)
-        {
-            next_annotation_id_ = a.id + 1;
-        }
-        return true;
+        return {};
     }
 
-    void Graph::remove_annotation(AnnotationId id)
-    {
-        annotations_.erase(
-            std::remove_if(annotations_.begin(), annotations_.end(),
-                           [id](Annotation const& a) { return a.id == id; }),
-            annotations_.end());
-    }
-
-    bool Graph::set_annotation_pos(AnnotationId id, Point pos)
+    std::error_code Graph::set_annotation_pos(AnnotationId id, Point pos)
     {
         Annotation* a = find_annotation_mut(id);
-        if (a == nullptr) { return false; }
+        if (a == nullptr)
+        {
+            return GraphError::UnknownAnnotation;
+        }
         a->pos = pos;
-        return true;
+        return {};
     }
 
-    bool Graph::set_annotation_size(AnnotationId id, Point size)
+    std::error_code Graph::set_annotation_size(AnnotationId id, Point size)
     {
         Annotation* a = find_annotation_mut(id);
-        if (a == nullptr) { return false; }
+        if (a == nullptr)
+        {
+            return GraphError::UnknownAnnotation;
+        }
         a->size = size;
-        return true;
+        return {};
     }
 
-    bool Graph::set_annotation_text(AnnotationId id, std::string const& text)
+    std::error_code Graph::set_annotation_text(AnnotationId id, std::string const& text)
     {
         Annotation* a = find_annotation_mut(id);
-        if (a == nullptr) { return false; }
+        if (a == nullptr)
+        {
+            return GraphError::UnknownAnnotation;
+        }
         a->text = text;
-        return true;
+        return {};
     }
 
-    bool Graph::set_annotation_color(AnnotationId id, rgba color)
+    std::error_code Graph::set_annotation_color(AnnotationId id, rgba color)
     {
         Annotation* a = find_annotation_mut(id);
-        if (a == nullptr) { return false; }
+        if (a == nullptr)
+        {
+            return GraphError::UnknownAnnotation;
+        }
         a->color = color;
-        return true;
+        return {};
     }
 
     Annotation const* Graph::find_annotation(AnnotationId id) const
@@ -831,83 +745,71 @@ namespace piper
         return l.id;
     }
 
-    bool Graph::insert_label(Label const& l)
+    std::error_code Graph::insert_label(Label const& l)
     {
-        if (l.id == invalid_label_id) { return false; }
-        for (auto const& existing : labels_)
+        return insert_label_at(l, labels_.size());
+    }
+
+    std::error_code Graph::insert_label_at(Label const& l, std::size_t index)
+    {
+        if (l.id == invalid_label_id)
         {
-            if (existing.id == l.id) { return false; }
+            return GraphError::InvalidId;
         }
-        for (auto const& n : nodes_)
+        if (find_label(l.id) != nullptr or find_node(l.id) != nullptr)
         {
-            if (n.id == l.id) { return false; }
+            return GraphError::DuplicateId;
         }
-        labels_.push_back(l);
+        labels_.insert(labels_.begin() + std::ptrdiff_t(std::min(index, labels_.size())), l);
         if (l.id >= next_node_id_)
         {
             next_node_id_ = l.id + 1;
         }
-        return true;
+        return {};
     }
 
-    bool Graph::insert_label_at(Label const& l, std::size_t index)
+    std::error_code Graph::remove_label(LabelId id)
     {
-        if (l.id == invalid_label_id) { return false; }
-        for (auto const& existing : labels_)
+        if (std::erase_if(labels_, [id](Label const& l) { return l.id == id; }) == 0)
         {
-            if (existing.id == l.id) { return false; }
+            return GraphError::UnknownLabel;
         }
-        for (auto const& n : nodes_)
-        {
-            if (n.id == l.id) { return false; }
-        }
-        if (index > labels_.size()) { index = labels_.size(); }
-        labels_.insert(labels_.begin() + index, l);
-        if (l.id >= next_node_id_)
-        {
-            next_node_id_ = l.id + 1;
-        }
-        return true;
-    }
-
-    void Graph::remove_label(LabelId id)
-    {
-        labels_.erase(
-            std::remove_if(labels_.begin(), labels_.end(),
-                           [id](Label const& l) { return l.id == id; }),
-            labels_.end());
         // Cascade incident links so the graph stays consistent.
-        links_.erase(
-            std::remove_if(links_.begin(), links_.end(),
-                           [id](Link const& l)
-                           {
-                               return l.from.node == id or l.to.node == id;
-                           }),
-            links_.end());
+        std::erase_if(links_, [id](Link const& l) { return l.from.node == id or l.to.node == id; });
+        return {};
     }
 
-    bool Graph::set_label_name(LabelId id, std::string const& name)
+    std::error_code Graph::set_label_name(LabelId id, std::string const& name)
     {
         Label* l = find_label_mut(id);
-        if (l == nullptr) { return false; }
+        if (l == nullptr)
+        {
+            return GraphError::UnknownLabel;
+        }
         l->name = name;
-        return true;
+        return {};
     }
 
-    bool Graph::set_label_pos(LabelId id, Point pos)
+    std::error_code Graph::set_label_pos(LabelId id, Point pos)
     {
         Label* l = find_label_mut(id);
-        if (l == nullptr) { return false; }
+        if (l == nullptr)
+        {
+            return GraphError::UnknownLabel;
+        }
         l->pos = pos;
-        return true;
+        return {};
     }
 
-    bool Graph::set_label_color(LabelId id, rgba color)
+    std::error_code Graph::set_label_color(LabelId id, rgba color)
     {
         Label* l = find_label_mut(id);
-        if (l == nullptr) { return false; }
+        if (l == nullptr)
+        {
+            return GraphError::UnknownLabel;
+        }
         l->color = color;
-        return true;
+        return {};
     }
 
     std::size_t Graph::repair_label_clusters()

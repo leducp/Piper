@@ -25,18 +25,18 @@ namespace piper::studio
         return std::string{};
     }
 
-    void autosave_write(Document& doc)
+    std::error_code autosave_write(Document& doc)
     {
         std::string const dir = autosave_dir();
         if (dir.empty())
         {
-            return;
+            return std::make_error_code(std::errc::no_such_file_or_directory);
         }
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
         if (ec)
         {
-            return;
+            return ec;
         }
         std::string const path = dir + "/session-" + std::to_string(doc.session_id) + ".piper";
         std::string const tmp  = path + ".tmp";
@@ -45,7 +45,7 @@ namespace piper::studio
             std::ofstream f(tmp);
             if (not f.is_open())
             {
-                return;
+                return std::make_error_code(std::errc::io_error);
             }
             f << json;
             // close() flushes; a failed flush (e.g. disk full) sets
@@ -55,28 +55,30 @@ namespace piper::studio
             if (not f)
             {
                 std::filesystem::remove(tmp, ec);
-                return;
+                return std::make_error_code(std::errc::io_error);
             }
         }
         std::filesystem::rename(tmp, path, ec);
         if (ec)
         {
-            std::filesystem::remove(tmp, ec);
-            return;
+            std::error_code ignored;
+            std::filesystem::remove(tmp, ignored);
+            return ec;
         }
         doc.autosave_path    = path;
         doc.last_autosave_at = std::chrono::steady_clock::now();
+        return {};
     }
 
-    void autosave_remove(Document& doc)
+    std::error_code autosave_remove(Document& doc)
     {
-        if (doc.autosave_path.empty())
-        {
-            return;
-        }
         std::error_code ec;
-        std::filesystem::remove(doc.autosave_path, ec);
-        doc.autosave_path.clear();
+        if (not doc.autosave_path.empty())
+        {
+            std::filesystem::remove(doc.autosave_path, ec);
+            doc.autosave_path.clear();
+        }
+        return ec;
     }
 
     std::vector<std::string> scan_autosave_dir()

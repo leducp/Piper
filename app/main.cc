@@ -281,7 +281,10 @@ int main(int argc, char** argv)
             shutdown.window_x = wx;
             shutdown.window_y = wy;
         }
-        piper::studio::save_settings(shutdown);
+        if (std::error_code const error = piper::studio::save_settings(shutdown))
+        {
+            std::fprintf(stderr, "settings not saved: %s\n", error.message().c_str());
+        }
     }
 
     ImGui_ImplOpenGL3_Shutdown();

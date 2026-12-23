@@ -150,7 +150,7 @@ namespace piper::studio
                 ImGui::Separator();
                 if (ImGui::Button("Save"))
                 {
-                    if (save(cd))
+                    if (not save(cd))
                     {
                         pending_close_idx_ = confirm_close_idx_;
                     }
@@ -256,7 +256,7 @@ namespace piper::studio
             ImGui::Separator();
             if (ImGui::Button("Save all and quit"))
             {
-                if (save_all())
+                if (not save_all())
                 {
                     running_ = false;
                 }
@@ -295,7 +295,12 @@ namespace piper::studio
             if (doc->last_autosave_at.time_since_epoch().count() == 0
                 or now - doc->last_autosave_at >= interval)
             {
-                autosave_write(*doc);
+                std::error_code const error = autosave_write(*doc);
+                if (error and error != doc->autosave_error)
+                {
+                    log(Diagnostic::Severity::Warning, "Autosave failed: " + error.message());
+                }
+                doc->autosave_error = error;
             }
         }
     }
@@ -354,7 +359,7 @@ namespace piper::studio
             {
                 std::string const fname =
                     std::filesystem::path(to_open).filename().string();
-                if (load_file(to_open))
+                if (not load_file(to_open))
                 {
                     log(Diagnostic::Severity::Info, "Recovered " + fname);
                     // Only drop the autosave once its contents are safely

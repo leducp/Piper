@@ -66,16 +66,16 @@ namespace piper_engine_test
             graph.set_attr_value(tracker, "alpha", alpha);
             graph.set_attr_value(tracker, "beta",  beta);
             graph.set_attr_stages(tracker, "in", std::vector<std::string>{ "sample" });
-            graph.add_link(PinRef{ in_value, "out" }, PinRef{ tracker, "in" }, "double");
+            EXPECT_TRUE(graph.add_link(PinRef{ in_value, "out" }, PinRef{ tracker, "in" }, "double"));
             if (stamped)
             {
                 graph.set_attr_stages(tracker, "stamp", std::vector<std::string>{ "sample" });
-                graph.add_link(PinRef{ in_stamp, "out" }, PinRef{ tracker, "stamp" }, "int64_t");
+                EXPECT_TRUE(graph.add_link(PinRef{ in_stamp, "out" }, PinRef{ tracker, "stamp" }, "int64_t"));
             }
 
             auto const probe = graph.add_node(*ext_out, "probe", "control", Point{ 2.0f, 0.0f });
             graph.set_attr_value(probe, "value", "out");
-            graph.add_link(PinRef{ tracker, "out" }, PinRef{ probe, "in" }, "double");
+            EXPECT_TRUE(graph.add_link(PinRef{ tracker, "out" }, PinRef{ probe, "in" }, "double"));
         }
 
         void build()

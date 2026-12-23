@@ -4,6 +4,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "piper/app/live_timeline.h"
@@ -48,9 +49,8 @@ namespace piper::studio
     // JSON -> empty Settings + a stderr warning.
     Settings load_settings(std::string const& path = settings_path());
 
-    // Writes the JSON to `path`. Best-effort: failures log to
-    // stderr but do not throw.
-    void save_settings(Settings const& settings, std::string const& path = settings_path());
+    // Writes the JSON to `path`, keeping what `settings` does not set.
+    std::error_code save_settings(Settings const& settings, std::string const& path = settings_path());
 }
 
 #endif

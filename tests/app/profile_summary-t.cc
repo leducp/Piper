@@ -34,12 +34,12 @@ namespace piper_profile_summary_test
             sink   = g.add_node(*reg.find("external_output<float>"), "sink", "", Point{});
             EXPECT_FALSE(g.set_node_modes(gain, { "tight", "loose" }));
             EXPECT_FALSE(g.set_mode_overload(gain, "value", "tight", "2"));
-            EXPECT_TRUE(g.set_node_mode("default", gain, "tight"));
+            EXPECT_FALSE(g.set_node_mode("default", gain, "tight"));
 
             Profile loose = g.profiles().front();
             loose.name = "loose";
             loose.per_node[gain] = "loose";
-            EXPECT_TRUE(g.add_profile(loose));
+            EXPECT_FALSE(g.add_profile(loose));
         }
 
         std::string sink_name() const
@@ -97,8 +97,8 @@ TEST(ProfileSummary, StatesChangesRelativeToTheDefault)
 TEST(ProfileSummary, SameModesAndDisabledNodes)
 {
     Fixture f;
-    ASSERT_TRUE(f.g.set_node_mode("loose", f.gain, "tight"));
-    ASSERT_TRUE(f.g.set_node_mode("loose", f.source, "disable"));
+    ASSERT_FALSE(f.g.set_node_mode("loose", f.gain, "tight"));
+    ASSERT_FALSE(f.g.set_node_mode("loose", f.source, "disable"));
     Profile const& base  = f.profile("default");
     Profile const& loose = f.profile("loose");
     EXPECT_EQ(profile_summary(f.g, f.reg, loose, base), "loose — disables source");
@@ -108,9 +108,9 @@ TEST(ProfileSummary, SameModesAndDisabledNodes)
 TEST(ProfileSummary, ModesThenDisables)
 {
     Fixture f;
-    ASSERT_TRUE(f.g.set_node_mode("loose", f.source, "disable"));
-    ASSERT_TRUE(f.g.set_node_mode("loose", f.sink, "disable"));
-    ASSERT_TRUE(f.g.set_node_mode("default", f.sink, "disable"));
+    ASSERT_FALSE(f.g.set_node_mode("loose", f.source, "disable"));
+    ASSERT_FALSE(f.g.set_node_mode("loose", f.sink, "disable"));
+    ASSERT_FALSE(f.g.set_node_mode("default", f.sink, "disable"));
     Profile const& base  = f.profile("default");
     Profile const& loose = f.profile("loose");
     EXPECT_EQ(profile_summary(f.g, f.reg, loose, base), "loose — gain: loose (value = 0.0); disables source, sink");
@@ -120,7 +120,7 @@ TEST(ProfileSummary, ModesThenDisables)
 TEST(ProfileSummary, SameModesAsTheDefault)
 {
     Fixture f;
-    ASSERT_TRUE(f.g.set_node_mode("loose", f.gain, "tight"));
+    ASSERT_FALSE(f.g.set_node_mode("loose", f.gain, "tight"));
     EXPECT_EQ(profile_summary(f.g, f.reg, f.profile("loose"), f.profile("default")),
               "loose — same modes as ★ default");
 }
@@ -130,7 +130,7 @@ TEST(ProfileSummary, DuplicateNameIsUnused)
     Fixture f;
     EXPECT_EQ(duplicate_name(f.g, "loose"), "loose copy");
     Profile copy{ "loose copy", {} };
-    ASSERT_TRUE(f.g.add_profile(copy));
+    ASSERT_FALSE(f.g.add_profile(copy));
     EXPECT_EQ(duplicate_name(f.g, "loose"), "loose copy 2");
 }
 
@@ -156,7 +156,7 @@ TEST(ProblemFix, ExternalNameFallsBackWhenTaken)
 {
     Fixture f;
     NodeId const other = f.g.add_node(*f.reg.find("external_output<float>"), "other", "", Point{});
-    ASSERT_TRUE(f.g.set_attr_value(other, "value", "sink"));
+    ASSERT_FALSE(f.g.set_attr_value(other, "value", "sink"));
     Diagnostic d;
     d.kind      = Diagnostic::Kind::UnnamedExternal;
     d.node_id   = f.sink;
@@ -166,7 +166,7 @@ TEST(ProblemFix, ExternalNameFallsBackWhenTaken)
     EXPECT_EQ(fix.label, "Use name 'sink_value'");
 
     NodeId const third = f.g.add_node(*f.reg.find("external_output<float>"), "third", "", Point{});
-    ASSERT_TRUE(f.g.set_attr_value(third, "value", "sink_value"));
+    ASSERT_FALSE(f.g.set_attr_value(third, "value", "sink_value"));
     fix = fix_for(d, f.g, f.reg, f.timeline);
     EXPECT_FALSE(fix.available());
     EXPECT_EQ(fix.blocker, "Name sink.value in the Inspector: 'sink' and 'sink_value' are taken");
@@ -178,11 +178,11 @@ TEST(ProblemFix, StageOnlyWhenThereIsOne)
     Diagnostic d;
     d.kind    = Diagnostic::Kind::NodeWithoutStage;
     d.node_id = f.gain;
-    ASSERT_TRUE(f.g.add_stage(Stage{ "control", 0xFFFFFFFFu }));
+    ASSERT_FALSE(f.g.add_stage(Stage{ "control", 0xFFFFFFFFu }));
     auto fix = fix_for(d, f.g, f.reg, f.timeline);
     ASSERT_TRUE(fix.available());
     EXPECT_EQ(fix.label, "Put on stage 'control'");
-    ASSERT_TRUE(f.g.add_stage(Stage{ "sample", 0xFFFFFFFFu }));
+    ASSERT_FALSE(f.g.add_stage(Stage{ "sample", 0xFFFFFFFFu }));
     fix = fix_for(d, f.g, f.reg, f.timeline);
     EXPECT_FALSE(fix.available());
     EXPECT_EQ(fix.blocker, "Choose a stage for 'gain' in the Inspector");
@@ -191,7 +191,7 @@ TEST(ProblemFix, StageOnlyWhenThereIsOne)
 TEST(ProblemFix, MissingModeGetsTheFirstMode)
 {
     Fixture f;
-    ASSERT_TRUE(f.g.set_node_mode("loose", f.gain, ""));
+    ASSERT_FALSE(f.g.set_node_mode("loose", f.gain, ""));
     Diagnostic d;
     d.kind    = Diagnostic::Kind::MissingMode;
     d.node_id = f.gain;
@@ -206,8 +206,8 @@ TEST(ProblemFix, MissingModeGetsTheFirstMode)
 TEST(ProblemFix, MissingModesInTwoProfilesKeepTheirOwnKeys)
 {
     Fixture f;
-    ASSERT_TRUE(f.g.set_node_mode("default", f.gain, ""));
-    ASSERT_TRUE(f.g.set_node_mode("loose", f.gain, ""));
+    ASSERT_FALSE(f.g.set_node_mode("default", f.gain, ""));
+    ASSERT_FALSE(f.g.set_node_mode("loose", f.gain, ""));
     std::vector<Diagnostic> missing;
     for (Diagnostic const& d : check_profile_modes(f.g, f.reg))
     {
@@ -282,10 +282,10 @@ TEST(ProblemList, SortsBySeverityThenNode)
 TEST(Timestep, WarnsWhenDtIsNotThePeriodAndFixesIt)
 {
     Fixture f;
-    ASSERT_TRUE(f.g.add_stage(Stage{ "control", 0xFFFFFFFFu }));
-    ASSERT_TRUE(f.g.add_stage(Stage{ "slow", 0xFFFFFFFFu }));
+    ASSERT_FALSE(f.g.add_stage(Stage{ "control", 0xFFFFFFFFu }));
+    ASSERT_FALSE(f.g.add_stage(Stage{ "slow", 0xFFFFFFFFu }));
     NodeId const sine = f.g.add_node(*f.reg.find("sin_wave<double>"), "sine", "slow", Point{});
-    ASSERT_TRUE(f.g.set_node_mode("default", sine, "enable"));
+    ASSERT_FALSE(f.g.set_node_mode("default", sine, "enable"));
     auto const check = [&]
     {
         std::vector<Diagnostic> found;
@@ -309,7 +309,7 @@ TEST(Timestep, WarnsWhenDtIsNotThePeriodAndFixesIt)
     EXPECT_TRUE(check().empty());
 
     // Runs on both stages: 1 + 1/20 runs per base tick.
-    ASSERT_TRUE(f.g.set_attr_stages(sine, "out", { "control", "slow" }));
+    ASSERT_FALSE(f.g.set_attr_stages(sine, "out", { "control", "slow" }));
     ASSERT_EQ(check().size(), 1u);
     EXPECT_EQ(check().front().message, "'sine' runs every 0.9524 ms but its dt is 20 ms");
     stack.push(fix_for(check().front(), f.g, f.reg, f.timeline).make(), f.g);
@@ -319,11 +319,11 @@ TEST(Timestep, WarnsWhenDtIsNotThePeriodAndFixesIt)
 TEST(Timestep, FollowsTheModeAndIgnoresAnUnusedDt)
 {
     Fixture f;
-    ASSERT_TRUE(f.g.add_stage(Stage{ "control", 0xFFFFFFFFu }));
+    ASSERT_FALSE(f.g.add_stage(Stage{ "control", 0xFFFFFFFFu }));
     NodeId const sine = f.g.add_node(*f.reg.find("sin_wave<float>"), "sine", "control", Point{});
     ASSERT_FALSE(f.g.set_node_modes(sine, { "fast" }));
     ASSERT_FALSE(f.g.set_mode_overload(sine, "dt", "fast", "0.5"));
-    ASSERT_TRUE(f.g.set_node_mode("default", sine, "fast"));
+    ASSERT_FALSE(f.g.set_node_mode("default", sine, "fast"));
     auto const check = [&]
     {
         std::vector<Diagnostic> found;
@@ -334,13 +334,13 @@ TEST(Timestep, FollowsTheModeAndIgnoresAnUnusedDt)
     ProblemFix const fix = fix_for(check().front(), f.g, f.reg, f.timeline);
     EXPECT_EQ(fix.label, "Set dt to 0.001 in mode 'fast'");
 
-    ASSERT_TRUE(f.g.set_node_mode("default", sine, "disable"));
+    ASSERT_FALSE(f.g.set_node_mode("default", sine, "disable"));
     EXPECT_TRUE(check().empty());
-    ASSERT_TRUE(f.g.set_node_mode("default", sine, "fast"));
-    ASSERT_TRUE(f.g.set_node_stage(sine, ""));
+    ASSERT_FALSE(f.g.set_node_mode("default", sine, "fast"));
+    ASSERT_FALSE(f.g.set_node_stage(sine, ""));
     EXPECT_TRUE(check().empty());
-    ASSERT_TRUE(f.g.set_node_stage(sine, "control"));
-    ASSERT_NE(f.g.add_link(PinRef{ f.source, "value" }, PinRef{ sine, "dt_in" }, "float"), invalid_link_id);
+    ASSERT_FALSE(f.g.set_node_stage(sine, "control"));
+    ASSERT_TRUE(f.g.add_link(PinRef{ f.source, "value" }, PinRef{ sine, "dt_in" }, "float"));
     EXPECT_TRUE(check().empty());
 
     CommandStack stack;

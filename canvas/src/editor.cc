@@ -83,9 +83,9 @@ namespace piper::canvas
         }
     }
 
-    LinkId Editor::hit_test_link_at(ImVec2 mouse_screen, float tolerance) const
+    result<LinkId> Editor::hit_test_link_at(ImVec2 mouse_screen, float tolerance) const
     {
-        LinkId best = invalid_link_id;
+        result<LinkId> best = std::unexpected(std::make_error_code(std::errc::no_such_file_or_directory));
         float best_d2 = tolerance * tolerance;
         constexpr int n_samples = 24;
         for (auto const& link : source_.links())

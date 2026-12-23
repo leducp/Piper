@@ -49,34 +49,29 @@ namespace piper::v2
         std::abort();   // exhaustive switch over scoped enum
     }
 
-    bool role_from_str(std::string_view s, AttributeSpec::Role& out)
+    result<AttributeSpec::Role> role_from_str(std::string_view s)
     {
         if (s == "input")
         {
-            out = AttributeSpec::Role::Input;
-            return true;
+            return AttributeSpec::Role::Input;
         }
         if (s == "output")
         {
-            out = AttributeSpec::Role::Output;
-            return true;
+            return AttributeSpec::Role::Output;
         }
         if (s == "member")
         {
-            out = AttributeSpec::Role::Member;
-            return true;
+            return AttributeSpec::Role::Member;
         }
         if (s == "external_input")
         {
-            out = AttributeSpec::Role::ExternalInput;
-            return true;
+            return AttributeSpec::Role::ExternalInput;
         }
         if (s == "external_output")
         {
-            out = AttributeSpec::Role::ExternalOutput;
-            return true;
+            return AttributeSpec::Role::ExternalOutput;
         }
-        return false;
+        return std::unexpected(std::make_error_code(std::errc::invalid_argument));
     }
 
     template<typename... Ts>
@@ -338,15 +333,14 @@ namespace piper::v2
         return serialize_bundle({ PipelineRef{ name, &g } });
     }
 
-    bool parse_node(json const& node_json,
-                    Node& out,
-                    std::vector<Diagnostic>& diags)
+    // `diags` gets what is wrong in a node that is kept.
+    result<Node, Diagnostic> parse_node(json const& node_json, std::vector<Diagnostic>& diags)
     {
         if (not node_json.contains("id") or not node_json.contains("type"))
         {
-            diags.push_back(schema_error("node missing required 'id' or 'type' field"));
-            return false;
+            return std::unexpected(schema_error("node missing required 'id' or 'type' field"));
         }
+        Node out;
         try
         {
             out.id    = node_json.at("id").get<NodeId>();
@@ -386,13 +380,15 @@ namespace piper::v2
                     a.name      = attr_json.at("name").get<std::string>();
                     a.data_type = attr_json.at("data_type").get<std::string>();
                     std::string role_str = attr_json.at("role").get<std::string>();
-                    if (not role_from_str(role_str, a.role))
+                    result<AttributeSpec::Role> const role = role_from_str(role_str);
+                    if (not role)
                     {
                         diags.push_back(schema_error(
                             "attribute '" + a.name + "' on node " + std::to_string(out.id)
                             + " has unknown role '" + role_str + "'"));
                         continue;
                     }
+                    a.role = *role;
                     if (auto val_it = attr_json.find("value"); val_it != attr_json.end())
                     {
                         a.value = decode_attr_value(*val_it);
@@ -412,21 +408,18 @@ namespace piper::v2
         }
         catch (json::exception const& e)
         {
-            diags.push_back(schema_error(std::string("node parse error: ") + e.what()));
-            return false;
+            return std::unexpected(schema_error(std::string("node parse error: ") + e.what()));
         }
-        return true;
+        return out;
     }
 
-    bool parse_link(json const& link_json,
-                    Link& out,
-                    std::vector<Diagnostic>& diags)
+    result<Link, Diagnostic> parse_link(json const& link_json)
     {
         if (not link_json.contains("id") or not link_json.contains("from") or not link_json.contains("to"))
         {
-            diags.push_back(schema_error("link missing required 'id', 'from', or 'to'"));
-            return false;
+            return std::unexpected(schema_error("link missing required 'id', 'from', or 'to'"));
         }
+        Link out;
         try
         {
             out.id = link_json.at("id").get<LinkId>();
@@ -438,10 +431,9 @@ namespace piper::v2
         }
         catch (json::exception const& e)
         {
-            diags.push_back(schema_error(std::string("link parse error: ") + e.what()));
-            return false;
+            return std::unexpected(schema_error(std::string("link parse error: ") + e.what()));
         }
-        return true;
+        return out;
     }
 
     // Walks both directions: saved attrs missing from spec -> AttributeMissing,
@@ -621,7 +613,7 @@ namespace piper::v2
                             "stage '" + s.name + "' has malformed color"));
                     }
                 }
-                if (not result.graph.add_stage(s))
+                if (result.graph.add_stage(s))
                 {
                     Diagnostic d;
                     d.kind    = Diagnostic::Kind::DuplicateStageName;
@@ -635,11 +627,13 @@ namespace piper::v2
         {
             for (auto const& node_json : *it)
             {
-                Node node;
-                if (not parse_node(node_json, node, result.diagnostics))
+                auto parsed = parse_node(node_json, result.diagnostics);
+                if (not parsed)
                 {
+                    result.diagnostics.push_back(parsed.error());
                     continue;
                 }
+                Node& node = *parsed;
 
                 // Old saves carry labels as Node entries. Convert them
                 // to first-class Label entities so links pointing at
@@ -654,7 +648,7 @@ namespace piper::v2
                     if (na != nullptr) { l.name = na->value; }
                     l.pos = node.pos;
                     if (node.id > max_node_id) { max_node_id = node.id; }
-                    if (not result.graph.insert_label(l))
+                    if (result.graph.insert_label(l))
                     {
                         result.diagnostics.push_back(schema_error(
                             "duplicate id " + std::to_string(node.id)
@@ -699,7 +693,7 @@ namespace piper::v2
                     max_node_id = node.id;
                 }
 
-                if (not result.graph.insert_node(node))
+                if (result.graph.insert_node(node))
                 {
                     Diagnostic d;
                     d.kind    = Diagnostic::Kind::DuplicateNodeId;
@@ -714,11 +708,13 @@ namespace piper::v2
         {
             for (auto const& link_json : *it)
             {
-                Link link;
-                if (not parse_link(link_json, link, result.diagnostics))
+                auto parsed = parse_link(link_json);
+                if (not parsed)
                 {
+                    result.diagnostics.push_back(parsed.error());
                     continue;
                 }
+                Link& link = *parsed;
 
                 if (link.id > max_link_id)
                 {
@@ -820,7 +816,7 @@ namespace piper::v2
                 // `continue` and dropped the link entirely.) Engine
                 // consumers must check LoadResult::diagnostics before
                 // trusting any link.
-                if (not result.graph.insert_link(link))
+                if (result.graph.insert_link(link))
                 {
                     Diagnostic d;
                     d.kind    = Diagnostic::Kind::DuplicateLinkId;
@@ -953,7 +949,7 @@ namespace piper::v2
                 {
                     max_annotation_id = a.id;
                 }
-                if (not result.graph.insert_annotation(a))
+                if (result.graph.insert_annotation(a))
                 {
                     result.diagnostics.push_back(schema_error(
                         "duplicate annotation id " + std::to_string(a.id)));
@@ -1008,7 +1004,7 @@ namespace piper::v2
                 {
                     max_node_id = l.id;
                 }
-                if (not result.graph.insert_label(l))
+                if (result.graph.insert_label(l))
                 {
                     result.diagnostics.push_back(schema_error(
                         "duplicate label id " + std::to_string(l.id)));
@@ -1164,39 +1160,36 @@ namespace piper::v2
         return doc.dump(2);
     }
 
-    bool parse_attribute_spec(json const& attr_json,
-                              std::string const& type_name,
-                              AttributeSpec& out,
-                              std::vector<Diagnostic>& diags)
+    result<AttributeSpec, Diagnostic> parse_attribute_spec(json const& attr_json, std::string const& type_name)
     {
         if (not attr_json.contains("name") or not attr_json.contains("data_type") or not attr_json.contains("role"))
         {
-            diags.push_back(schema_error(
+            return std::unexpected(schema_error(
                 "type '" + type_name + "' attribute missing required field"));
-            return false;
         }
+        AttributeSpec out;
         try
         {
             out.name      = attr_json.at("name").get<std::string>();
             out.data_type = attr_json.at("data_type").get<std::string>();
             std::string role_str = attr_json.at("role").get<std::string>();
-            if (not role_from_str(role_str, out.role))
+            result<AttributeSpec::Role> const role = role_from_str(role_str);
+            if (not role)
             {
-                diags.push_back(schema_error(
+                return std::unexpected(schema_error(
                     "type '" + type_name + "' attribute '" + out.name
                     + "' has unknown role '" + role_str + "'"));
-                return false;
             }
+            out.role          = *role;
             out.default_value = attr_json.value("default_value", std::string{});
             out.is_optional   = attr_json.value("optional",  false);
         }
         catch (json::exception const& e)
         {
-            diags.push_back(schema_error(
+            return std::unexpected(schema_error(
                 std::string("attribute parse error: ") + e.what()));
-            return false;
         }
-        return true;
+        return out;
     }
 
     RegistryLoadResult deserialize_registry(std::string_view jsonstr)
@@ -1253,11 +1246,13 @@ namespace piper::v2
                 {
                     for (auto const& attr_json : *attrs_it)
                     {
-                        AttributeSpec spec;
-                        if (parse_attribute_spec(attr_json, nt.type, spec, result.diagnostics))
+                        auto const spec = parse_attribute_spec(attr_json, nt.type);
+                        if (not spec)
                         {
-                            nt.attributes.push_back(spec);
+                            result.diagnostics.push_back(spec.error());
+                            continue;
                         }
+                        nt.attributes.push_back(*spec);
                     }
                 }
 
@@ -1267,7 +1262,7 @@ namespace piper::v2
                         "type '" + nt.type + "' declares \"disable\", an empty or a duplicate mode"));
                     continue;
                 }
-                if (not result.registry.add(std::move(library), nt))
+                if (result.registry.add(std::move(library), nt))
                 {
                     Diagnostic d;
                     d.kind    = Diagnostic::Kind::DuplicateTypeName;

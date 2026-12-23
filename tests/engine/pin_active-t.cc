@@ -87,7 +87,7 @@ namespace piper_engine_test
             auto const source = graph.add_node(*nodes.find("constant<double>"), "source", "sample", Point{ 0.0f, 0.0f });
             recorder = graph.add_node(nt, "recorder", "control", Point{ 1.0f, 0.0f });
             graph.set_attr_stages(recorder, "in", in_stages);
-            graph.add_link(PinRef{ source, "out" }, PinRef{ recorder, "in" }, "double");
+            EXPECT_TRUE(graph.add_link(PinRef{ source, "out" }, PinRef{ recorder, "in" }, "double"));
             external = graph.add_node(*nodes.find("external_input<double>"), "external", "sample", Point{ 0.0f, 1.0f });
         }
 

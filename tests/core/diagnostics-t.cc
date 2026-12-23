@@ -416,7 +416,7 @@ TEST(LoadDiagnostic, CleanGraphHasNoDiagnostics)
     Graph g;
     auto a = g.add_node(simple, "a", "", {});
     auto b = g.add_node(simple, "b", "", {});
-    g.add_link({ a, "out" }, { b, "in" }, "float");
+    EXPECT_TRUE(g.add_link({ a, "out" }, { b, "in" }, "float"));
 
     auto loaded = v2::deserialize(v2::serialize(g), r);
     EXPECT_TRUE(loaded.diagnostics.empty());

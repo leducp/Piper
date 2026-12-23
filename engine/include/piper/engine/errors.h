@@ -9,6 +9,7 @@ namespace piper::engine
     enum class EngineError
     {
         UnknownProfile = 1,
+        DuplicateStep,
     };
 
     // Codes compare equal to the std::errc of the same meaning.

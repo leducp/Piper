@@ -23,11 +23,15 @@ namespace piper::studio::scope
             return;
         }
         c.lines.clear();
-        int const index = shown.data->channel(c.signal.id);
+        result<std::size_t> const index = shown.data->channel(c.signal.id);
+        if (not index)
+        {
+            return;
+        }
         for (auto const& segment : shown.segments)
         {
             std::vector<TracePoint>& line = c.lines.emplace_back();
-            std::vector<Column> const cols = envelope(*shown.data, index, segment, shown.span, columns);
+            std::vector<Column> const cols = envelope(*shown.data, *index, segment, shown.span, columns);
             for (std::size_t i = 0; i < cols.size(); ++i)
             {
                 Column const& col = cols[i];
@@ -123,8 +127,8 @@ namespace piper::studio::scope
     // One mark per pixel column on the bottom edge where the stage ran.
     void draw_stage_ticks(Window const& shown, std::string const& stage, int columns)
     {
-        int const bit = shown.data->stage(stage);
-        if (bit < 0 or bit >= int(max_trigger_stages))
+        result<std::size_t> const bit = shown.data->stage(stage);
+        if (not bit or *bit >= max_trigger_stages)
         {
             return;
         }
@@ -135,7 +139,7 @@ namespace piper::studio::scope
             for (std::size_t i = shown.data->lower_bound(segment.from); i < i1; ++i)
             {
                 double const x = (shown.data->time[i] - segment.origin) / shown.span;
-                if (((shown.data->fired[i] >> unsigned(bit)) & 1u) != 0
+                if (((shown.data->fired[i] >> *bit) & 1u) != 0
                     and (marks.empty() or std::abs(x - marks.back()) * columns >= 1.0))
                 {
                     marks.push_back(x);
@@ -317,11 +321,6 @@ namespace piper::studio::scope
     void draw_readout(Scope& scope, Window const& shown)
     {
         Channel const* channel = selected_channel(scope);
-        int index = -1;
-        if (channel != nullptr)
-        {
-            index = shown.data->channel(channel->signal.id);
-        }
         if (scope.cursors == Cursors::time)
         {
             char buf[96];
@@ -345,7 +344,10 @@ namespace piper::studio::scope
             }
             auto const value_under = [&](double cursor)
             {
-                return shown.time_at(cursor).and_then([&](double t) { return shown.data->value_at(index, t); });
+                return shown.data->channel(channel->signal.id).and_then([&](std::size_t index)
+                {
+                    return shown.time_at(cursor).and_then([&](double t) { return shown.data->value_at(index, t); });
+                });
             };
             ImGui::SameLine(0.0f, ui::scaled(18.0f));
             draw_pair(*channel, value_under(scope.time_cursors[0]), value_under(scope.time_cursors[1]));

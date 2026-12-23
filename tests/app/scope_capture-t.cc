@@ -638,8 +638,8 @@ TEST(ScopeCapture, ChannelsJoinAndLeaveDuringARun)
     EXPECT_TRUE(std::isnan(h.values[1][0]));
     EXPECT_EQ(h.values[1][1], 2.0);
 
-    EXPECT_EQ(capture.remove_channel("a"), 0);
-    EXPECT_EQ(capture.remove_channel("a"), -1);
+    EXPECT_EQ(capture.remove_channel("a"), 0u);
+    EXPECT_EQ(capture.remove_channel("a").error(), std::errc::no_such_file_or_directory);
     ASSERT_EQ(capture.history().ids.size(), 1u);
     EXPECT_EQ(capture.history().ids[0], "b");
     EXPECT_EQ(capture.latest("b"), 2.0);

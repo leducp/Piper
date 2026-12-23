@@ -61,8 +61,8 @@ namespace
         t.g.set_attr_value(t.a_id, "phase", half_pi);
         t.g.set_attr_value(t.b_id, "phase", half_pi);
 
-        t.g.add_link(PinRef{ t.a_id, "out" }, PinRef{ t.pa_id, "in" }, "float");
-        t.g.add_link(PinRef{ t.b_id, "out" }, PinRef{ t.pb_id, "in" }, "float");
+        EXPECT_TRUE(t.g.add_link(PinRef{ t.a_id, "out" }, PinRef{ t.pa_id, "in" }, "float"));
+        EXPECT_TRUE(t.g.add_link(PinRef{ t.b_id, "out" }, PinRef{ t.pb_id, "in" }, "float"));
         return t;
     }
 }
@@ -311,7 +311,7 @@ TEST(EngineProfile, MemberOverloadsFollowTheNodeMode)
     auto gain_id  = g.add_node(*ct, "gain",  "control", Point{ 0.0f, 0.0f });
     auto probe_id = g.add_node(*po, "probe", "control", Point{ 1.0f, 0.0f });
     g.set_attr_value(probe_id, "value", "probe");
-    g.add_link(PinRef{ gain_id, "out" }, PinRef{ probe_id, "in" }, "float");
+    EXPECT_TRUE(g.add_link(PinRef{ gain_id, "out" }, PinRef{ probe_id, "in" }, "float"));
 
     g.rename_node_mode(gain_id, "enable", "tight");
     g.add_node_mode(gain_id, "loose", std::size_t(-1));

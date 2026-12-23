@@ -2,6 +2,7 @@
 #define PIPER_APP_AUTOSAVE_H
 
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "piper/app/document.h"
@@ -14,11 +15,11 @@ namespace piper::studio
 
     // Atomic-ish: serialize, write to <path>.tmp, rename to <path>.
     // Updates `doc.autosave_path` and `doc.last_autosave_at` on success.
-    // Best-effort on failure (logs to stderr, leaves doc unchanged).
-    void autosave_write(Document& doc);
+    // A failure leaves doc unchanged.
+    std::error_code autosave_write(Document& doc);
 
     // Removes `doc.autosave_path` from disk if non-empty and clears it.
-    void autosave_remove(Document& doc);
+    std::error_code autosave_remove(Document& doc);
 
     // Returns the list of `.piper` files currently sitting in the
     // autosave directory (typically leftover from a previous session

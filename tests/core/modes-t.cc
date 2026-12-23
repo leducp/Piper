@@ -76,10 +76,10 @@ TEST(Modes, TypesDeclaringDisableEmptyOrDuplicateModesAreRefused)
                                std::vector<std::string>{ "run", "run" } })
     {
         nt.modes = modes;
-        EXPECT_FALSE(reg.add(nt));
+        EXPECT_EQ(reg.add(nt), GraphError::InvalidModeList);
     }
     nt.modes = { "run" };
-    EXPECT_TRUE(reg.add(nt));
+    EXPECT_FALSE(reg.add(nt));
 
     auto const loaded = v2::deserialize_registry(R"({
         "version": 3,
@@ -228,7 +228,7 @@ TEST(Modes, NodeModesAndOverloadsRoundTrip)
     Node const e = f.add("constant<float>", "plain");
     ASSERT_FALSE(f.g.rename_node_mode(k.id, "enable", "tight"));
     ASSERT_FALSE(f.g.add_node_mode(k.id, "loose", std::size_t(-1)));
-    ASSERT_TRUE(f.g.set_attr_value(k.id, "value", "10"));
+    ASSERT_FALSE(f.g.set_attr_value(k.id, "value", "10"));
     ASSERT_FALSE(f.g.set_mode_overload(k.id, "value", "tight", "100"));
 
     std::string const text = v2::serialize(f.g);

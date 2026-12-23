@@ -36,7 +36,7 @@ namespace piper_app_test
             source = graph.add_node(*nodes.find("constant<float>"), "src", "control", Point{ 0.0f, 0.0f });
             gain   = graph.add_node(*nodes.find("low_pass<float>"), "filter", "control", Point{ 1.0f, 0.0f });
             graph.set_attr_value(source, "value", "2.5");
-            graph.add_link(PinRef{ source, "out" }, PinRef{ gain, "in" }, "float");
+            EXPECT_TRUE(graph.add_link(PinRef{ source, "out" }, PinRef{ gain, "in" }, "float"));
         }
     };
 
@@ -54,16 +54,16 @@ namespace piper_app_test
     {
         ProbeGraph g;
         Probes probes;
-        EXPECT_TRUE(probes.add(g.graph, Probe{ g.source, "out" }));
         EXPECT_FALSE(probes.add(g.graph, Probe{ g.source, "out" }));
-        EXPECT_FALSE(probes.add(g.graph, Probe{ g.gain, "in" }));
+        EXPECT_EQ(probes.add(g.graph, Probe{ g.source, "out" }), std::errc::file_exists);
+        EXPECT_EQ(probes.add(g.graph, Probe{ g.gain, "in" }), std::errc::invalid_argument);
         ASSERT_EQ(probes.entries().size(), 1u);
         std::string const id = piper::studio::probe_channel_id(Probe{ g.source, "out" });
         ASSERT_NE(probes.find_channel(id), nullptr);
         EXPECT_EQ(probes.find_channel(id)->name, "src.out");
         EXPECT_EQ(probes.find_channel("external:src.out"), nullptr);
-        EXPECT_TRUE(probes.remove(Probe{ g.source, "out" }));
         EXPECT_FALSE(probes.remove(Probe{ g.source, "out" }));
+        EXPECT_EQ(probes.remove(Probe{ g.source, "out" }), std::errc::no_such_file_or_directory);
         EXPECT_TRUE(probes.entries().empty());
     }
 
@@ -123,7 +123,7 @@ namespace piper_app_test
         ProbeGraph g;
         auto const in  = g.graph.add_label(piper::LabelKind::In,  "tap", Point{ 1.0f, 1.0f });
         auto const out = g.graph.add_label(piper::LabelKind::Out, "tap", Point{ 2.0f, 1.0f });
-        g.graph.add_link(PinRef{ g.source, "out" }, PinRef{ in, piper::label_pin_name }, "float");
+        EXPECT_TRUE(g.graph.add_link(PinRef{ g.source, "out" }, PinRef{ in, piper::label_pin_name }, "float"));
         piper::studio::ProbeTarget const target =
             piper::studio::probe_at(g.graph, PinRef{ out, piper::label_pin_name });
         EXPECT_TRUE(target.blocker.empty()) << target.blocker;
@@ -138,9 +138,9 @@ namespace piper_app_test
         ProbeGraph g;
         auto const in  = g.graph.add_label(piper::LabelKind::In,  "tap", Point{});
         auto const out = g.graph.add_label(piper::LabelKind::Out, "tap", Point{});
-        g.graph.add_link(PinRef{ g.source, "out" }, PinRef{ in, piper::label_pin_name }, "float");
+        EXPECT_TRUE(g.graph.add_link(PinRef{ g.source, "out" }, PinRef{ in, piper::label_pin_name }, "float"));
         auto const second = g.graph.add_label(piper::LabelKind::In, "tap", Point{});
-        g.graph.add_link(PinRef{ g.gain, "out" }, PinRef{ second, piper::label_pin_name }, "float");
+        EXPECT_TRUE(g.graph.add_link(PinRef{ g.gain, "out" }, PinRef{ second, piper::label_pin_name }, "float"));
         piper::studio::ProbeTarget const twice =
             piper::studio::probe_at(g.graph, PinRef{ out, piper::label_pin_name });
         EXPECT_FALSE(twice.probe.has_value());
@@ -148,7 +148,7 @@ namespace piper_app_test
 
         auto const chained_in  = g.graph.add_label(piper::LabelKind::In,  "chain", Point{});
         auto const chained_out = g.graph.add_label(piper::LabelKind::Out, "chain", Point{});
-        g.graph.add_link(PinRef{ out, piper::label_pin_name }, PinRef{ chained_in, piper::label_pin_name }, "float");
+        EXPECT_TRUE(g.graph.add_link(PinRef{ out, piper::label_pin_name }, PinRef{ chained_in, piper::label_pin_name }, "float"));
         EXPECT_FALSE(piper::studio::probe_at(g.graph, PinRef{ chained_out, piper::label_pin_name }).probe.has_value());
     }
 
@@ -160,16 +160,14 @@ namespace piper_app_test
         piper::engine::Engine engine;
         ASSERT_TRUE(engine.build(g.graph, steps).ok);
 
-        piper::studio::ProbeReader const reader =
-            piper::studio::probe_reader(engine, g.graph, Probe{ g.source, "out" });
-        ASSERT_TRUE(reader.read) << reader.error;
+        auto const read = piper::studio::probe_reader(engine, g.graph, Probe{ g.source, "out" });
+        ASSERT_TRUE(read) << read.error();
         engine.tick("control");
-        EXPECT_DOUBLE_EQ(reader.read(), 2.5);
+        EXPECT_DOUBLE_EQ((*read)(), 2.5);
 
-        piper::studio::ProbeReader const missing =
-            piper::studio::probe_reader(engine, g.graph, Probe{ g.gain, "in" });
-        EXPECT_FALSE(missing.read);
-        EXPECT_FALSE(missing.error.empty());
+        auto const missing = piper::studio::probe_reader(engine, g.graph, Probe{ g.gain, "in" });
+        ASSERT_FALSE(missing);
+        EXPECT_EQ(missing.error(), "'filter.in' is not an output");
     }
 
     TEST(Probes, ReadersFollowRebuildsAndLeaveWithTheirPin)
@@ -225,7 +223,7 @@ namespace piper_app_test
             scope::detach(capture, readers, piper::studio::probe_channel_id(paused.probe));
         }
         EXPECT_EQ(readers.size(), 1u);
-        EXPECT_EQ(capture.history().channel(source_id), -1);
+        EXPECT_FALSE(capture.history().channel(source_id));
         EXPECT_EQ(capture.history().ids, std::vector<std::string>{
             piper::studio::probe_channel_id(Probe{ g.gain, "out" }) });
     }

@@ -32,12 +32,12 @@ namespace piper_rate_view_test
                 AttributeSpec{ "in",  "float", AttributeSpec::Role::Input,  "" },
                 AttributeSpec{ "out", "float", AttributeSpec::Role::Output, "" },
             };
-            EXPECT_TRUE(g.add_stage(Stage{ "control", rgba::from_components(0x20, 0x80, 0xF0, 0xFF) }));
-            EXPECT_TRUE(g.add_stage(Stage{ "plant",   rgba::from_components(0xF0, 0x80, 0x20, 0xFF) }));
+            EXPECT_FALSE(g.add_stage(Stage{ "control", rgba::from_components(0x20, 0x80, 0xF0, 0xFF) }));
+            EXPECT_FALSE(g.add_stage(Stage{ "plant",   rgba::from_components(0xF0, 0x80, 0x20, 0xFF) }));
             ctrl  = g.add_node(type, "ctrl",  "control", Point{});
             plant = g.add_node(type, "plant", "plant",   Point{ 200.0f, 0.0f });
-            forward  = g.add_link(PinRef{ ctrl, "out" },  PinRef{ plant, "in" }, "float");
-            feedback = g.add_link(PinRef{ plant, "out" }, PinRef{ ctrl, "in" },  "float");
+            forward  = *g.add_link(PinRef{ ctrl, "out" },  PinRef{ plant, "in" }, "float");
+            feedback = *g.add_link(PinRef{ plant, "out" }, PinRef{ ctrl, "in" },  "float");
         }
 
         Link const& link(LinkId id) const
@@ -58,7 +58,7 @@ TEST(RateView, PinStagesInheritTheNodeStage)
     EXPECT_EQ(pin_stages(plant, in)[0], "plant");
     EXPECT_FALSE(staged_elsewhere(plant, in));
 
-    EXPECT_TRUE(f.g.set_attr_stages(f.plant, "in", { "plant", "control" }));
+    EXPECT_FALSE(f.g.set_attr_stages(f.plant, "in", { "plant", "control" }));
     Node const& moved = *f.g.find_node(f.plant);
     EXPECT_TRUE(staged_elsewhere(moved, *moved.find_attr("in")));
     EXPECT_EQ(pin_stage(moved, *moved.find_attr("in"), ""), "plant");
@@ -85,7 +85,7 @@ TEST(RateView, OnlyALaterProducerStageReadsThePreviousTick)
     EXPECT_FALSE(previous_tick_stages(f.g, f.link(f.feedback), "").empty());
 
     // plant first: now the forward wire is the one read a tick late.
-    EXPECT_TRUE(f.g.move_stage_up("plant"));
+    EXPECT_FALSE(f.g.move_stage_to("plant", "control"));
     EXPECT_FALSE(previous_tick_stages(f.g, f.link(f.forward), "").empty());
     EXPECT_TRUE(previous_tick_stages(f.g, f.link(f.feedback), "").empty());
 }
@@ -95,21 +95,21 @@ TEST(RateView, EachConsumerStageIsJudgedOnItsOwn)
     using Stages = std::vector<std::string_view>;
     Fixture f;
     // ctrl.in is read on control, before plant.out is written, then on plant.
-    EXPECT_TRUE(f.g.set_attr_stages(f.ctrl, "in", { "control", "plant" }));
+    EXPECT_FALSE(f.g.set_attr_stages(f.ctrl, "in", { "control", "plant" }));
     EXPECT_EQ(previous_tick_stages(f.g, f.link(f.feedback), ""), Stages{ "control" });
     EXPECT_EQ(previous_tick_stages(f.g, f.link(f.feedback), "control"), Stages{ "control" });
     EXPECT_TRUE(previous_tick_stages(f.g, f.link(f.feedback), "plant").empty());
 
-    EXPECT_TRUE(f.g.set_node_stage(f.plant, "control"));
+    EXPECT_FALSE(f.g.set_node_stage(f.plant, "control"));
     EXPECT_TRUE(previous_tick_stages(f.g, f.link(f.forward), "").empty());
 }
 
 TEST(RateView, AnEarlierProducerStageMakesTheReadFresh)
 {
     Fixture f;
-    EXPECT_TRUE(f.g.add_stage(Stage{ "log", rgba::from_components(0x20, 0xF0, 0x80, 0xFF) }));
-    EXPECT_TRUE(f.g.set_attr_stages(f.plant, "out", { "control", "log" }));
-    EXPECT_TRUE(f.g.set_node_stage(f.ctrl, "plant"));
+    EXPECT_FALSE(f.g.add_stage(Stage{ "log", rgba::from_components(0x20, 0xF0, 0x80, 0xFF) }));
+    EXPECT_FALSE(f.g.set_attr_stages(f.plant, "out", { "control", "log" }));
+    EXPECT_FALSE(f.g.set_node_stage(f.ctrl, "plant"));
     EXPECT_TRUE(previous_tick_stages(f.g, f.link(f.feedback), "").empty());
 }
 
@@ -119,8 +119,8 @@ TEST(RateView, ALabelledFeedbackIsReadAtTheConsumer)
     f.g.remove_link(f.feedback);
     LabelId const in    = f.g.add_label(LabelKind::In,  "y", Point{});
     LabelId const out   = f.g.add_label(LabelKind::Out, "y", Point{});
-    LinkId  const write = f.g.add_link(PinRef{ f.plant, "out" }, PinRef{ in, label_pin_name }, "float");
-    LinkId  const read  = f.g.add_link(PinRef{ out, label_pin_name }, PinRef{ f.ctrl, "in" }, "float");
+    LinkId  const write = *f.g.add_link(PinRef{ f.plant, "out" }, PinRef{ in, label_pin_name }, "float");
+    LinkId  const read  = *f.g.add_link(PinRef{ out, label_pin_name }, PinRef{ f.ctrl, "in" }, "float");
     EXPECT_TRUE(previous_tick_stages(f.g, f.link(write), "").empty());
     EXPECT_EQ(previous_tick_stages(f.g, f.link(read), ""), std::vector<std::string_view>{ "control" });
 
@@ -132,7 +132,7 @@ TEST(RateView, ALabelledFeedbackIsReadAtTheConsumer)
 TEST(RateView, NoStageIsNeverAPreviousTickRead)
 {
     Fixture f;
-    EXPECT_TRUE(f.g.set_node_stage(f.plant, ""));
+    EXPECT_FALSE(f.g.set_node_stage(f.plant, ""));
     EXPECT_TRUE(previous_tick_stages(f.g, f.link(f.forward), "").empty());
     EXPECT_EQ(wire_stage(f.g, f.link(f.forward), ""), "");
 }

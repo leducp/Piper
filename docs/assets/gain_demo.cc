@@ -93,8 +93,11 @@ piper::Graph make_demo_graph(piper::NodeRegistry const& nodes, piper::NodeType c
                                     "sink", "control", {460, 0});
     graph.set_attr_value(source, "value", "signal");
     graph.set_attr_value(sink, "value", "result");
-    graph.add_link({source, "out"}, {gain, "in"}, "float");
-    graph.add_link({gain, "out"}, {sink, "in"}, "float");
+    if (not graph.add_link({source, "out"}, {gain, "in"}, "float")
+        or not graph.add_link({gain, "out"}, {sink, "in"}, "float"))
+    {
+        throw std::logic_error("a pin name does not match its node type");
+    }
 
     // Add a mode to this node so one profile can use a different factor.
     graph.add_node_mode(gain, "boost", 2);

@@ -45,7 +45,7 @@ namespace piper_engine_test
         }
         auto const probe = g.add_node(*nodes.find("external_output<double>"), "probe", "control", Point{ 1.0f, 0.0f });
         g.set_attr_value(probe, "value", "out");
-        g.add_link(PinRef{ gen, "out" }, PinRef{ probe, "in" }, "double");
+        EXPECT_TRUE(g.add_link(PinRef{ gen, "out" }, PinRef{ probe, "in" }, "double"));
 
         Engine e;
         EXPECT_TRUE(e.build(g, steps).ok);
@@ -129,8 +129,8 @@ TEST(Quantize, RoundsToNearestStep)
     g.set_attr_value(q, "step", "0.1");
     auto const probe = g.add_node(*nodes.find("external_output<double>"), "probe", "control", Point{ 2.0f, 0.0f });
     g.set_attr_value(probe, "value", "out");
-    g.add_link(PinRef{ in, "out" }, PinRef{ q, "in" }, "double");
-    g.add_link(PinRef{ q, "out" }, PinRef{ probe, "in" }, "double");
+    EXPECT_TRUE(g.add_link(PinRef{ in, "out" }, PinRef{ q, "in" }, "double"));
+    EXPECT_TRUE(g.add_link(PinRef{ q, "out" }, PinRef{ probe, "in" }, "double"));
 
     Engine e;
     ASSERT_TRUE(e.build(g, steps).ok);

@@ -50,11 +50,8 @@ namespace piper::studio
             for (auto const* nt : loaded.registry.all())
             {
                 std::string const lib{ loaded.registry.library_of(nt->type) };
-                bool ok = false;
-                if (lib.empty()) { ok = reg.add(*nt); }
-                else             { ok = reg.add(lib, *nt); }
-                if (ok) { ++r.added; }
-                else    { ++r.skipped; }
+                if (reg.add(lib, *nt)) { ++r.skipped; }
+                else                   { ++r.added; }
             }
         }
         catch (std::exception const& e)

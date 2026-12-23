@@ -40,13 +40,6 @@ namespace piper::studio
     // "node.pin"; empty when the node is gone.
     std::string probe_name(Graph const& graph, Probe const& probe);
 
-    struct ProbeReader
-    {
-        std::function<double()> read;
-        // Why `read` is empty.
-        std::string             error;
-    };
-
     // Identifies the probe's scope channel; stays the same when its node is renamed.
     std::string probe_channel_id(Probe const& probe);
 
@@ -54,8 +47,10 @@ namespace piper::studio
     std::string probe_text(Probe const& probe);
     result<Probe> probe_from_text(std::string_view text);
 
-    // Reads the output by the pin's data type; valid until the engine is rebuilt.
-    ProbeReader probe_reader(engine::Engine const& engine, Graph const& graph, Probe const& probe);
+    // Reads the output by the pin's data type; valid until the engine is
+    // rebuilt. The error says why there is nothing to read.
+    result<std::function<double()>, std::string> probe_reader(engine::Engine const& engine, Graph const& graph,
+                                                              Probe const& probe);
 
     // Probes of one document in the order they were added, each under the name it was last seen with.
     class Probes
@@ -69,9 +64,9 @@ namespace piper::studio
             bool        dormant{false};
         };
 
-        // False when already probed or not probeable.
-        bool add(Graph const& graph, Probe probe);
-        bool remove(Probe const& probe);
+        // std::errc::file_exists when already probed, invalid_argument when not probeable.
+        std::error_code add(Graph const& graph, Probe probe);
+        std::error_code remove(Probe const& probe);
         Entry const* find(Probe const& probe) const;
         Entry const* find_channel(std::string_view id) const;
         std::vector<Entry> const& entries() const { return entries_; }
