@@ -1,6 +1,7 @@
 add_executable(piper_engine_test
     alpha_beta-t.cc
     build_smoke-t.cc
+    builtin_steps-t.cc
     clock-t.cc
     cross_stage_link-t.cc
     cycle-t.cc

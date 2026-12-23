@@ -58,11 +58,6 @@ namespace piper
     {
         return a.x == b.x and a.y == b.y and a.z == b.z;
     }
-
-    // Member-string format: "x,y" / "x,y,z". Whitespace tolerated
-    // around commas. Throws std::runtime_error on malformed input.
-    Vec2<float> parse_vec2f(std::string const& s);
-    Vec3<float> parse_vec3f(std::string const& s);
 }
 
 #endif

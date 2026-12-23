@@ -1,9 +1,11 @@
 #ifndef PIPER_ENGINE_STEPS_MULTIPLY_STEP_H
 #define PIPER_ENGINE_STEPS_MULTIPLY_STEP_H
 
+#include <functional>
 #include <string>
 
 #include "piper/engine/step.h"
+#include "step/wrapping.h"
 
 namespace piper::engine::step
 {
@@ -22,7 +24,7 @@ namespace piper::engine::step
 
         std::error_code compute(HashedString) override
         {
-            out_ = static_cast<T>(input(a_)->get() * input(b_)->get());
+            out_ = wrapping<T>(std::multiplies<>{}, input(a_)->get(), input(b_)->get());
             return {};
         }
 

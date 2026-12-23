@@ -232,7 +232,12 @@ namespace piper::engine
                 {
                     if (std::error_code const error = apply_mode(block))
                     {
-                        failure = "on_mode_change failed for mode '" + mode + "': " + error.message();
+                        failure = "on_mode_change failed for mode '" + mode + "': ";
+                        if (not block.invalid_member.empty())
+                        {
+                            failure += "member '" + block.invalid_member + "': ";
+                        }
+                        failure += error.message();
                     }
                 }
                 catch (std::exception const& e)
@@ -242,7 +247,8 @@ namespace piper::engine
                 if (not failure.empty())
                 {
                     result.diagnostics.push_back(
-                        make_build_diagnostic(BuildDiagnostic::Kind::ModeChangeFailed, failure, node.id));
+                        make_build_diagnostic(BuildDiagnostic::Kind::ModeChangeFailed, failure, node.id,
+                                              block.invalid_member));
                     has_error = true;
                     failure.clear();
                 }
@@ -715,6 +721,7 @@ namespace piper::engine
                 block.members[name] = value;
             }
         }
+        block.invalid_member.clear();
         block.step->init(block);
         std::error_code const error = block.step->on_mode_change(block.current_mode);
         if (error)

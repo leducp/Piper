@@ -10,7 +10,7 @@
 
 namespace piper::engine::step
 {
-    // Same time base as SinWave: phase advances by dt per compute().
+    // Same time base as SinWave: phase advances by frequency * dt per compute().
     // `phase` is in radians; `duty` is the high fraction of the period.
     template<typename T>
     class SquareWave final : public Step
@@ -36,7 +36,7 @@ namespace piper::engine::step
         std::error_code compute(HashedString) override
         {
             double const dt     = resolve_dt(dt_in_, dt_member_);
-            double const cycles = frequency_ * t_ + phase_ / (2.0 * std::numbers::pi_v<double>);
+            double const cycles = cycles_ + phase_ / (2.0 * std::numbers::pi_v<double>);
             double const frac   = cycles - std::floor(cycles);
             double level = -amplitude_;
             if (frac < duty_)
@@ -44,14 +44,15 @@ namespace piper::engine::step
                 level = amplitude_;
             }
             out_ = static_cast<T>(level);
-            t_ += dt;
+            cycles_ += frequency_ * dt;
+            cycles_ -= std::floor(cycles_);
             return {};
         }
 
     private:
         InputRef<T> dt_in_;
         T           out_{};
-        double      t_{0.0};
+        double      cycles_{0.0};
         double      frequency_{1.0};
         double      amplitude_{1.0};
         double      phase_{0.0};

@@ -21,6 +21,19 @@ namespace piper::engine
         return it->second;
     }
 
+    std::error_code Step::invalid_member(std::string_view name) const
+    {
+        if (io_ == nullptr)
+        {
+            return EngineError::NotBuilt;
+        }
+        if (io_->invalid_member.empty())
+        {
+            io_->invalid_member = name;
+        }
+        return EngineError::InvalidMember;
+    }
+
     result<std::span<HashedString const>> Step::supported_modes() const
     {
         if (io_ == nullptr)

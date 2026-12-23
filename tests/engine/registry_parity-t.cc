@@ -124,9 +124,7 @@ TEST(RegistryParity, CastCoversEveryOrderedScalarPair)
     EXPECT_EQ(pairs, 90u);
 }
 
-// Unsigned min/max defaults must not be negative: the step's member
-// parser saturates a negative literal to 0, so a "-100" default would
-// disagree with what the inspector shows.
+// An unsigned member refuses a negative number: such a default would fail the build.
 TEST(RegistryParity, UnsignedRangeDefaultsAreNonNegative)
 {
     NodeRegistry reg;

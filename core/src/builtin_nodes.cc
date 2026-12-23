@@ -27,8 +27,7 @@ namespace piper
 
     // Default bounds for the min/max member pair on clamp and
     // external_input. An unsigned T must not default to a negative
-    // string: the step's member parser saturates it to 0, which would
-    // silently disagree with the number shown in the inspector.
+    // string: the step refuses it and the build fails.
     template<typename T>
     constexpr char const* range_min_string()
     {
@@ -132,7 +131,8 @@ namespace piper
         nt.category = "generator";
         nt.help     = std::string("Shaft position with cyclic errors (") + data_type_string<T>() + " output): "
                       "theta / ratio + sum of amplitude_k sin(order_k theta + phase_k), with "
-                      "theta = 2 pi speed t the input angle [rad]. Models strain wave gear "
+                      "theta the input angle [rad], turning at `speed` turns per second. "
+                      "Models strain wave gear "
                       "transmission error (order 2 per wave generator turn), encoder "
                       "eccentricity (order 1), cogging (order = pole count). wrap folds the "
                       "output into [0, 2 pi). dt is the per-tick time step the host advances.";
@@ -179,7 +179,8 @@ namespace piper
         nt.type     = typed_node_name<T>("low_pass");
         nt.category = "filter";
         nt.help     = std::string("First-order low-pass filter (") + data_type_string<T>() + "). "
-                      "dt is the per-tick time step the host advances.";
+                      "cutoff is in Hz and cannot be negative. dt is the per-tick time "
+                      "step the host advances; the output holds while it is not positive.";
         nt.attributes = {
             { "in",     data_type_string<T>(), AttributeSpec::Role::Input,  ""      },
             { "cutoff", "float",               AttributeSpec::Role::Member, "10.0"  },
@@ -268,7 +269,7 @@ namespace piper
         NodeType nt;
         nt.type     = "random";
         nt.category = "generator";
-        nt.help     = "Uniform random float generator";
+        nt.help     = "Uniform random float generator over [min, max); min cannot exceed max";
         nt.attributes = {
             { "seed", "int32_t",   AttributeSpec::Role::Member, "0"   },
             { "min",  "float", AttributeSpec::Role::Member, "0.0" },
@@ -333,7 +334,7 @@ namespace piper
         nt.type     = typed_node_name<T>("clamp");
         nt.category = "control";
         nt.help     = std::string("Saturates a ") + data_type_string<T>()
-                    + " to [min, max].";
+                    + " to [min, max]; min cannot exceed max.";
         nt.attributes = {
             { "in",  data_type_string<T>(), AttributeSpec::Role::Input,  ""                   },
             { "min", data_type_string<T>(), AttributeSpec::Role::Member, range_min_string<T>() },
@@ -351,7 +352,9 @@ namespace piper
         nt.category = "control";
         nt.help     = std::string("Discrete PID (") + data_type_string<T>()
                     + "); kp/ki/kd as inputs so they can be wired to constants, "
-                      "presets, or live signals. dt is the per-tick time step.";
+                      "presets, or live signals. At out_min or out_max, the integral "
+                      "only moves away from the limit. dt is the per-tick time step; "
+                      "the output holds while it is not positive.";
         nt.attributes = {
             { "setpoint", data_type_string<T>(), AttributeSpec::Role::Input,  ""      },
             { "measured", data_type_string<T>(), AttributeSpec::Role::Input,  ""      },
@@ -412,9 +415,8 @@ namespace piper
         nt.category = std::string("convert/from ") + data_type_string<From>();
         nt.help     = std::string("Converts a ") + data_type_string<From>()
                     + " to a " + data_type_string<To>()
-                    + ". static_cast semantics: truncation toward zero on "
-                      "float -> integer, modular wraparound on unsigned "
-                      "overflow, implementation-defined on signed overflow.";
+                    + ". Float to integer truncates toward zero, saturates out of "
+                      "range and gives 0 for NaN; integer to integer keeps the low bits.";
         nt.attributes = {
             { "in",  data_type_string<From>(), AttributeSpec::Role::Input,  "" },
             { "out", data_type_string<To>(),   AttributeSpec::Role::Output, "" },

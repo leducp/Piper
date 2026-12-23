@@ -30,6 +30,10 @@ namespace piper::engine::step
             {
                 return error;
             }
+            if (min_ > max_)
+            {
+                return invalid_member("min");
+            }
             auto const seed = static_cast<uint32_t>(number);
             if (not seeded_ or seed != seed_)
             {

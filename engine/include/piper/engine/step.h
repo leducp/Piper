@@ -128,6 +128,8 @@ namespace piper::engine
         bool                                          disabled{false};
         // Owning Engine's tick time; null until build() wires it.
         nanoseconds const*                            now{nullptr};
+        // First member refused by Step::invalid_member() in the current mode change.
+        std::string                                   invalid_member;
         // Stage ids (HashedString::id) on which each pin is active; set before declare_io().
         StringViewMap<std::vector<uint64_t>>          pin_stages;
     };
@@ -216,6 +218,10 @@ namespace piper::engine
         }
 
         result<std::reference_wrapper<std::string const>> member(std::string_view name) const;
+
+        // InvalidMember, naming the member in the build diagnostic. Return it
+        // from on_mode_change() for a value the step does not accept.
+        std::error_code invalid_member(std::string_view name) const;
 
         // Active pipeline profile. Empty when no profile is selected.
         // Equality compares hashes; the returned name is borrowed.

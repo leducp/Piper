@@ -9,6 +9,7 @@
 
 namespace piper::engine::step
 {
+    // Holds its output while dt is not positive.
     template<typename T>
     class LowPass final : public Step
     {
@@ -24,19 +25,29 @@ namespace piper::engine::step
 
         std::error_code on_mode_change(HashedString) override
         {
-            return first_error({ load_member(*this, "cutoff", cutoff_),
-                                 load_member(*this, "dt", dt_member_) });
+            if (std::error_code const error = first_error({ load_member(*this, "cutoff", cutoff_),
+                                                            load_member(*this, "dt", dt_member_) }))
+            {
+                return error;
+            }
+            if (cutoff_ < 0.0)
+            {
+                return invalid_member("cutoff");
+            }
+            return {};
         }
 
         std::error_code compute(HashedString) override
         {
-            T const in         = input(in_)->get();
-            double const dt    = resolve_dt(dt_in_, dt_member_);
+            double const dt = resolve_dt(dt_in_, dt_member_);
+            if (not (dt > 0.0))
+            {
+                return {};
+            }
             double const tau   = 1.0 / (2.0 * std::numbers::pi_v<double> * cutoff_);
             double const alpha = dt / (tau + dt);
-            double const next  = static_cast<double>(out_)
-                               + alpha * (static_cast<double>(in) - static_cast<double>(out_));
-            out_ = static_cast<T>(next);
+            state_ += alpha * (static_cast<double>(input(in_)->get()) - state_);
+            out_ = static_cast<T>(state_);
             return {};
         }
 
@@ -44,6 +55,7 @@ namespace piper::engine::step
         InputRef<T> in_;
         InputRef<T> dt_in_;
         T           out_{};
+        double      state_{0.0};   // a float state stalls short of its input
         double      cutoff_{10.0};
         double      dt_member_{0.001};
     };

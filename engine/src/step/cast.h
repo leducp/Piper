@@ -1,7 +1,9 @@
 #ifndef PIPER_ENGINE_STEPS_CAST_STEP_H
 #define PIPER_ENGINE_STEPS_CAST_STEP_H
 
+#include <limits>
 #include <string>
+#include <type_traits>
 
 #include "piper/engine/step.h"
 
@@ -9,6 +11,7 @@ namespace piper::engine::step
 {
     // Named by both ends: the destination alone does not identify the
     // conversion once more than two scalar types exist.
+    // Floating point to integer truncates and saturates; NaN gives 0.
     template<typename From, typename To>
     class Cast final : public Step
     {
@@ -27,7 +30,27 @@ namespace piper::engine::step
 
         std::error_code compute(HashedString) override
         {
-            out_ = static_cast<To>(input(in_)->get());
+            From const v = input(in_)->get();
+            if constexpr (std::is_floating_point_v<From> and std::is_integral_v<To>)
+            {
+                using Limits = std::numeric_limits<To>;
+                if (v >= static_cast<From>(Limits::max()))
+                {
+                    out_ = Limits::max();
+                    return {};
+                }
+                if (v <= static_cast<From>(Limits::min()))
+                {
+                    out_ = Limits::min();
+                    return {};
+                }
+                if (v != v)
+                {
+                    out_ = 0;
+                    return {};
+                }
+            }
+            out_ = static_cast<To>(v);
             return {};
         }
 
