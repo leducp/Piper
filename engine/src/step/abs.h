@@ -2,11 +2,12 @@
 #define PIPER_ENGINE_STEPS_ABS_STEP_H
 
 #include <cmath>
-#include <cstdlib>
+#include <functional>
 #include <string>
 #include <type_traits>
 
 #include "piper/engine/step.h"
+#include "step/wrapping.h"
 
 namespace piper::engine::step
 {
@@ -31,7 +32,7 @@ namespace piper::engine::step
             }
             else if (v < T{0})
             {
-                out_ = static_cast<T>(-v);
+                out_ = wrapping<T>(std::minus<>{}, T{0}, v);
             }
             else
             {

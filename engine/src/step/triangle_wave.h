@@ -34,17 +34,18 @@ namespace piper::engine::step
         std::error_code compute(HashedString) override
         {
             double const dt     = resolve_dt(dt_in_, dt_member_);
-            double const cycles = frequency_ * t_ + phase_ / (2.0 * std::numbers::pi_v<double>) + 0.25;
+            double const cycles = cycles_ + phase_ / (2.0 * std::numbers::pi_v<double>) + 0.25;
             double const frac   = cycles - std::floor(cycles);
             out_ = static_cast<T>(amplitude_ * (1.0 - 4.0 * std::abs(frac - 0.5)));
-            t_ += dt;
+            cycles_ += frequency_ * dt;
+            cycles_ -= std::floor(cycles_);
             return {};
         }
 
     private:
         InputRef<T> dt_in_;
         T           out_{};
-        double      t_{0.0};
+        double      cycles_{0.0};
         double      frequency_{1.0};
         double      amplitude_{1.0};
         double      phase_{0.0};

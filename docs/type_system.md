@@ -99,8 +99,8 @@ and unsigned 8/16/32/64-bit integers -- so the type name is
 | Family            | Library | Category   | Instantiated for | Description |
 |---                |---      |---         |---               | ---         |
 | `constant`        | math    | constant   | all scalars + vectors | Member-valued source |
-| `add` / `subtract`| math    | arithmetic | all scalars + vectors | Sum / difference |
-| `multiply`        | math    | arithmetic | all scalars      | Product |
+| `add` / `subtract`| math    | arithmetic | all scalars + vectors | Sum / difference; integers wrap around |
+| `multiply`        | math    | arithmetic | all scalars      | Product; integers wrap around |
 | `abs`             | math    | arithmetic | signed scalars   | Absolute value |
 | `sin_wave`        | math    | generator  | `float`, `double`| Sine wave (frequency/amplitude/phase) |
 | `square_wave`     | math    | generator  | `float`, `double`| Square wave (frequency/amplitude/phase/duty) |
@@ -110,10 +110,10 @@ and unsigned 8/16/32/64-bit integers -- so the type name is
 | `random`          | math    | generator  | --               | Uniform random float (seed/min/max) |
 | `low_pass`        | math    | filter     | `float`, `double`| First-order low-pass (cutoff member) |
 | `alpha_beta`      | math    | filter     | `float`, `double`| Alpha-beta tracker: corrects on the stages of `in`, extrapolates on the stages of `out` |
-| `cast`            | math    | convert    | every ordered scalar pair | `cast<From,To>`, `static_cast` semantics |
+| `cast`            | math    | convert    | every ordered scalar pair | `cast<From,To>`: float to integer truncates and saturates, NaN gives 0; integer to integer keeps the low bits |
 | `mux3`            | control | control    | all scalars      | 3-input mux, `int32_t` selector |
 | `clamp`           | control | control    | all scalars      | Saturate to [min, max] |
-| `pid`             | control | control    | `float`, `double`| Discrete PID |
+| `pid`             | control | control    | `float`, `double`| Discrete PID with output limits: at a limit, the integral only moves away from it |
 | `external_input`  | io      | external   | all scalars      | Exposes a host-written `value` (ExternalInput) as the `out` pin |
 | `external_output` | io      | external   | all scalars      | Exposes the `in` pin to the host as `value` (ExternalOutput) |
 | `probe`           | example | probe      | all scalars      | Inspection sink (no engine impl) |
@@ -122,6 +122,12 @@ and unsigned 8/16/32/64-bit integers -- so the type name is
 the time-stepped families are float-domain only. `cast` is named by
 both ends because the destination alone stops identifying the
 conversion once there is more than one source type.
+
+A member's text must be one value that fits its type, with a dot as the
+decimal separator whatever the system's language: `0,5`, `1.5oops`, `300` in
+a `uint8_t`, `-1` in an unsigned type and `True` in a `bool` fail the build.
+So do `min` above `max` on `clamp` and `random`, `out_min` above `out_max` on
+`pid`, and a negative `cutoff`.
 
 Engines (motor control, signal processing, etc.) ship their own
 additional types either in code or via `v2::deserialize_registry`

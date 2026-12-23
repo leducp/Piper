@@ -210,7 +210,7 @@ that changed its mode.
 |---|---|
 | `UnknownStepFactory` | no factory for the node's type, or the factory returned null |
 | `StepDeclareIoFailed` | `declare_io()` returned an error or threw, e.g. the same input declared twice |
-| `ModeChangeFailed` | `on_mode_change()` returned an error or threw for one of the node's modes |
+| `ModeChangeFailed` | `on_mode_change()` returned an error or threw for one of the node's modes; `attr_name` is the member, when `Step::invalid_member()` refused one |
 | `UnresolvedInput` | a link names a pin the step did not declare, or a required input is unwired |
 | `TypeMismatchAtLink` | producer and consumer declared different C++ types |
 | `ExternalIoConflict` | external attribute not declared by the step, declared with another type or also as a linkable pin; external declared by the step but absent from the node; or an external name used twice in the same direction |

@@ -1,8 +1,12 @@
 #ifndef PIPER_ENGINE_STEPS_MEMBER_H
 #define PIPER_ENGINE_STEPS_MEMBER_H
 
-#include <stdint.h>
-#include <exception>
+#include <array>
+#include <charconv>
+#include <cmath>
+#include <limits>
+#include <locale>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -14,47 +18,104 @@
 
 namespace piper::engine
 {
-    // Parse a Member string into T. Supported: the scalar widths in
-    // piper::BuiltinScalars, plus Vec2<float> / Vec3<float>. Add
-    // another branch here when a new built-in T is introduced.
+    // The whole text must be one value that fits T, blanks around it aside,
+    // written the same way in every locale.
     template<typename T>
-    T parse_member_to(std::string const& s)
+    result<T> parse_scalar(std::string_view text)
     {
-        if constexpr (std::is_same_v<T, float>)
+        constexpr std::string_view blanks = " \t\n\r\f\v";
+        auto const first = text.find_first_not_of(blanks);
+        if (first == std::string_view::npos)
         {
-            return std::stof(s);
+            return std::unexpected(EngineError::InvalidMember);
         }
-        else if constexpr (std::is_same_v<T, double>)
+        text = text.substr(first, text.find_last_not_of(blanks) - first + 1);
+
+        T value{};
+        if constexpr (std::is_same_v<T, bool>)
         {
-            return std::stod(s);
-        }
-        else if constexpr (std::is_integral_v<T> and std::is_signed_v<T>)
-        {
-            return static_cast<T>(std::stoll(s));
-        }
-        else if constexpr (std::is_integral_v<T> and std::is_unsigned_v<T>)
-        {
-            // stoull silently wraps a negative literal to a huge value
-            // instead of throwing; saturate at 0 so a stray "-1" in a
-            // member field cannot publish UINT_MAX.
-            std::size_t const first = s.find_first_not_of(" \t\n\r\f\v");
-            if (first != std::string::npos and s[first] == '-')
+            value = (text == "true" or text == "1");
+            if (not value and text != "false" and text != "0")
             {
-                return T{0};
+                return std::unexpected(EngineError::InvalidMember);
             }
-            return static_cast<T>(std::stoull(s));
         }
-        else if constexpr (std::is_same_v<T, piper::Vec2<float>>)
+        else if constexpr (std::is_integral_v<T>)
         {
-            return piper::parse_vec2f(s);
-        }
-        else if constexpr (std::is_same_v<T, piper::Vec3<float>>)
-        {
-            return piper::parse_vec3f(s);
+            if (text.starts_with('+') and not text.starts_with("+-"))
+            {
+                text.remove_prefix(1);
+            }
+            char const* const end = text.data() + text.size();
+            auto const parsed = std::from_chars(text.data(), end, value);
+            if (parsed.ec != std::errc{} or parsed.ptr != end)
+            {
+                return std::unexpected(EngineError::InvalidMember);
+            }
         }
         else
         {
-            static_assert(sizeof(T) == 0, "parse_member_to<T>: unsupported T");
+            static_assert(std::is_floating_point_v<T>, "parse_scalar<T>: unsupported T");
+            if (text == "inf")
+            {
+                return std::numeric_limits<T>::infinity();
+            }
+            if (text == "-inf")
+            {
+                return -std::numeric_limits<T>::infinity();
+            }
+            std::istringstream stream{ std::string(text) };
+            stream.imbue(std::locale::classic());
+            stream >> value;
+            if (stream.fail() or not stream.eof() or std::isnan(value))
+            {
+                return std::unexpected(EngineError::InvalidMember);
+            }
+        }
+        return value;
+    }
+
+    // "x,y" or "x,y,z".
+    template<std::size_t N>
+    result<std::array<float, N>> parse_components(std::string_view text)
+    {
+        std::array<float, N> values{};
+        for (std::size_t i = 0; i < N; ++i)
+        {
+            auto const comma = text.find(',');
+            bool const last  = (i + 1 == N);
+            if (last != (comma == std::string_view::npos))
+            {
+                return std::unexpected(EngineError::InvalidMember);
+            }
+            auto const value = parse_scalar<float>(text.substr(0, comma));
+            if (not value)
+            {
+                return std::unexpected(value.error());
+            }
+            values[i] = *value;
+            if (not last)
+            {
+                text.remove_prefix(comma + 1);
+            }
+        }
+        return values;
+    }
+
+    template<typename T>
+    result<T> parse_member(std::string_view text)
+    {
+        if constexpr (std::is_same_v<T, piper::Vec2<float>>)
+        {
+            return parse_components<2>(text).transform([](auto const& v) { return T{ v[0], v[1] }; });
+        }
+        else if constexpr (std::is_same_v<T, piper::Vec3<float>>)
+        {
+            return parse_components<3>(text).transform([](auto const& v) { return T{ v[0], v[1], v[2] }; });
+        }
+        else
+        {
+            return parse_scalar<T>(text);
         }
     }
 
@@ -67,14 +128,12 @@ namespace piper::engine
         {
             return text.error();
         }
-        try
+        auto const value = parse_member<T>(text->get());
+        if (not value)
         {
-            out = parse_member_to<T>(*text);
+            return step.invalid_member(name);
         }
-        catch (std::exception const&)
-        {
-            return EngineError::InvalidMember;
-        }
+        out = *value;
         return {};
     }
 }

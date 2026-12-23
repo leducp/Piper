@@ -11,8 +11,8 @@ namespace piper::engine::step
     // Discrete PID with gains supplied as inputs.
     // Derivative on measurement avoids a kick when the setpoint changes.
     // A one-pole low-pass with tau = 10 * dt smooths the derivative.
-    // Output is clamped to [out_min, out_max]; the integral is frozen
-    // whenever the tentative output exceeds those limits.
+    // Output is clamped to [out_min, out_max]; at a limit, the integral
+    // only moves away from it. A dt that is not positive holds the output.
     //
     //     out = clamp(kp*e + ki*integral - kd * lpf(d_m/dt),
     //                 out_min, out_max)
@@ -36,65 +36,60 @@ namespace piper::engine::step
 
         std::error_code on_mode_change(HashedString) override
         {
-            return first_error({ load_member(*this, "dt", dt_member_),
-                                 load_member(*this, "out_min", out_min_),
-                                 load_member(*this, "out_max", out_max_) });
+            if (std::error_code const error = first_error({ load_member(*this, "dt", dt_member_),
+                                                            load_member(*this, "out_min", out_min_),
+                                                            load_member(*this, "out_max", out_max_) }))
+            {
+                return error;
+            }
+            if (out_min_ > out_max_)
+            {
+                return invalid_member("out_min");
+            }
+            return {};
         }
 
         std::error_code compute(HashedString) override
         {
-            T const sp = input(setpoint_)->get();
-            T const m  = input(measured_)->get();
-            T const kp = input(kp_)->get();
-            T const ki = input(ki_)->get();
-            T const kd = input(kd_)->get();
-
             double const dt = resolve_dt(dt_in_, dt_member_);
-
-            T const e = static_cast<T>(sp - m);
+            if (not (dt > 0.0))
+            {
+                return {};
+            }
+            double const m  = input(measured_)->get();
+            double const e  = input(setpoint_)->get() - m;
+            double const kp = input(kp_)->get();
+            double const ki = input(ki_)->get();
+            double const kd = input(kd_)->get();
 
             if (first_tick_)
             {
-                prev_measured_  = m;
-                d_filtered_     = T{};
-                first_tick_     = false;
+                prev_measured_ = m;
+                d_filtered_    = 0.0;
+                first_tick_    = false;
             }
-            T const d_raw =
-                static_cast<T>((m - prev_measured_) / static_cast<T>(dt));
+            constexpr double alpha = 1.0 / 11.0;   // dt / (tau + dt)
+            d_filtered_ += alpha * ((m - prev_measured_) / dt - d_filtered_);
             prev_measured_ = m;
 
-            // 1-pole LPF on the derivative; alpha = dt / (tau + dt).
-            double const derivative_tau = 10.0 * dt;
-            double const alpha = dt / (derivative_tau + dt);
-            d_filtered_ = static_cast<T>(d_filtered_
-                                          + static_cast<T>(alpha)
-                                            * (d_raw - d_filtered_));
-
-            // Tentative integral + tentative output. If the result
-            // saturates, freeze the integral so it can't keep growing
-            // against an output limit (anti-windup).
-            T const next_integral =
-                static_cast<T>(integral_ + e * static_cast<T>(dt));
-            T const u_unsat =
-                static_cast<T>(kp * e + ki * next_integral - kd * d_filtered_);
-
-            T u = u_unsat;
-            bool saturated = false;
-            if (u_unsat > static_cast<T>(out_max_))
+            double const next_integral = integral_ + e * dt;
+            double u = kp * e + ki * next_integral - kd * d_filtered_;
+            bool integrate = true;
+            if (u > out_max_)
             {
-                u         = static_cast<T>(out_max_);
-                saturated = true;
+                u         = out_max_;
+                integrate = ki * e < 0.0;
             }
-            else if (u_unsat < static_cast<T>(out_min_))
+            else if (u < out_min_)
             {
-                u         = static_cast<T>(out_min_);
-                saturated = true;
+                u         = out_min_;
+                integrate = ki * e > 0.0;
             }
-            if (not saturated)
+            if (integrate)
             {
                 integral_ = next_integral;
             }
-            out_ = u;
+            out_ = static_cast<T>(u);
             return {};
         }
 
@@ -106,9 +101,9 @@ namespace piper::engine::step
         InputRef<T> kd_;
         InputRef<T> dt_in_;
         T           out_{};
-        T           integral_{};
-        T           prev_measured_{};
-        T           d_filtered_{};
+        double      integral_{0.0};
+        double      prev_measured_{0.0};
+        double      d_filtered_{0.0};
         double      dt_member_{0.001};
         double      out_min_{-1e30};
         double      out_max_{1e30};

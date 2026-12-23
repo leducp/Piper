@@ -23,8 +23,16 @@ namespace piper::engine::step
 
         std::error_code on_mode_change(HashedString) override
         {
-            return first_error({ load_member(*this, "min", min_),
-                                 load_member(*this, "max", max_) });
+            if (std::error_code const error = first_error({ load_member(*this, "min", min_),
+                                                            load_member(*this, "max", max_) }))
+            {
+                return error;
+            }
+            if (min_ > max_)
+            {
+                return invalid_member("min");
+            }
+            return {};
         }
 
         std::error_code compute(HashedString) override

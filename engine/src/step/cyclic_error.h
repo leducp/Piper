@@ -12,9 +12,9 @@
 namespace piper::engine::step
 {
     // Position of a rotating shaft through a reduction, with errors locked
-    // to the input angle theta = 2 pi speed t:
+    // to the input angle theta, which turns at `speed`:
     //   out = theta / ratio + sum_k amplitude_k sin(order_k theta + phase_k)
-    // Same time base as SinWave: t advances by dt per compute().
+    // Same time base as SinWave: theta advances by 2 pi speed dt per compute().
     template<typename T>
     class CyclicError final : public Step
     {
@@ -40,13 +40,8 @@ namespace piper::engine::step
                     return error;
                 }
             }
-            auto const wrap = member("wrap");
-            if (not wrap)
-            {
-                return wrap.error();
-            }
-            wrap_ = (wrap->get() == "true" or wrap->get() == "1");
-            if (std::error_code const error = first_error({ load_member(*this, "speed", speed_),
+            if (std::error_code const error = first_error({ load_member(*this, "wrap", wrap_),
+                                                            load_member(*this, "speed", speed_),
                                                             load_member(*this, "ratio", ratio_),
                                                             load_member(*this, "dt", dt_member_) }))
             {
@@ -54,7 +49,7 @@ namespace piper::engine::step
             }
             if (ratio_ == 0.0)
             {
-                return EngineError::InvalidMember;
+                return invalid_member("ratio");
             }
             return {};
         }
@@ -63,7 +58,7 @@ namespace piper::engine::step
         {
             constexpr double two_pi = 2.0 * std::numbers::pi_v<double>;
             double const dt    = resolve_dt(dt_in_, dt_member_);
-            double const theta = two_pi * speed_ * t_;
+            double const theta = two_pi * turns_;
             double position = theta / ratio_;
             for (auto const& h : harmonics_)
             {
@@ -74,7 +69,7 @@ namespace piper::engine::step
                 position -= two_pi * std::floor(position / two_pi);
             }
             out_ = static_cast<T>(position);
-            t_ += dt;
+            turns_ += speed_ * dt;
             return {};
         }
 
@@ -88,7 +83,7 @@ namespace piper::engine::step
 
         InputRef<T>             dt_in_;
         T                       out_{};
-        double                  t_{0.0};
+        double                  turns_{0.0};
         double                  speed_{1.0};
         double                  ratio_{1.0};
         std::array<Harmonic, 3> harmonics_{};
