@@ -29,9 +29,9 @@ run, the mouse and the keyboard.
   names) leave the run alone; `Command::affects_execution()` tells them apart.
 - The scope keeps one `double` per channel and base tick for 20 to 25 s: about
   50 MB for 25 channels at 10 kHz, as much again while a capture is frozen.
-  `scope_capture` holds the acquisition and has no ImGui dependency; `scope.cc`
-  draws it with ImPlot, from per-column min/max traces that are recomputed only
-  when the picture changes.
+  `scope_capture` holds the acquisition and has no ImGui dependency;
+  `scope_screen.cc` draws it with ImPlot, from per-column min/max traces that
+  are recomputed only when the picture changes.
 - `MainWindow::menu_actions()` is the one table of what the studio can do:
   label, key chords, why it is greyed. It drives the keyboard, the menus, the
   shortcut list and the palette. Chords use `ImGui::Shortcut` with

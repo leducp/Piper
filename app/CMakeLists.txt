@@ -62,10 +62,20 @@ add_executable(piper_editor
     ${CMAKE_CURRENT_SOURCE_DIR}/actions.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/autosave.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/canvas_adapter.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/canvas_events.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/canvas_overlay.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/canvas_view.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/context_menu.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/dialogs.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/document.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/document_files.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/document_tabs.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/edit_operations.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/edit_popups.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/file_settings.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/live_engine.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/live_panels.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/live_run.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/live_timeline.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/load_diagnostics.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/main.cc
@@ -81,16 +91,20 @@ add_executable(piper_editor
     ${CMAKE_CURRENT_SOURCE_DIR}/probe_overlay.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/probes.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/problem_fix.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/problems.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/profile_summary.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/rate_overlay.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/rate_view.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/scope.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/scope_bars.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/scope_capture.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/scope_csv.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/scope_screen.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/session_log.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/settings.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/studio_actions.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/theme_loader.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/toolbar.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/ui.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/workspace.cc
     ${PIPER_BUNDLED_FONTS_CC}

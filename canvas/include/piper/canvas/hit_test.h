@@ -24,6 +24,9 @@ namespace piper::canvas
                                         ImVec2 const&          point,
                                         LayoutMetrics const&   metrics);
 
+    // The box with `a` and `b` as opposite corners, in any order.
+    Aabb make_aabb(ImVec2 const& a, ImVec2 const& b);
+
     // Indices into `nodes` whose AABB intersects `box` -- used by
     // box-select.
     std::vector<std::size_t> nodes_in_box(std::span<Node const>  nodes,

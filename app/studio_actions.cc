@@ -1,4 +1,6 @@
+#include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "piper/app/main_window.h"
@@ -20,6 +22,20 @@ namespace piper::studio
         palette_.opening = not shown;
         palette_.focus   = true;
         palette_.group   = group;
+    }
+
+    void MainWindow::run_palette(Document& doc)
+    {
+        if (palette_.open)
+        {
+            std::vector<Action> const actions = palette_actions(doc);
+            std::function<void()> const run = draw_palette(palette_, actions,
+                [this](Diagnostic::Severity severity, std::string message) { log(severity, std::move(message)); });
+            if (run)
+            {
+                run();
+            }
+        }
     }
 
     void MainWindow::run_shortcuts()

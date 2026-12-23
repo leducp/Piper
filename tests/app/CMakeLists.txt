@@ -29,8 +29,10 @@ add_executable(piper_app_test
     ${CMAKE_SOURCE_DIR}/app/profile_summary.cc
     ${CMAKE_SOURCE_DIR}/app/rate_view.cc
     ${CMAKE_SOURCE_DIR}/app/scope.cc
+    ${CMAKE_SOURCE_DIR}/app/scope_bars.cc
     ${CMAKE_SOURCE_DIR}/app/scope_capture.cc
     ${CMAKE_SOURCE_DIR}/app/scope_csv.cc
+    ${CMAKE_SOURCE_DIR}/app/scope_screen.cc
     ${CMAKE_SOURCE_DIR}/app/session_log.cc
     ${CMAKE_SOURCE_DIR}/app/settings.cc
     ${CMAKE_SOURCE_DIR}/app/theme_loader.cc

@@ -167,6 +167,22 @@ namespace piper::canvas
         // the pin index has been rebuilt during draw().
         LinkId hit_test_link_at(ImVec2 mouse_screen, float tolerance) const;
 
+        // Parts of draw(), in call order.
+        void draw_grid(ImDrawList* draw_list, ImVec2 const& origin, ImVec2 const& canvas_min, ImVec2 const& canvas_max);
+        void index_pins();
+        void draw_links(ImDrawList* draw_list, ImVec2 const& origin, ImVec2 const& br);
+        void draw_nodes(ImDrawList* draw_list, ImVec2 const& origin, Aabb const& viewport);
+        void draw_ghost_link(ImDrawList* draw_list, ImVec2 const& origin, ImVec2 const& cursor_canvas);
+        void pan_and_zoom(ImVec2 const& origin);
+        void update_hover(ImVec2 const& cursor_canvas);
+        void click_pin_or_menu(ImVec2 const& cursor_canvas);
+        // press_left, drag_nodes and drag_box return true when the selection changed.
+        bool press_left(ImVec2 const& cursor_canvas);
+        void drag_extra(ImVec2 const& cursor_canvas);
+        bool drag_nodes(ImVec2 const& cursor_canvas);
+        bool drag_box(ImVec2 const& cursor_canvas);
+        void drop_link(ImVec2 const& cursor_canvas);
+
         struct PinLocation
         {
             NodeId      node_id;
