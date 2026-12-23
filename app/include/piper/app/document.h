@@ -110,7 +110,10 @@ namespace piper::studio
         std::string                 current_stage;
         std::string                 active_profile;
 
-        // Persistent until the next load / new_document.
+        // Load diagnostics describing the graph, kept until the next load;
+        // the others go to the session log.
+        std::vector<Diagnostic>     load_diagnostics;
+        // The load_diagnostics that still hold, recomputed with the lints.
         std::vector<Diagnostic>     diagnostics;
         // Recomputed each frame from the current graph state.
         std::vector<Diagnostic>     lint_diagnostics;
