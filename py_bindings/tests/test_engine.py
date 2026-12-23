@@ -362,6 +362,32 @@ class TestPinStages(unittest.TestCase):
                          [("sample", 1_000, True, False), ("control", 2_000, False, True)])
 
 
+class TestUnbuiltStep(unittest.TestCase):
+    def test_accessors_raise_before_build(self):
+        class EarlyClock(eng.Step):
+            def __init__(self):
+                super().__init__()
+                self.now()
+
+        with self.assertRaisesRegex(RuntimeError, "not built yet"):
+            EarlyClock()
+
+        class Idle(eng.Step):
+            pass
+
+        step = Idle()
+        for call in (step.now,
+                     lambda: step.pin_active("in", eng.HashedString("control")),
+                     lambda: step.read_member("gain"),
+                     lambda: step.read_input_double("in"),
+                     lambda: step.set_output_double("out", 1.0),
+                     lambda: step.declare_input_double("in"),
+                     step.current_mode,
+                     step.supported_modes):
+            with self.assertRaisesRegex(RuntimeError, "not built yet"):
+                call()
+
+
 def _attr(name, dtype, role, default=""):
     a = piper.AttributeSpec()
     a.name          = name

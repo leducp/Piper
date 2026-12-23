@@ -10,8 +10,8 @@ namespace piper::engine
 
     std::string const& Step::member(std::string_view name) const
     {
-        auto it = io_->members.find(std::string(name));
-        if (it == io_->members.end())
+        auto it = io().members.find(std::string(name));
+        if (it == io().members.end())
         {
             throw std::out_of_range("Step::member: unknown member '" + std::string(name) + "'");
         }
@@ -20,32 +20,32 @@ namespace piper::engine
 
     std::vector<HashedString> const& Step::supported_modes() const
     {
-        return io_->supported_modes;
+        return io().supported_modes;
     }
 
     HashedString Step::current_profile() const
     {
-        if (io_->current_profile == nullptr)
+        if (io().current_profile == nullptr)
         {
             return {};
         }
-        return *io_->current_profile;
+        return *io().current_profile;
     }
 
     HashedString Step::current_mode() const
     {
-        return io_->current_mode;
+        return io().current_mode;
     }
 
     nanoseconds Step::now() const
     {
-        return *io_->now;
+        return *io().now;
     }
 
     bool Step::pin_active(std::string_view name, HashedString stage) const
     {
-        auto it = io_->pin_stages.find(name);
-        if (it == io_->pin_stages.end())
+        auto it = io().pin_stages.find(name);
+        if (it == io().pin_stages.end())
         {
             throw std::out_of_range("Step::pin_active: unknown pin '" + std::string(name) + "'");
         }
@@ -54,8 +54,8 @@ namespace piper::engine
 
     OutputSlot& Step::output_slot(std::string_view name)
     {
-        auto it = io_->output_slots.find(std::string(name));
-        if (it == io_->output_slots.end())
+        auto it = io().output_slots.find(std::string(name));
+        if (it == io().output_slots.end())
         {
             throw std::out_of_range("Step::output: unknown output '" + std::string(name) + "'");
         }
@@ -64,8 +64,8 @@ namespace piper::engine
 
     OutputSlot const& Step::output_slot(std::string_view name) const
     {
-        auto it = io_->output_slots.find(std::string(name));
-        if (it == io_->output_slots.end())
+        auto it = io().output_slots.find(std::string(name));
+        if (it == io().output_slots.end())
         {
             throw std::out_of_range("Step::output: unknown output '" + std::string(name) + "'");
         }

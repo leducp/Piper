@@ -132,9 +132,9 @@ namespace piper::engine
 
         virtual void compute(HashedString stage) = 0;
 
-        // io is null until just before declare_io() is invoked by
-        // Engine::build(); calling input/output/member from a Step's
-        // constructor crashes.
+        // Engine::build() binds the step just before calling declare_io();
+        // until then (in a constructor) every accessor below throws
+        // std::logic_error.
         virtual void declare_io() {}
 
         // Called after the node's mode changes (never for "disable"), with
@@ -149,8 +149,8 @@ namespace piper::engine
         template<typename T>
         T const& input(std::string_view name) const
         {
-            auto it = io_->inputs.find(std::string(name));
-            if (it == io_->inputs.end())
+            auto it = io().inputs.find(std::string(name));
+            if (it == io().inputs.end())
             {
                 throw std::out_of_range("Step::input: unwired input '" + std::string(name) + "'");
             }
@@ -162,7 +162,7 @@ namespace piper::engine
         // (e.g. dt on sin_wave / low_pass / pid).
         bool has_input(std::string_view name) const
         {
-            return io_->inputs.count(std::string(name)) != 0;
+            return io().inputs.count(std::string(name)) != 0;
         }
 
         // Read the optional "dt_in" pin as a double, falling back to the
@@ -230,7 +230,7 @@ namespace piper::engine
         template<typename T>
         void declare_input(std::string_view name, bool optional = false)
         {
-            io_->input_slots[std::string(name)] = InputSlot{
+            io().input_slots[std::string(name)] = InputSlot{
                 [](std::any const& a)
                 {
                     return std::any_cast<std::reference_wrapper<T const>>(&a) != nullptr;
@@ -248,7 +248,7 @@ namespace piper::engine
             OutputSlot s;
             s.data    = static_cast<void*>(&slot);
             s.ref_any = std::any{ std::cref(slot) };
-            io_->output_slots[std::string(name)] = std::move(s);
+            io().output_slots[std::string(name)] = std::move(s);
         }
 
         // Inside declare_io(): declare a typed output whose storage is
@@ -267,7 +267,7 @@ namespace piper::engine
         template<typename T>
         void declare_external_input(std::string_view name, T& slot)
         {
-            io_->external_inputs[std::string(name)] =
+            io().external_inputs[std::string(name)] =
                 ExternalSlot{ piper::data_type_string<T>(), std::any{ std::ref(slot) } };
         }
 
@@ -276,7 +276,7 @@ namespace piper::engine
         template<typename T>
         void declare_external_output(std::string_view name, T& slot)
         {
-            io_->external_outputs[std::string(name)] =
+            io().external_outputs[std::string(name)] =
                 ExternalSlot{ piper::data_type_string<T>(), std::any{ std::cref(slot) } };
         }
 
@@ -300,6 +300,16 @@ namespace piper::engine
     private:
         IoBlock*                                  io_{nullptr};
         std::unordered_map<std::string, std::any> managed_outputs_;
+
+        IoBlock& io() const
+        {
+            if (io_ == nullptr)
+            {
+                throw std::logic_error("Step: not built yet, pins, members, modes and now() are "
+                                       "valid from declare_io() on, not in the constructor");
+            }
+            return *io_;
+        }
 
         OutputSlot&       output_slot(std::string_view name);
         OutputSlot const& output_slot(std::string_view name) const;

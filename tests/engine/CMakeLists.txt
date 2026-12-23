@@ -16,6 +16,7 @@ add_executable(piper_engine_test
     registry_parity-t.cc
     shared_step-t.cc
     single_stage_tick-t.cc
+    unbuilt_step-t.cc
 )
 target_link_libraries(piper_engine_test PRIVATE
     piper_core
