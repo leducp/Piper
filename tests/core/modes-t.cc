@@ -249,9 +249,9 @@ TEST(Modes, LoaderAddsMissingTypeModesToNodes)
 {
     Fixture f;
     auto const loaded = v2::deserialize(R"({
-        "version": 3,
+        "version": 3, "pipelines": [{
         "nodes": [ { "id": 1, "type": "drive", "name": "d", "modes": ["homing"] } ]
-    })", f.reg);
+    }]})", f.reg);
     Node const* d = loaded.graph.find_node(1);
     ASSERT_NE(d, nullptr);
     EXPECT_EQ(d->modes, (std::vector<std::string>{ "position", "speed", "torque", "homing" }));
@@ -261,10 +261,10 @@ TEST(Modes, LoaderDropsDisableAndDuplicatesFromNodeModes)
 {
     Fixture f;
     auto const loaded = v2::deserialize(R"({
-        "version": 3,
+        "version": 3, "pipelines": [{
         "nodes": [ { "id": 1, "type": "constant<float>", "name": "k",
                      "modes": ["tight", "disable", "tight", ""] } ]
-    })", f.reg);
+    }]})", f.reg);
     int schema_errors = 0;
     for (auto const& d : loaded.diagnostics)
     {
@@ -281,9 +281,9 @@ TEST(Modes, OmittedEnableSurvivesATypeThatGainedModes)
 {
     Fixture f;
     auto const loaded = v2::deserialize(R"({
-        "version": 3,
+        "version": 3, "pipelines": [{
         "nodes": [ { "id": 1, "type": "drive", "name": "d" } ]
-    })", f.reg);
+    }]})", f.reg);
     EXPECT_EQ(loaded.graph.find_node(1)->modes,
               (std::vector<std::string>{ "position", "speed", "torque", "enable" }));
 }

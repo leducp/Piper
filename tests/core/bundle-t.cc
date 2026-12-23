@@ -62,26 +62,6 @@ TEST(Bundle, MultipleSerializeAndDeserialize)
     EXPECT_EQ(bundle.pipelines[1].graph.nodes().size(), 2u);
 }
 
-TEST(Bundle, DeserializeAcceptsLegacyUnwrappedShape)
-{
-    // Files written before the bundle wrapping was introduced are
-    // still loadable: the top-level doc is treated as one pipeline.
-    NodeRegistry r;
-    r.add(make_dummy());
-
-    std::string text = R"({
-        "version": 2,
-        "nodes": [
-            {"id": 1, "type": "Dummy", "name": "n", "stage": "", "pos": [0, 0], "attrs": []}
-        ]
-    })";
-
-    auto bundle = v2::deserialize_bundle(text, r);
-    ASSERT_EQ(bundle.pipelines.size(), 1u);
-    EXPECT_EQ(bundle.pipelines[0].graph.nodes().size(), 1u);
-    EXPECT_EQ(bundle.pipelines[0].name, "");
-}
-
 TEST(Bundle, DeserializeFromString)
 {
     NodeRegistry r;

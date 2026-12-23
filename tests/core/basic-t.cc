@@ -312,7 +312,7 @@ TEST(Graph, IdsAreDistinctAndMonotonic)
     EXPECT_GT(l2, l1);
 }
 
-// ---- Graph: insert_node / insert_link / reserve_ids_above ----
+// ---- Graph: insert_node / insert_link ----
 
 TEST(Graph, InsertNodePreservesId)
 {
@@ -388,26 +388,6 @@ TEST(Graph, InsertLinkRejectsDuplicateAndUnresolved)
     bad.from = { 9999, "out" };
     bad.to   = { b, "a" };
     EXPECT_EQ(g.insert_link(bad), GraphError::UnknownNode);
-}
-
-TEST(Graph, ReserveIdsAbove)
-{
-    Graph g;
-    auto adder = make_adder();
-
-    g.reserve_ids_above(50, 70);
-    auto n = g.add_node(adder, "n", "", {});
-    auto a = g.add_node(adder, "a", "", {});
-    auto b = g.add_node(adder, "b", "", {});
-    EXPECT_GT(n, 50u);
-
-    auto lid = *g.add_link({ a, "out" }, { b, "a" }, "float");
-    EXPECT_GT(lid, 70u);
-
-    // Lower values are no-ops; counter doesn't go backwards.
-    g.reserve_ids_above(0, 0);
-    auto n2 = g.add_node(adder, "n2", "", {});
-    EXPECT_GT(n2, n);
 }
 
 // ---- Graph: per-attribute and per-node mutators ----

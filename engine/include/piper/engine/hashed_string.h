@@ -3,7 +3,6 @@
 
 #include <stdint.h>
 
-#include <ostream>
 #include <string_view>
 
 namespace piper::engine
@@ -46,8 +45,6 @@ namespace piper::engine
 
         constexpr bool empty() const { return name.empty(); }
     };
-
-    std::ostream& operator<<(std::ostream& os, HashedString const& s);
 }
 
 #endif

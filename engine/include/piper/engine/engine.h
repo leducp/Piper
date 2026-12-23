@@ -151,6 +151,9 @@ namespace piper::engine
         // Destroys the blocks. A step may outlive its own.
         void release_steps();
 
+        // Reports an error that makes the build fail.
+        static void fail(BuildResult& result, BuildDiagnostic diagnostic);
+
         // Internal direct-dispatch tick. Bypasses the hash compare
         // since play() already knows the index.
         std::error_code tick_at(std::size_t idx);

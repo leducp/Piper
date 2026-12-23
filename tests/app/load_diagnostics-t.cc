@@ -39,7 +39,7 @@ int count_kind(std::vector<Diagnostic> const& diagnostics, Diagnostic::Kind kind
 }
 
 char const* const mismatched_link = R"({
-    "version": 2,
+    "version": 3, "pipelines": [{
     "nodes": [
         {"id": 1, "type": "Source", "name": "a", "stage": "fast", "pos": [0, 0],
          "attrs": [{"name": "out", "data_type": "float", "role": "output"}]},
@@ -55,7 +55,7 @@ char const* const mismatched_link = R"({
     ],
     "stages": [],
     "profiles": []
-})";
+}]})";
 
 TEST(LoadDiagnostics, RewiringClearsALinkTypeMismatchAndUndoRestoresIt)
 {

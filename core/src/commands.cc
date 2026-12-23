@@ -104,109 +104,6 @@ namespace piper
         modes_.clear();
     }
 
-    void MoveNodeCommand::apply(Graph& g)
-    {
-        if (not old_pos_.has_value())
-        {
-            Node const* live = g.find_node(id_);
-            if (live != nullptr)
-            {
-                old_pos_ = live->pos;
-            }
-        }
-        g.move_node(id_, new_pos_);
-    }
-
-    void MoveNodeCommand::revert(Graph& g)
-    {
-        if (old_pos_.has_value())
-        {
-            g.move_node(id_, *old_pos_);
-            old_pos_.reset();
-        }
-    }
-
-    void const* MoveNodeCommand::merge_tag() const
-    {
-        static int const t{};
-        return &t;
-    }
-
-    bool MoveNodeCommand::try_merge(Command const& next)
-    {
-        if (next.merge_tag() != merge_tag()) { return false; }
-        auto const& other = static_cast<MoveNodeCommand const&>(next);
-        if (other.id_ != id_) { return false; }
-        new_pos_ = other.new_pos_;
-        return true;
-    }
-
-    void RenameNodeCommand::apply(Graph& g)
-    {
-        if (not old_name_.has_value())
-        {
-            Node const* live = g.find_node(id_);
-            if (live != nullptr)
-            {
-                old_name_ = live->name;
-            }
-        }
-        g.rename_node(id_, new_name_);
-    }
-
-    void RenameNodeCommand::revert(Graph& g)
-    {
-        if (old_name_.has_value())
-        {
-            g.rename_node(id_, *old_name_);
-            old_name_.reset();
-        }
-    }
-
-    void SetNodeNoteCommand::apply(Graph& g)
-    {
-        if (not old_note_.has_value())
-        {
-            Node const* live = g.find_node(id_);
-            if (live != nullptr)
-            {
-                old_note_ = live->note;
-            }
-        }
-        g.set_node_note(id_, new_note_);
-    }
-
-    void SetNodeNoteCommand::revert(Graph& g)
-    {
-        if (old_note_.has_value())
-        {
-            g.set_node_note(id_, *old_note_);
-            old_note_.reset();
-        }
-    }
-
-    void SetNodeStageCommand::apply(Graph& g)
-    {
-        if (not old_stage_.has_value())
-        {
-            Node const* live = g.find_node(id_);
-            if (live != nullptr)
-            {
-                old_stage_ = live->stage;
-            }
-        }
-        g.set_node_stage(id_, new_stage_);
-    }
-
-    void SetNodeStageCommand::revert(Graph& g)
-    {
-        if (old_stage_.has_value())
-        {
-            g.set_node_stage(id_, *old_stage_);
-            old_stage_.reset();
-        }
-    }
-
     CreateLinkCommand::CreateLinkCommand(PinRef const& from,
                                          PinRef const& to,
                                          std::string const& data_type)
@@ -259,114 +156,6 @@ namespace piper
             g.insert_link(*snapshot_);
             snapshot_.reset();
         }
-    }
-
-    void SetAttributeValueCommand::apply(Graph& g)
-    {
-        if (not old_value_.has_value())
-        {
-            Node const* live = g.find_node(id_);
-            if (live != nullptr)
-            {
-                Attribute const* a = live->find_attr(attr_name_);
-                if (a != nullptr)
-                {
-                    old_value_ = a->value;
-                }
-            }
-        }
-        g.set_attr_value(id_, attr_name_, new_value_);
-    }
-
-    void SetAttributeValueCommand::revert(Graph& g)
-    {
-        if (old_value_.has_value())
-        {
-            g.set_attr_value(id_, attr_name_, *old_value_);
-            old_value_.reset();
-        }
-    }
-
-    void const* SetAttributeValueCommand::merge_tag() const
-    {
-        static int const t{};
-        return &t;
-    }
-
-    bool SetAttributeValueCommand::try_merge(Command const& next)
-    {
-        if (next.merge_tag() != merge_tag()) { return false; }
-        auto const& other = static_cast<SetAttributeValueCommand const&>(next);
-        if (other.id_ != id_ or other.attr_name_ != attr_name_) { return false; }
-        new_value_ = other.new_value_;
-        return true;
-    }
-
-    void SetAttributeStagesCommand::apply(Graph& g)
-    {
-        if (not old_stages_.has_value())
-        {
-            Node const* live = g.find_node(id_);
-            if (live != nullptr)
-            {
-                Attribute const* a = live->find_attr(attr_name_);
-                if (a != nullptr)
-                {
-                    old_stages_ = a->stages;
-                }
-            }
-        }
-        g.set_attr_stages(id_, attr_name_, new_stages_);
-    }
-
-    void SetAttributeStagesCommand::revert(Graph& g)
-    {
-        if (old_stages_.has_value())
-        {
-            g.set_attr_stages(id_, attr_name_, *old_stages_);
-            old_stages_.reset();
-        }
-    }
-
-    void SetPinFlipSideCommand::apply(Graph& g)
-    {
-        if (not old_flip_.has_value())
-        {
-            Node const* live = g.find_node(id_);
-            if (live != nullptr)
-            {
-                Attribute const* a = live->find_attr(attr_name_);
-                if (a != nullptr)
-                {
-                    old_flip_ = a->flip_side;
-                }
-            }
-        }
-        g.set_attr_flip_side(id_, attr_name_, new_flip_);
-    }
-
-    void SetPinFlipSideCommand::revert(Graph& g)
-    {
-        if (old_flip_.has_value())
-        {
-            g.set_attr_flip_side(id_, attr_name_, *old_flip_);
-            old_flip_.reset();
-        }
-    }
-
-    void const* SetAttributeStagesCommand::merge_tag() const
-    {
-        static int const t{};
-        return &t;
-    }
-
-    bool SetAttributeStagesCommand::try_merge(Command const& next)
-    {
-        if (next.merge_tag() != merge_tag()) { return false; }
-        auto const& other = static_cast<SetAttributeStagesCommand const&>(next);
-        if (other.id_ != id_ or other.attr_name_ != attr_name_) { return false; }
-        new_stages_ = other.new_stages_;
-        return true;
     }
 
     void CompositeCommand::apply(Graph& g)
@@ -454,31 +243,6 @@ namespace piper
         }
     }
 
-    void SetStageColorCommand::apply(Graph& g)
-    {
-        if (not old_color_.has_value())
-        {
-            for (auto const& s : g.stages())
-            {
-                if (s.name == name_)
-                {
-                    old_color_ = s.color;
-                    break;
-                }
-            }
-        }
-        g.set_stage_color(name_, new_color_);
-    }
-
-    void SetStageColorCommand::revert(Graph& g)
-    {
-        if (old_color_.has_value())
-        {
-            g.set_stage_color(name_, *old_color_);
-            old_color_.reset();
-        }
-    }
-
     // ---- Annotation CRUD ----
 
     void AddAnnotationCommand::apply(Graph& g)
@@ -532,130 +296,6 @@ namespace piper
         {
             g.insert_annotation_at(*snapshot_, original_index_);
         }
-    }
-
-    void SetAnnotationTextCommand::apply(Graph& g)
-    {
-        if (not old_text_.has_value())
-        {
-            Annotation const* a = g.find_annotation(id_);
-            if (a != nullptr)
-            {
-                old_text_ = a->text;
-            }
-        }
-        g.set_annotation_text(id_, new_text_);
-    }
-
-    void SetAnnotationTextCommand::revert(Graph& g)
-    {
-        if (old_text_.has_value())
-        {
-            g.set_annotation_text(id_, *old_text_);
-            old_text_.reset();
-        }
-    }
-
-    void SetAnnotationPosCommand::apply(Graph& g)
-    {
-        if (not old_pos_.has_value())
-        {
-            Annotation const* a = g.find_annotation(id_);
-            if (a != nullptr) { old_pos_ = a->pos; }
-        }
-        g.set_annotation_pos(id_, new_pos_);
-    }
-
-    void SetAnnotationPosCommand::revert(Graph& g)
-    {
-        if (old_pos_.has_value())
-        {
-            g.set_annotation_pos(id_, *old_pos_);
-            old_pos_.reset();
-        }
-    }
-
-    void const* SetAnnotationPosCommand::merge_tag() const
-    {
-        static int const t{};
-        return &t;
-    }
-
-    bool SetAnnotationPosCommand::try_merge(Command const& next)
-    {
-        if (next.merge_tag() != merge_tag()) { return false; }
-        auto const& other = static_cast<SetAnnotationPosCommand const&>(next);
-        if (other.id_ != id_) { return false; }
-        new_pos_ = other.new_pos_;
-        return true;
-    }
-
-    void SetAnnotationSizeCommand::apply(Graph& g)
-    {
-        if (not old_size_.has_value())
-        {
-            Annotation const* a = g.find_annotation(id_);
-            if (a != nullptr) { old_size_ = a->size; }
-        }
-        g.set_annotation_size(id_, new_size_);
-    }
-
-    void SetAnnotationSizeCommand::revert(Graph& g)
-    {
-        if (old_size_.has_value())
-        {
-            g.set_annotation_size(id_, *old_size_);
-            old_size_.reset();
-        }
-    }
-
-    void const* SetAnnotationSizeCommand::merge_tag() const
-    {
-        static int const t{};
-        return &t;
-    }
-
-    bool SetAnnotationSizeCommand::try_merge(Command const& next)
-    {
-        if (next.merge_tag() != merge_tag()) { return false; }
-        auto const& other = static_cast<SetAnnotationSizeCommand const&>(next);
-        if (other.id_ != id_) { return false; }
-        new_size_ = other.new_size_;
-        return true;
-    }
-
-    void SetAnnotationColorCommand::apply(Graph& g)
-    {
-        if (not old_color_.has_value())
-        {
-            Annotation const* a = g.find_annotation(id_);
-            if (a != nullptr) { old_color_ = a->color; }
-        }
-        g.set_annotation_color(id_, new_color_);
-    }
-
-    void SetAnnotationColorCommand::revert(Graph& g)
-    {
-        if (old_color_.has_value())
-        {
-            g.set_annotation_color(id_, *old_color_);
-            old_color_.reset();
-        }
-    }
-
-    void const* SetAnnotationColorCommand::merge_tag() const
-    {
-        static int const t{};
-        return &t;
-    }
-
-    bool SetAnnotationColorCommand::try_merge(Command const& next)
-    {
-        if (next.merge_tag() != merge_tag()) { return false; }
-        auto const& other = static_cast<SetAnnotationColorCommand const&>(next);
-        if (other.id_ != id_) { return false; }
-        new_color_ = other.new_color_;
-        return true;
     }
 
     // ---- Label CRUD ----
@@ -776,25 +416,6 @@ namespace piper
         {
             g.set_label_color(id_, *old_color_);
             old_color_.reset();
-        }
-    }
-
-    void MoveLabelCommand::apply(Graph& g)
-    {
-        if (not old_pos_.has_value())
-        {
-            Label const* l = g.find_label(id_);
-            if (l != nullptr) { old_pos_ = l->pos; }
-        }
-        g.set_label_pos(id_, new_pos_);
-    }
-
-    void MoveLabelCommand::revert(Graph& g)
-    {
-        if (old_pos_.has_value())
-        {
-            g.set_label_pos(id_, *old_pos_);
-            old_pos_.reset();
         }
     }
 
@@ -1047,17 +668,13 @@ namespace piper
         if (not captured_)
         {
             captured_ = true;
-            Node const* node = g.find_node(node_id_);
-            if (node != nullptr)
+            Attribute const* attr = find_attribute(g, node_id_, attr_);
+            if (attr != nullptr)
             {
-                Attribute const* attr = node->find_attr(attr_);
-                if (attr != nullptr)
+                auto const it = attr->mode_overloads.find(mode_);
+                if (it != attr->mode_overloads.end())
                 {
-                    auto const it = attr->mode_overloads.find(mode_);
-                    if (it != attr->mode_overloads.end())
-                    {
-                        old_value_ = it->second;
-                    }
+                    old_value_ = it->second;
                 }
             }
         }

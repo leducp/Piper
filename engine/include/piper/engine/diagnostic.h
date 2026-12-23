@@ -27,7 +27,7 @@ namespace piper::engine
         Kind          kind{Kind::UnresolvedInput};
         std::string   message;
         piper::NodeId node_id{piper::invalid_node_id};
-        std::string   attr_name;
+        std::string   attr_name{};
         piper::LinkId link_id{piper::invalid_link_id};
     };
 }

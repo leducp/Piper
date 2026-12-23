@@ -119,7 +119,8 @@ namespace piper_load_recovery_test
 
     TEST_F(LoadRecovery, UnreadableFilesFail)
     {
-        for (char const* text : { "{", "[]", R"({"version": "3"})", R"({"version": 99})", R"({"version": 3, "x": 1e999})" })
+        for (char const* text : { "{", "[]", R"({"version": "3"})", R"({"version": 2, "pipelines": []})", R"({"version": 99})",
+                                  R"({"version": 3, "nodes": []})", R"({"version": 3, "x": 1e999})" })
         {
             SCOPED_TRACE(text);
             EXPECT_THROW(v2::deserialize_bundle(text, registry), std::runtime_error);

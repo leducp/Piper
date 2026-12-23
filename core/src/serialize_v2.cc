@@ -82,31 +82,13 @@ namespace piper::v2
         return ((dt == data_type_string<Ts>()) or ...);
     }
 
-    // A member of a numeric type is written as a JSON number rather
-    // than a quoted string. Missing a tag here is silent: the value
-    // round-trips as a string and only shows up as a type change in
-    // the file.
-    bool is_numeric_data_type(std::string_view dt)
-    {
-        if (matches_any_tag(dt, BuiltinScalars{}))
-        {
-            return true;
-        }
-        // Spellings used by hand-written / v1-era catalogs.
-        return dt == "uint"
-            or dt == "int32"  or dt == "int64"
-            or dt == "uint32" or dt == "uint64"
-            or dt == "long"   or dt == "ulong"
-            or dt == "size";
-    }
-
     // Encode an Attribute's stringly-typed in-memory value into the JSON
     // shape dictated by data_type. Numerics become JSON numbers, "bool"
     // becomes a JSON boolean; everything else (and any parse failure)
     // falls back to a verbatim JSON string so user content is never lost.
     json encode_attr_value(std::string const& value, std::string const& data_type)
     {
-        if (is_numeric_data_type(data_type))
+        if (matches_any_tag(data_type, BuiltinScalars{}))
         {
             json parsed = json::parse(value, nullptr, false);
             if (parsed.is_number())
@@ -352,6 +334,23 @@ namespace piper::v2
         diags.push_back(schema_error(owner + " has malformed '" + field + "' (expected [x, y])"));
     }
 
+    // `color` is kept when the field is missing or malformed; only a bad string is reported.
+    void parse_color(json const& entry, std::string const& owner, rgba& color, std::vector<Diagnostic>& diags)
+    {
+        auto const it = entry.find("color");
+        if (it == entry.end() or not it->is_string())
+        {
+            return;
+        }
+        auto const parsed = parse_rgba(it->get<std::string>());
+        if (not parsed)
+        {
+            diags.push_back(schema_error(owner + " has malformed color"));
+            return;
+        }
+        color = *parsed;
+    }
+
     // A malformed entry is reported and the others are still read.
     template<typename F>
     void for_each_entry(json const& owner, char const* field, std::vector<Diagnostic>& diags, F const& read)
@@ -464,121 +463,82 @@ namespace piper::v2
         return out;
     }
 
-    // Walks both directions: saved attrs missing from spec -> AttributeMissing,
-    // spec attrs missing from saved -> AttributeAdded, type drift -> AttributeDrift.
     void check_attribute_drift(Node const& node,
                                NodeType const& spec,
                                std::vector<Diagnostic>& diags)
     {
+        std::string const owner = "node " + std::to_string(node.id);
         for (auto const& a : node.attrs)
         {
-            AttributeSpec const* s = nullptr;
-            for (auto const& candidate : spec.attributes)
+            auto const s = std::ranges::find(spec.attributes, a.name, &AttributeSpec::name);
+            if (s == spec.attributes.end())
             {
-                if (candidate.name == a.name)
-                {
-                    s = &candidate;
-                    break;
-                }
-            }
-            if (s == nullptr)
-            {
-                Diagnostic d;
-                d.kind      = Diagnostic::Kind::AttributeMissing;
-                d.message   = "node " + std::to_string(node.id) + " has saved attribute '"
-                              + a.name + "' not present in registry type '" + node.type + "'";
-                d.node_id   = node.id;
-                d.attr_name = a.name;
-                diags.push_back(d);
+                diags.push_back({
+                    .kind      = Diagnostic::Kind::AttributeMissing,
+                    .message   = owner + " has saved attribute '" + a.name
+                               + "' not present in registry type '" + node.type + "'",
+                    .node_id   = node.id,
+                    .attr_name = a.name });
                 continue;
             }
             if (s->data_type != a.data_type)
             {
-                Diagnostic d;
-                d.kind      = Diagnostic::Kind::AttributeDrift;
-                d.message   = "node " + std::to_string(node.id) + " attribute '" + a.name
-                              + "' saved as '" + a.data_type + "' but registry says '"
-                              + s->data_type + "'";
-                d.node_id   = node.id;
-                d.attr_name = a.name;
-                diags.push_back(d);
+                diags.push_back({
+                    .kind      = Diagnostic::Kind::AttributeDrift,
+                    .message   = owner + " attribute '" + a.name + "' saved as '" + a.data_type
+                               + "' but registry says '" + s->data_type + "'",
+                    .node_id   = node.id,
+                    .attr_name = a.name });
             }
             if (s->role != a.role)
             {
-                Diagnostic d;
-                d.kind      = Diagnostic::Kind::AttributeDrift;
-                d.message   = "node " + std::to_string(node.id) + " attribute '" + a.name
-                              + "' saved as " + role_to_str(a.role) + " but registry type '"
-                              + node.type + "' requires " + role_to_str(s->role);
-                d.node_id   = node.id;
-                d.attr_name = a.name;
-                diags.push_back(d);
+                diags.push_back({
+                    .kind      = Diagnostic::Kind::AttributeDrift,
+                    .message   = owner + " attribute '" + a.name + "' saved as " + role_to_str(a.role)
+                               + " but registry type '" + node.type + "' requires " + role_to_str(s->role),
+                    .node_id   = node.id,
+                    .attr_name = a.name });
             }
         }
 
         for (auto const& s : spec.attributes)
         {
-            bool found = false;
-            for (auto const& a : node.attrs)
+            if (node.find_attr(s.name) == nullptr)
             {
-                if (a.name == s.name)
-                {
-                    found = true;
-                    break;
-                }
-            }
-            if (not found)
-            {
-                Diagnostic d;
-                d.kind      = Diagnostic::Kind::AttributeAdded;
-                d.message   = "registry type '" + node.type + "' has attribute '"
-                              + s.name + "' not present in saved node "
-                              + std::to_string(node.id);
-                d.node_id   = node.id;
-                d.attr_name = s.name;
-                diags.push_back(d);
+                diags.push_back({
+                    .kind      = Diagnostic::Kind::AttributeAdded,
+                    .message   = "registry type '" + node.type + "' has attribute '" + s.name
+                               + "' not present in saved " + owner,
+                    .node_id   = node.id,
+                    .attr_name = s.name });
             }
         }
     }
 
     void check_stage_references(Graph const& g, std::vector<Diagnostic>& diags)
     {
-        auto known = [&](std::string const& name)
-        {
-            for (auto const& s : g.stages())
-            {
-                if (s.name == name)
-                {
-                    return true;
-                }
-            }
-            return false;
-        };
-
         for (auto const& n : g.nodes())
         {
-            if (not n.stage.empty() and not known(n.stage))
+            std::string const owner = "node " + std::to_string(n.id);
+            if (not n.stage.empty() and find_stage(g, n.stage) == nullptr)
             {
-                Diagnostic d;
-                d.kind    = Diagnostic::Kind::UnknownStageReference;
-                d.message = "node " + std::to_string(n.id) + " references unknown stage '"
-                            + n.stage + "'";
-                d.node_id = n.id;
-                diags.push_back(d);
+                diags.push_back({
+                    .kind    = Diagnostic::Kind::UnknownStageReference,
+                    .message = owner + " references unknown stage '" + n.stage + "'",
+                    .node_id = n.id });
             }
             for (auto const& a : n.attrs)
             {
                 for (auto const& s : a.stages)
                 {
-                    if (not known(s))
+                    if (find_stage(g, s) == nullptr)
                     {
-                        Diagnostic d;
-                        d.kind      = Diagnostic::Kind::UnknownStageReference;
-                        d.message   = "node " + std::to_string(n.id) + " attribute '"
-                                      + a.name + "' references unknown stage '" + s + "'";
-                        d.node_id   = n.id;
-                        d.attr_name = a.name;
-                        diags.push_back(d);
+                        diags.push_back({
+                            .kind      = Diagnostic::Kind::UnknownStageReference,
+                            .message   = owner + " attribute '" + a.name
+                                       + "' references unknown stage '" + s + "'",
+                            .node_id   = n.id,
+                            .attr_name = a.name });
                     }
                 }
             }
@@ -588,8 +548,6 @@ namespace piper::v2
     Pipeline parse_pipeline_body(json const& doc, NodeRegistry const& registry)
     {
         Pipeline result;
-        NodeId max_node_id = 0;
-        LinkId max_link_id = 0;
 
         if (auto it = doc.find("name"); it != doc.end() and it->is_string())
         {
@@ -626,25 +584,12 @@ namespace piper::v2
             }
             Stage s;
             s.name = stage_json.at("name").get<std::string>();
-            if (auto color_it = stage_json.find("color"); color_it != stage_json.end() and color_it->is_string())
-            {
-                auto parsed = parse_rgba(color_it->get<std::string>());
-                if (parsed.has_value())
-                {
-                    s.color = *parsed;
-                }
-                else
-                {
-                    result.diagnostics.push_back(schema_error(
-                        "stage '" + s.name + "' has malformed color"));
-                }
-            }
+            parse_color(stage_json, "stage '" + s.name + "'", s.color, result.diagnostics);
             if (result.graph.add_stage(s))
             {
-                Diagnostic d;
-                d.kind    = Diagnostic::Kind::DuplicateStageName;
-                d.message = "duplicate stage name '" + s.name + "'";
-                result.diagnostics.push_back(d);
+                result.diagnostics.push_back({
+                    .kind    = Diagnostic::Kind::DuplicateStageName,
+                    .message = "duplicate stage name '" + s.name + "'" });
             }
         });
 
@@ -660,28 +605,6 @@ namespace piper::v2
                 }
                 Node& node = *parsed;
 
-                // Old saves carry labels as Node entries. Convert them
-                // to first-class Label entities so links pointing at
-                // them resolve correctly via Graph::find_label.
-                if (node.type == "label_in" or node.type == "label_out")
-                {
-                    Label l;
-                    l.id   = node.id;
-                    l.kind = LabelKind::Out;
-                    if (node.type == "label_in") { l.kind = LabelKind::In; }
-                    Attribute const* na = node.find_attr("name");
-                    if (na != nullptr) { l.name = na->value; }
-                    l.pos = node.pos;
-                    if (node.id > max_node_id) { max_node_id = node.id; }
-                    if (result.graph.insert_label(l))
-                    {
-                        result.diagnostics.push_back(schema_error(
-                            "duplicate id " + std::to_string(node.id)
-                            + " (migrating label-as-node)"));
-                    }
-                    continue;
-                }
-
                 if (not is_clean_mode_list(node.modes))
                 {
                     Diagnostic d = schema_error("node " + std::to_string(node.id)
@@ -693,12 +616,10 @@ namespace piper::v2
                 NodeType const* spec = registry.find(node.type);
                 if (spec == nullptr)
                 {
-                    Diagnostic d;
-                    d.kind    = Diagnostic::Kind::UnknownNodeType;
-                    d.message = "node " + std::to_string(node.id) + " has unknown type '"
-                                + node.type + "'";
-                    d.node_id = node.id;
-                    result.diagnostics.push_back(d);
+                    result.diagnostics.push_back({
+                        .kind    = Diagnostic::Kind::UnknownNodeType,
+                        .message = "node " + std::to_string(node.id) + " has unknown type '" + node.type + "'",
+                        .node_id = node.id });
                 }
                 else
                 {
@@ -713,18 +634,12 @@ namespace piper::v2
                     node.modes.push_back("enable");
                 }
 
-                if (node.id > max_node_id)
-                {
-                    max_node_id = node.id;
-                }
-
                 if (result.graph.insert_node(node))
                 {
-                    Diagnostic d;
-                    d.kind    = Diagnostic::Kind::DuplicateNodeId;
-                    d.message = "duplicate node id " + std::to_string(node.id);
-                    d.node_id = node.id;
-                    result.diagnostics.push_back(d);
+                    result.diagnostics.push_back({
+                        .kind    = Diagnostic::Kind::DuplicateNodeId,
+                        .message = "duplicate node id " + std::to_string(node.id),
+                        .node_id = node.id });
                 }
             }
         }
@@ -753,23 +668,7 @@ namespace piper::v2
                 l.name = nit->get<std::string>();
             }
             parse_point(lj, "pos", "label " + std::to_string(l.id), l.pos, result.diagnostics);
-            if (auto cit = lj.find("color"); cit != lj.end() and cit->is_string())
-            {
-                auto parsed = parse_rgba(cit->get<std::string>());
-                if (parsed.has_value())
-                {
-                    l.color = *parsed;
-                }
-                else
-                {
-                    result.diagnostics.push_back(schema_error(
-                        "label '" + l.name + "' has malformed color"));
-                }
-            }
-            if (max_node_id < l.id)
-            {
-                max_node_id = l.id;
-            }
+            parse_color(lj, "label '" + l.name + "'", l.color, result.diagnostics);
             if (result.graph.insert_label(l))
             {
                 result.diagnostics.push_back(schema_error(
@@ -789,113 +688,62 @@ namespace piper::v2
                 }
                 Link& link = *parsed;
 
-                if (link.id > max_link_id)
+                std::error_code const from_error = result.graph.check_pin(link.from);
+                std::error_code const to_error   = result.graph.check_pin(link.to);
+                if (from_error == GraphError::UnknownNode or to_error == GraphError::UnknownNode)
                 {
-                    max_link_id = link.id;
+                    result.diagnostics.push_back({
+                        .kind    = Diagnostic::Kind::LinkOrphanedNode,
+                        .message = "link " + std::to_string(link.id) + " references unknown node",
+                        .link_id = link.id });
+                    continue;
                 }
-
-                Label const* from_label = result.graph.find_label(link.from.node);
-                Label const* to_label   = result.graph.find_label(link.to.node);
-                Node const* from_node = nullptr;
-                Node const* to_node   = nullptr;
-                if (from_label == nullptr)
+                if (from_error or to_error)
                 {
-                    from_node = result.graph.find_node(link.from.node);
-                }
-                if (to_label == nullptr)
-                {
-                    to_node = result.graph.find_node(link.to.node);
-                }
-
-                bool const from_known = (from_label != nullptr or from_node != nullptr);
-                bool const to_known   = (to_label != nullptr or to_node != nullptr);
-                if (not from_known or not to_known)
-                {
-                    Diagnostic d;
-                    d.kind    = Diagnostic::Kind::LinkOrphanedNode;
-                    d.message = "link " + std::to_string(link.id) + " references unknown node";
-                    d.link_id = link.id;
-                    result.diagnostics.push_back(d);
+                    result.diagnostics.push_back({
+                        .kind    = Diagnostic::Kind::LinkOrphanedAttribute,
+                        .message = "link " + std::to_string(link.id) + " references unknown attribute",
+                        .link_id = link.id });
                     continue;
                 }
 
-                // Migrate old saves: pre-Label, the label-as-node had
-                // attrs "in"/"out". Rewrite to the unified "pin" name.
-                if (from_label != nullptr and link.from.attr != label_pin_name)
-                {
-                    link.from.attr = label_pin_name;
-                }
-                if (to_label != nullptr and link.to.attr != label_pin_name)
-                {
-                    link.to.attr = label_pin_name;
-                }
-
-                Attribute const* from_attr = nullptr;
-                Attribute const* to_attr   = nullptr;
-                if (from_node != nullptr) { from_attr = from_node->find_attr(link.from.attr); }
-                if (to_node   != nullptr) { to_attr   = to_node->find_attr(link.to.attr);   }
-
-                if ((from_node != nullptr and from_attr == nullptr)
-                    or (to_node != nullptr and to_attr == nullptr))
-                {
-                    Diagnostic d;
-                    d.kind    = Diagnostic::Kind::LinkOrphanedAttribute;
-                    d.message = "link " + std::to_string(link.id) + " references unknown attribute";
-                    d.link_id = link.id;
-                    result.diagnostics.push_back(d);
-                    continue;
-                }
-
-                // Type-mismatch check applies only when both ends are
-                // real Node pins; label pins are wildcards.
-                bool type_mismatch = false;
+                // Label pins have no type: they are wildcards.
+                Attribute const* from_attr = find_attribute(result.graph, link.from.node, link.from.attr);
+                Attribute const* to_attr   = find_attribute(result.graph, link.to.node, link.to.attr);
                 if (from_attr != nullptr and to_attr != nullptr)
                 {
-                    if (not link.data_type.empty()
-                        and (link.data_type != from_attr->data_type
-                             or link.data_type != to_attr->data_type))
+                    std::string const& from_type = from_attr->data_type;
+                    std::string const& to_type   = to_attr->data_type;
+                    std::string message;
+                    if (link.data_type.empty() and from_type != to_type)
                     {
-                        type_mismatch = true;
+                        message = " endpoints have mismatched types: '" + from_type + "' vs '" + to_type + "'";
                     }
-                    else if (from_attr->data_type != to_attr->data_type)
+                    else if (not link.data_type.empty()
+                             and (link.data_type != from_type or link.data_type != to_type))
                     {
-                        type_mismatch = true;
+                        message = " declared data_type '" + link.data_type + "' but endpoints are '"
+                                + from_type + "' and '" + to_type + "'";
                     }
-                }
-
-                if (type_mismatch)
-                {
-                    Diagnostic d;
-                    d.kind    = Diagnostic::Kind::LinkTypeMismatch;
-                    d.link_id = link.id;
-                    if (not link.data_type.empty())
+                    if (not message.empty())
                     {
-                        d.message = "link " + std::to_string(link.id) + " declared data_type '"
-                                    + link.data_type + "' but endpoints are '"
-                                    + from_attr->data_type + "' and '" + to_attr->data_type + "'";
+                        result.diagnostics.push_back({
+                            .kind    = Diagnostic::Kind::LinkTypeMismatch,
+                            .message = "link " + std::to_string(link.id) + message,
+                            .link_id = link.id });
                     }
-                    else
-                    {
-                        d.message = "link " + std::to_string(link.id)
-                                    + " endpoints have mismatched types: '"
-                                    + from_attr->data_type + "' vs '" + to_attr->data_type + "'";
-                    }
-                    result.diagnostics.push_back(d);
                 }
 
                 // LinkTypeMismatch only: insertion proceeds -- the editor
-                // surfaces the diagnostic and lets the user re-route.
-                // (LinkOrphanedNode and LinkOrphanedAttribute above used
-                // `continue` and dropped the link entirely.) Engine
+                // surfaces the diagnostic and lets the user re-route. Engine
                 // consumers must check LoadResult::diagnostics before
                 // trusting any link.
                 if (result.graph.insert_link(link))
                 {
-                    Diagnostic d;
-                    d.kind    = Diagnostic::Kind::DuplicateLinkId;
-                    d.message = "duplicate link id " + std::to_string(link.id);
-                    d.link_id = link.id;
-                    result.diagnostics.push_back(d);
+                    result.diagnostics.push_back({
+                        .kind    = Diagnostic::Kind::DuplicateLinkId,
+                        .message = "duplicate link id " + std::to_string(link.id),
+                        .link_id = link.id });
                 }
             }
         }
@@ -924,31 +772,19 @@ namespace piper::v2
 
                 if (result.graph.find_node(nid) == nullptr)
                 {
-                    Diagnostic d;
-                    d.kind    = Diagnostic::Kind::OrphanProfileReference;
-                    d.message = "profile '" + m.name + "' references unknown node "
-                                + std::to_string(nid);
-                    d.node_id = nid;
-                    result.diagnostics.push_back(d);
+                    result.diagnostics.push_back({
+                        .kind    = Diagnostic::Kind::OrphanProfileReference,
+                        .message = "profile '" + m.name + "' references unknown node " + std::to_string(nid),
+                        .node_id = nid });
                 }
                 m.per_node[nid] = mode;
             });
 
-            bool duplicate = false;
-            for (auto const& existing : profiles)
+            if (std::ranges::contains(profiles, m.name, &Profile::name))
             {
-                if (existing.name == m.name)
-                {
-                    duplicate = true;
-                    break;
-                }
-            }
-            if (duplicate)
-            {
-                Diagnostic d;
-                d.kind    = Diagnostic::Kind::DuplicateProfileName;
-                d.message = "duplicate profile name '" + m.name + "'";
-                result.diagnostics.push_back(d);
+                result.diagnostics.push_back({
+                    .kind    = Diagnostic::Kind::DuplicateProfileName,
+                    .message = "duplicate profile name '" + m.name + "'" });
                 return;
             }
             profiles.push_back(std::move(m));
@@ -966,16 +802,14 @@ namespace piper::v2
         }
         else if (result.graph.default_profile_name() != default_profile)
         {
-            Diagnostic d;
-            d.kind    = Diagnostic::Kind::DefaultProfileRepaired;
-            d.message = "default profile '" + default_profile + "' does not exist; using '"
-                      + result.graph.default_profile_name() + "'";
-            result.diagnostics.push_back(d);
+            result.diagnostics.push_back({
+                .kind    = Diagnostic::Kind::DefaultProfileRepaired,
+                .message = "default profile '" + default_profile + "' does not exist; using '"
+                         + result.graph.default_profile_name() + "'" });
         }
 
         check_stage_references(result.graph, result.diagnostics);
 
-        AnnotationId max_annotation_id = invalid_annotation_id;
         for_each_entry(doc, "annotations", result.diagnostics, [&](json const& an)
         {
             Annotation a;
@@ -1003,10 +837,6 @@ namespace piper::v2
             {
                 a.text = tit->get<std::string>();
             }
-            if (a.id > max_annotation_id)
-            {
-                max_annotation_id = a.id;
-            }
             if (result.graph.insert_annotation(a))
             {
                 result.diagnostics.push_back(schema_error(
@@ -1014,24 +844,14 @@ namespace piper::v2
             }
         });
 
-        result.graph.reserve_ids_above(max_node_id, max_link_id);
-        result.graph.reserve_annotation_id_above(max_annotation_id);
-        // Enforce per-cluster color invariant on load. Files written
-        // by older code (no `color` field), externally authored
-        // packs, or v2->v3 migrated label-as-node entries can land
-        // with mismatched colors in the same cluster; this normalises
-        // them using the first-by-id label's color and surfaces an
-        // info diagnostic when anything actually changed so callers
-        // can let the user know.
+        // Files written by hand may give the labels of one name several colors.
         std::size_t const repaired = result.graph.repair_label_clusters();
         if (repaired > 0)
         {
-            Diagnostic d;
-            d.kind    = Diagnostic::Kind::LabelClusterRepaired;
-            d.message = "normalised label color across "
-                      + std::to_string(repaired)
-                      + " label(s) to enforce per-cluster color";
-            result.diagnostics.push_back(d);
+            result.diagnostics.push_back({
+                .kind    = Diagnostic::Kind::LabelClusterRepaired,
+                .message = "normalised label color across " + std::to_string(repaired)
+                         + " label(s) to enforce per-cluster color" });
         }
         return result;
     }
@@ -1049,26 +869,30 @@ namespace piper::v2
         {
             throw std::runtime_error(std::string("malformed JSON: ") + e.what());
         }
-        if (version < min_supported_version or version > format_version)
+        if (version != format_version)
         {
             throw std::runtime_error(
                 "unsupported V2 format version " + std::to_string(version)
-                + " (supported: " + std::to_string(min_supported_version)
-                + ".." + std::to_string(format_version) + ")");
+                + " (expected " + std::to_string(format_version) + ")");
         }
         return doc;
     }
 
+    json parse_pipelines(std::string_view text)
+    {
+        json const doc = parse_document(text);
+        auto const it  = doc.find("pipelines");
+        if (it == doc.end() or not it->is_array())
+        {
+            throw std::runtime_error("not a pipeline file: no 'pipelines' array");
+        }
+        return *it;
+    }
+
     std::vector<std::string> split_bundle(std::string_view jsonstr)
     {
-        json const doc = parse_document(jsonstr);
-        json pipelines = json::array({ doc });
-        if (auto const it = doc.find("pipelines"); it != doc.end() and it->is_array())
-        {
-            pipelines = *it;
-        }
         std::vector<std::string> bundles;
-        for (json const& pipeline_json : pipelines)
+        for (json const& pipeline_json : parse_pipelines(jsonstr))
         {
             json const single = { { "version", format_version }, { "pipelines", json::array({ pipeline_json }) } };
             bundles.push_back(single.dump());
@@ -1092,28 +916,16 @@ namespace piper::v2
     BundleLoadResult deserialize_bundle(std::string_view     jsonstr,
                                          NodeRegistry const& registry)
     {
-        json const doc = parse_document(jsonstr);
-
         BundleLoadResult result;
-
-        auto pipelines_it = doc.find("pipelines");
-        if (pipelines_it != doc.end() and pipelines_it->is_array())
+        for (json const& pipeline_json : parse_pipelines(jsonstr))
         {
-            for (auto const& pipeline_json : *pipelines_it)
+            if (not pipeline_json.is_object())
             {
-                if (not pipeline_json.is_object())
-                {
-                    result.diagnostics.push_back(schema_error("bundle 'pipelines' entry is not an object"));
-                    continue;
-                }
-                result.pipelines.push_back(parse_pipeline_body(pipeline_json, registry));
+                result.diagnostics.push_back(schema_error("bundle 'pipelines' entry is not an object"));
+                continue;
             }
-            return result;
+            result.pipelines.push_back(parse_pipeline_body(pipeline_json, registry));
         }
-
-        // Unwrapped shape: top-level doc is itself a single pipeline.
-        // Preserved so legacy single-pipeline files still load.
-        result.pipelines.push_back(parse_pipeline_body(doc, registry));
         return result;
     }
 
@@ -1282,10 +1094,9 @@ namespace piper::v2
                 }
                 if (result.registry.add(std::move(library), nt))
                 {
-                    Diagnostic d;
-                    d.kind    = Diagnostic::Kind::DuplicateTypeName;
-                    d.message = "duplicate node type '" + nt.type + "'";
-                    result.diagnostics.push_back(d);
+                    result.diagnostics.push_back({
+                        .kind    = Diagnostic::Kind::DuplicateTypeName,
+                        .message = "duplicate node type '" + nt.type + "'" });
                 }
             }
         }

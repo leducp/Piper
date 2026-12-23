@@ -14,7 +14,6 @@
 namespace piper::v2
 {
     constexpr int format_version = 3;
-    constexpr int min_supported_version = 2;
 
     // ---- Graph bundle (one or many pipelines) ----
 
@@ -60,8 +59,8 @@ namespace piper::v2
     // The reverse: `bundles` come from split_bundle() or serialize().
     std::string join_bundles(std::vector<std::string> const& bundles);
 
-    // Throws std::runtime_error only on malformed JSON or unsupported
-    // version. All structural drift is reported via per-pipeline
+    // Throws std::runtime_error only on malformed JSON, another version or
+    // no "pipelines" array. All structural drift is reported via per-pipeline
     // diagnostics (or top-level diagnostics for bundle-shape errors).
     BundleLoadResult deserialize_bundle(std::string_view json,
                                          NodeRegistry const& registry);

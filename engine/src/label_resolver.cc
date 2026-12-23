@@ -8,18 +8,6 @@
 
 namespace piper::engine
 {
-    BuildDiagnostic make_label_diagnostic(BuildDiagnostic::Kind kind,
-                                          std::string           message,
-                                          piper::NodeId         id)
-    {
-        BuildDiagnostic d;
-        d.kind      = kind;
-        d.message   = std::move(message);
-        d.node_id   = id;
-        d.attr_name = piper::label_pin_name;
-        return d;
-    }
-
     piper::result<piper::Link const*, LabelFault> find_label_source(piper::Graph const& graph, std::string const& name)
     {
         if (name.empty())
@@ -93,8 +81,8 @@ namespace piper::engine
             {
                 for (piper::NodeId id : source.error().labels)
                 {
-                    diags.push_back(make_label_diagnostic(
-                        BuildDiagnostic::Kind::UnresolvedInput, source.error().reason, id));
+                    diags.push_back({ BuildDiagnostic::Kind::UnresolvedInput,
+                                      source.error().reason, id, piper::label_pin_name });
                 }
                 has_error = true;
                 continue;
@@ -107,10 +95,9 @@ namespace piper::engine
                     if (l.from.node != sink->id) { continue; }
                     if (label_ids.count(l.to.node) > 0)
                     {
-                        diags.push_back(make_label_diagnostic(
-                            BuildDiagnostic::Kind::UnresolvedInput,
-                            "label cluster '" + name + "' feeds another label",
-                            sink->id));
+                        diags.push_back({ BuildDiagnostic::Kind::UnresolvedInput,
+                                          "label cluster '" + name + "' feeds another label",
+                                          sink->id, piper::label_pin_name });
                         has_error = true;
                         continue;
                     }

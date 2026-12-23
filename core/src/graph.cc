@@ -5,6 +5,20 @@
 
 namespace piper
 {
+    // Id 0 is reserved for "none".
+    template<typename Items>
+    auto find_by_id(Items& items, uint64_t id) -> decltype(items.data())
+    {
+        for (auto& item : items)
+        {
+            if (item.id == id and id != 0)
+            {
+                return &item;
+            }
+        }
+        return nullptr;
+    }
+
     NodeId Graph::add_node(NodeType const& type,
                            std::string const& name,
                            std::string const& stage,
@@ -576,61 +590,17 @@ namespace piper
 
     Node const* Graph::find_node(NodeId id) const
     {
-        if (id == invalid_node_id) { return nullptr; }
-        for (auto const& n : nodes_)
-        {
-            if (n.id == id)
-            {
-                return &n;
-            }
-        }
-        return nullptr;
+        return find_by_id(nodes_, id);
     }
 
     Link const* Graph::find_link(LinkId id) const
     {
-        if (id == invalid_link_id) { return nullptr; }
-        for (auto const& l : links_)
-        {
-            if (l.id == id)
-            {
-                return &l;
-            }
-        }
-        return nullptr;
+        return find_by_id(links_, id);
     }
 
     Node* Graph::find_node_mut(NodeId id)
     {
-        if (id == invalid_node_id) { return nullptr; }
-        for (auto& n : nodes_)
-        {
-            if (n.id == id)
-            {
-                return &n;
-            }
-        }
-        return nullptr;
-    }
-
-    void Graph::reserve_ids_above(NodeId max_node_id, LinkId max_link_id)
-    {
-        if (max_node_id >= next_node_id_)
-        {
-            next_node_id_ = max_node_id + 1;
-        }
-        if (max_link_id >= next_link_id_)
-        {
-            next_link_id_ = max_link_id + 1;
-        }
-    }
-
-    void Graph::reserve_annotation_id_above(AnnotationId id)
-    {
-        if (id >= next_annotation_id_)
-        {
-            next_annotation_id_ = id + 1;
-        }
+        return find_by_id(nodes_, id);
     }
 
     AnnotationId Graph::add_annotation(Annotation const& a)
@@ -657,7 +627,10 @@ namespace piper
             return GraphError::DuplicateId;
         }
         annotations_.insert(annotations_.begin() + std::ptrdiff_t(std::min(index, annotations_.size())), a);
-        reserve_annotation_id_above(a.id);
+        if (a.id >= next_annotation_id_)
+        {
+            next_annotation_id_ = a.id + 1;
+        }
         return {};
     }
 
@@ -716,22 +689,12 @@ namespace piper
 
     Annotation const* Graph::find_annotation(AnnotationId id) const
     {
-        if (id == invalid_annotation_id) { return nullptr; }
-        for (auto const& a : annotations_)
-        {
-            if (a.id == id) { return &a; }
-        }
-        return nullptr;
+        return find_by_id(annotations_, id);
     }
 
     Annotation* Graph::find_annotation_mut(AnnotationId id)
     {
-        if (id == invalid_annotation_id) { return nullptr; }
-        for (auto& a : annotations_)
-        {
-            if (a.id == id) { return &a; }
-        }
-        return nullptr;
+        return find_by_id(annotations_, id);
     }
 
     LabelId Graph::add_label(LabelKind kind, std::string const& name, Point pos)
@@ -833,22 +796,12 @@ namespace piper
 
     Label const* Graph::find_label(LabelId id) const
     {
-        if (id == invalid_label_id) { return nullptr; }
-        for (auto const& l : labels_)
-        {
-            if (l.id == id) { return &l; }
-        }
-        return nullptr;
+        return find_by_id(labels_, id);
     }
 
     Label* Graph::find_label_mut(LabelId id)
     {
-        if (id == invalid_label_id) { return nullptr; }
-        for (auto& l : labels_)
-        {
-            if (l.id == id) { return &l; }
-        }
-        return nullptr;
+        return find_by_id(labels_, id);
     }
 
     Stage const* find_stage(Graph const& graph, std::string_view name)
@@ -861,6 +814,16 @@ namespace piper
             }
         }
         return nullptr;
+    }
+
+    Attribute const* find_attribute(Graph const& graph, NodeId node, std::string_view name)
+    {
+        Node const* owner = graph.find_node(node);
+        if (owner == nullptr)
+        {
+            return nullptr;
+        }
+        return owner->find_attr(name);
     }
 
     bool is_scheduled(Graph const& graph, Node const& node)

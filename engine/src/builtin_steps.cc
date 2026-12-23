@@ -11,21 +11,19 @@
 #include "piper/vec.h"
 
 #include "step/abs.h"
-#include "step/add.h"
 #include "step/alpha_beta.h"
+#include "step/arithmetic.h"
 #include "step/cast.h"
 #include "step/clamp.h"
 #include "step/constant.h"
 #include "step/cyclic_error.h"
 #include "step/low_pass.h"
-#include "step/multiply.h"
 #include "step/mux3.h"
 #include "step/pid.h"
 #include "step/quantize.h"
 #include "step/random.h"
 #include "step/sin_wave.h"
 #include "step/square_wave.h"
-#include "step/subtract.h"
 #include "step/triangle_wave.h"
 
 namespace piper::engine

@@ -123,12 +123,12 @@ TEST(FormatPass, UnknownDefaultProfileFallsBackToFirstProfile)
     NodeRegistry r;
 
     std::string text = R"({
-        "version": 2,
+        "version": 3, "pipelines": [{
         "default_profile": "vanished",
         "profiles": [
             {"name": "still_here", "per_node": []}
         ]
-    })";
+    }]})";
 
     auto loaded = v2::deserialize(text, r);
     EXPECT_EQ(loaded.graph.default_profile_name(), "still_here");
@@ -145,9 +145,9 @@ TEST(FormatPass, FileWithoutProfilesGetsAFilledDefaultProfile)
     r.add(nt);
 
     std::string text = R"({
-        "version": 3,
+        "version": 3, "pipelines": [{
         "nodes": [ {"id": 1, "type": "drive", "name": "d"} ]
-    })";
+    }]})";
 
     auto loaded = v2::deserialize(text, r);
     EXPECT_TRUE(loaded.diagnostics.empty());

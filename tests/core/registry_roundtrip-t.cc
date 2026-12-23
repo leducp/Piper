@@ -164,7 +164,7 @@ TEST(RegistryRoundTrip, OptionalFieldsOmittedWhenEmpty)
 TEST(RegistryDeserialize, DuplicateTypeNameDiagnostic)
 {
     std::string text = R"({
-        "version": 2,
+        "version": 3,
         "types": [
             {"type": "X", "attributes": []},
             {"type": "X", "attributes": []}
@@ -178,7 +178,7 @@ TEST(RegistryDeserialize, DuplicateTypeNameDiagnostic)
 TEST(RegistryDeserialize, MissingTypeFieldSchemaError)
 {
     std::string text = R"({
-        "version": 2,
+        "version": 3,
         "types": [{"library": "anonymous"}]
     })";
     auto loaded = v2::deserialize_registry(text);
@@ -189,7 +189,7 @@ TEST(RegistryDeserialize, MissingTypeFieldSchemaError)
 TEST(RegistryDeserialize, UnknownRoleSchemaError)
 {
     std::string text = R"({
-        "version": 2,
+        "version": 3,
         "types": [
             {
                 "type": "T",
@@ -210,7 +210,7 @@ TEST(RegistryDeserialize, UnknownRoleSchemaError)
 TEST(RegistryDeserialize, MissingAttributeFieldSchemaError)
 {
     std::string text = R"({
-        "version": 2,
+        "version": 3,
         "types": [
             {"type": "T", "attributes": [{"name": "x"}]}
         ]

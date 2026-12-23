@@ -11,8 +11,7 @@ runtime that interprets Piper-designed pipelines) -- not just
 round-tripped by Piper itself. This document is the authoritative
 schema reference.
 
-The writer emits `"version": 3`. The loader also accepts `2` and throws on
-any other value; every accepted file is read with the field names below.
+The writer emits `"version": 3`; the loader throws on any other value.
 
 ## Conventions
 
@@ -53,8 +52,8 @@ case is just a bundle of one entry.
 
 | Field       | Type   | Required | Notes |
 |---          |---     |---       |---    |
-| `version`   | int    | yes      | `3` (`2` is also accepted). Any other value causes the loader to throw. |
-| `pipelines` | array  | optional | Each entry is a Pipeline (see below). Always written. When absent, the loader reads the top-level object itself as a single Pipeline. |
+| `version`   | int    | yes      | `3`. Any other value causes the loader to throw. |
+| `pipelines` | array  | yes      | Each entry is a Pipeline (see below). The loader throws when it is absent. |
 
 ### Pipeline
 
@@ -163,7 +162,7 @@ them.
 
 | `data_type`                                                                       | JSON shape   |
 |---                                                                                |---           |
-| `"float"`, `"double"`, `"int"`, `"uint"`, `"int32"`, `"int64"`, `"uint32"`, `"uint64"`, `"long"`, `"ulong"`, `"size"` | number       |
+| `"float"`, `"double"`, `"int8_t"` to `"int64_t"`, `"uint8_t"` to `"uint64_t"` | number       |
 | `"bool"`                                                                          | boolean      |
 | anything else (e.g. `"string"`, `"vec3"`, custom)                                 | string       |
 
@@ -336,7 +335,7 @@ types. This is independent of any specific graph file.
 
 | Top-level field | Type    | Required | Notes |
 |---              |---      |---       |---    |
-| `version`       | int     | yes      | `3` (`2` is also accepted). Any other value causes the loader to throw. |
+| `version`       | int     | yes      | `3`. Any other value causes the loader to throw. |
 | `types`         | array   | optional | Defaults to `[]`. Type entries are sorted by name on emit for deterministic diffs. |
 
 Each type entry:

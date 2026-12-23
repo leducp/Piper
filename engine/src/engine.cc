@@ -17,21 +17,6 @@
 
 namespace piper::engine
 {
-    BuildDiagnostic make_build_diagnostic(BuildDiagnostic::Kind kind,
-                                          std::string         message,
-                                          piper::NodeId       node_id   = piper::invalid_node_id,
-                                          std::string         attr_name = {},
-                                          piper::LinkId       link_id   = piper::invalid_link_id)
-    {
-        BuildDiagnostic d;
-        d.kind      = kind;
-        d.message   = std::move(message);
-        d.node_id   = node_id;
-        d.attr_name = std::move(attr_name);
-        d.link_id   = link_id;
-        return d;
-    }
-
     Engine::Engine(Engine&& other)
     {
         *this = std::move(other);
@@ -95,11 +80,17 @@ namespace piper::engine
         return *this;
     }
 
+    void Engine::fail(BuildResult& result, BuildDiagnostic diagnostic)
+    {
+        result.diagnostics.push_back(std::move(diagnostic));
+        result.ok = false;
+    }
+
     Engine::BuildResult Engine::build(piper::Graph const& graph,
                                       StepRegistry const& step_reg)
     {
         BuildResult result;
-        result.ok = false;
+        result.ok = true;
 
         now_ = clock_();
         release_steps();
@@ -136,8 +127,6 @@ namespace piper::engine
             return stage_data_.size();
         };
 
-        bool has_error = false;
-
         // ---- Construct steps and call declare_io ----
         blocks_.reserve(graph.nodes().size());
         for (auto const& node : graph.nodes())
@@ -145,22 +134,18 @@ namespace piper::engine
             auto const* factory = step_reg.find(node.type);
             if (factory == nullptr)
             {
-                result.diagnostics.push_back(
-                    make_build_diagnostic(BuildDiagnostic::Kind::UnknownStepFactory,
-                              "no factory registered for type '" + node.type + "'",
-                              node.id));
-                has_error = true;
+                fail(result, { BuildDiagnostic::Kind::UnknownStepFactory,
+                               "no factory registered for type '" + node.type + "'",
+                               node.id });
                 continue;
             }
 
             auto step_ptr = (*factory)();
             if (not step_ptr)
             {
-                result.diagnostics.push_back(
-                    make_build_diagnostic(BuildDiagnostic::Kind::UnknownStepFactory,
-                              "factory for type '" + node.type + "' returned null",
-                              node.id));
-                has_error = true;
+                fail(result, { BuildDiagnostic::Kind::UnknownStepFactory,
+                               "factory for type '" + node.type + "' returned null",
+                               node.id });
                 continue;
             }
 
@@ -231,9 +216,7 @@ namespace piper::engine
             }
             if (not failure.empty())
             {
-                result.diagnostics.push_back(
-                    make_build_diagnostic(BuildDiagnostic::Kind::StepDeclareIoFailed, failure, node.id));
-                has_error = true;
+                fail(result, { BuildDiagnostic::Kind::StepDeclareIoFailed, failure, node.id });
                 continue;
             }
 
@@ -263,17 +246,20 @@ namespace piper::engine
                 }
                 if (not failure.empty())
                 {
-                    result.diagnostics.push_back(
-                        make_build_diagnostic(BuildDiagnostic::Kind::ModeChangeFailed, failure, node.id,
-                                              block.invalid_member));
-                    has_error = true;
+                    fail(result, { BuildDiagnostic::Kind::ModeChangeFailed, failure, node.id,
+                                   block.invalid_member });
                     failure.clear();
                 }
             }
         }
 
+        bool label_error = false;
         std::vector<piper::Link> effective_links =
-            resolve_label_clusters(graph, result.diagnostics, has_error);
+            resolve_label_clusters(graph, result.diagnostics, label_error);
+        if (label_error)
+        {
+            result.ok = false;
+        }
 
         // ---- Wire links ----
         for (auto const& link : effective_links)
@@ -291,34 +277,28 @@ namespace piper::engine
             auto out_it = src_block.output_slots.find(link.from.attr);
             if (out_it == src_block.output_slots.end())
             {
-                result.diagnostics.push_back(
-                    make_build_diagnostic(BuildDiagnostic::Kind::UnresolvedInput,
-                              "link source '" + link.from.attr + "' is not a published output",
-                              link.from.node, link.from.attr, link.id));
-                has_error = true;
+                fail(result, { BuildDiagnostic::Kind::UnresolvedInput,
+                               "link source '" + link.from.attr + "' is not a published output",
+                               link.from.node, link.from.attr, link.id });
                 continue;
             }
 
             auto in_it = dst_block.input_slots.find(link.to.attr);
             if (in_it == dst_block.input_slots.end())
             {
-                result.diagnostics.push_back(
-                    make_build_diagnostic(BuildDiagnostic::Kind::UnresolvedInput,
-                              "link target '" + link.to.attr + "' is not a declared input",
-                              link.to.node, link.to.attr, link.id));
-                has_error = true;
+                fail(result, { BuildDiagnostic::Kind::UnresolvedInput,
+                               "link target '" + link.to.attr + "' is not a declared input",
+                               link.to.node, link.to.attr, link.id });
                 continue;
             }
 
             if (in_it->second.matches == nullptr
                 or not in_it->second.matches(out_it->second.ref_any))
             {
-                result.diagnostics.push_back(
-                    make_build_diagnostic(BuildDiagnostic::Kind::TypeMismatchAtLink,
-                              "producer / consumer pin types differ on link of data_type '"
-                                  + link.data_type + "'",
-                              link.to.node, link.to.attr, link.id));
-                has_error = true;
+                fail(result, { BuildDiagnostic::Kind::TypeMismatchAtLink,
+                               "producer / consumer pin types differ on link of data_type '"
+                                   + link.data_type + "'",
+                               link.to.node, link.to.attr, link.id });
                 continue;
             }
 
@@ -338,10 +318,8 @@ namespace piper::engine
 
             auto conflict = [&](std::string message, std::string const& attr_name)
             {
-                result.diagnostics.push_back(
-                    make_build_diagnostic(BuildDiagnostic::Kind::ExternalIoConflict,
-                                          std::move(message), node.id, attr_name));
-                has_error = true;
+                fail(result, { BuildDiagnostic::Kind::ExternalIoConflict,
+                               std::move(message), node.id, attr_name });
             };
 
             // Each step declaration must match a graph attribute with the same role.
@@ -446,14 +424,12 @@ namespace piper::engine
                 auto idx = stage_index_of(s);
                 if (idx == stage_data_.size())
                 {
-                    result.diagnostics.push_back(
-                        make_build_diagnostic(BuildDiagnostic::Kind::UnknownStageOnPin,
-                                  "stage '" + s + "' is not declared on the graph",
-                                  node.id, attr_name));
                     // An undeclared pin stage silently zeroes pin_active for
                     // every stage, dropping the edge from all ordering graphs
                     // and disarming cycle detection -- fail the build instead.
-                    has_error = true;
+                    fail(result, { BuildDiagnostic::Kind::UnknownStageOnPin,
+                                   "stage '" + s + "' is not declared on the graph",
+                                   node.id, attr_name });
                     return;
                 }
                 active.insert(static_cast<uint16_t>(idx));
@@ -474,10 +450,8 @@ namespace piper::engine
 
             if (active.empty())
             {
-                result.diagnostics.push_back(
-                    make_build_diagnostic(BuildDiagnostic::Kind::NodeNeverScheduled,
-                              "node has no active stage",
-                              node.id));
+                result.diagnostics.push_back({ BuildDiagnostic::Kind::NodeNeverScheduled,
+                                               "node has no active stage", node.id });
             }
 
             block.active_stage_indices.assign(active.begin(), active.end());
@@ -495,11 +469,9 @@ namespace piper::engine
                     {
                         continue;
                     }
-                    result.diagnostics.push_back(
-                        make_build_diagnostic(BuildDiagnostic::Kind::UnresolvedInput,
-                                  "required input '" + in_name + "' has no wired source",
-                                  node.id, in_name));
-                    has_error = true;
+                    fail(result, { BuildDiagnostic::Kind::UnresolvedInput,
+                                   "required input '" + in_name + "' has no wired source",
+                                   node.id, in_name });
                 }
             }
         }
@@ -623,12 +595,9 @@ namespace piper::engine
                 {
                     witness_node = *remaining.begin();
                 }
-                std::string message = "cycle detected in stage '" + stage_names_[s] + "'";
-                result.diagnostics.push_back(
-                    make_build_diagnostic(BuildDiagnostic::Kind::CycleDetected,
-                              message,
-                              witness_node, std::string{}, witness));
-                has_error = true;
+                fail(result, { BuildDiagnostic::Kind::CycleDetected,
+                               "cycle detected in stage '" + stage_names_[s] + "'",
+                               witness_node, std::string{}, witness });
             }
 
             for (auto id : order)
@@ -645,23 +614,19 @@ namespace piper::engine
                 auto const it = mp.per_node.find(node.id);
                 if (it == mp.per_node.end() or it->second.empty())
                 {
-                    result.diagnostics.push_back(
-                        make_build_diagnostic(BuildDiagnostic::Kind::InvalidProfile,
-                                  "node '" + node.name + "' has no mode in profile '" + mp.name + "'",
-                                  node.id));
-                    has_error = true;
+                    fail(result, { BuildDiagnostic::Kind::InvalidProfile,
+                                   "node '" + node.name + "' has no mode in profile '" + mp.name + "'",
+                                   node.id });
                 }
             }
             profile_modes_.emplace(mp.name, mp.per_node);
         }
         if (profile_modes_.count(graph.default_profile_name()) == 0)
         {
-            result.diagnostics.push_back(
-                make_build_diagnostic(BuildDiagnostic::Kind::InvalidProfile,
-                          "default profile '" + graph.default_profile_name() + "' does not exist"));
-            has_error = true;
+            fail(result, { BuildDiagnostic::Kind::InvalidProfile,
+                           "default profile '" + graph.default_profile_name() + "' does not exist" });
         }
-        else if (not has_error)
+        else if (result.ok)
         {
             std::string failure;
             try
@@ -677,14 +642,11 @@ namespace piper::engine
             }
             if (not failure.empty())
             {
-                result.diagnostics.push_back(
-                    make_build_diagnostic(BuildDiagnostic::Kind::ModeChangeFailed, failure, failed_node_));
-                has_error = true;
+                fail(result, { BuildDiagnostic::Kind::ModeChangeFailed, failure, failed_node_ });
             }
         }
 
-        ok_ = not has_error;
-        result.ok = ok_;
+        ok_ = result.ok;
         return result;
     }
 

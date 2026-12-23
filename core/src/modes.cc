@@ -86,26 +86,23 @@ namespace piper
                 auto const it = profile.per_node.find(node.id);
                 if (it == profile.per_node.end() or it->second.empty())
                 {
-                    Diagnostic d;
-                    d.kind    = Diagnostic::Kind::MissingMode;
-                    d.message = "node '" + node.name + "' has no mode in profile '"
-                              + profile.name + "'";
-                    d.node_id = node.id;
-                    d.profile = profile.name;
-                    diags.push_back(d);
+                    diags.push_back({
+                        .kind    = Diagnostic::Kind::MissingMode,
+                        .message = "node '" + node.name + "' has no mode in profile '" + profile.name + "'",
+                        .node_id = node.id,
+                        .profile = profile.name });
                     continue;
                 }
                 if (accepts_mode(node, reg, it->second))
                 {
                     continue;
                 }
-                Diagnostic d;
-                d.kind    = Diagnostic::Kind::UnknownMode;
-                d.message = "profile '" + profile.name + "' sets node '" + node.name
-                          + "' to mode '" + it->second + "', which it does not declare";
-                d.node_id = node.id;
-                d.profile = profile.name;
-                diags.push_back(d);
+                diags.push_back({
+                    .kind    = Diagnostic::Kind::UnknownMode,
+                    .message = "profile '" + profile.name + "' sets node '" + node.name
+                             + "' to mode '" + it->second + "', which it does not declare",
+                    .node_id = node.id,
+                    .profile = profile.name });
             }
         }
         return diags;

@@ -60,9 +60,9 @@ namespace piper
 
         // Locator fields. Default to invalid_*_id / empty when not applicable.
         NodeId      node_id{invalid_node_id};
-        std::string attr_name;
+        std::string attr_name{};
         LinkId      link_id{invalid_link_id};
-        std::string profile;     // profile mode problems: the profile concerned
+        std::string profile{};   // profile mode problems: the profile concerned
 
         Severity severity() const;
     };

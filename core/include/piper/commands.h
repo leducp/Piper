@@ -1,14 +1,17 @@
 #ifndef PIPER_COMMANDS_H
 #define PIPER_COMMANDS_H
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
 #include "piper/annotation.h"
 #include "piper/command.h"
+#include "piper/graph.h"
 #include "piper/label.h"
 #include "piper/link.h"
 #include "piper/profile.h"
@@ -18,7 +21,72 @@
 
 namespace piper
 {
-    class Graph;
+    enum class Affects { Execution, Display };   // see Command::affects_execution()
+    enum class Merge   { Yes, No };              // see Command::try_merge()
+
+    // Sets one field of what Find(graph, key...) returns, through
+    // Set(graph, key..., value).
+    template<typename Value, auto Find, auto Field, auto Set, Affects affects, Merge merge, typename... Key>
+    class SetFieldCommand : public Command
+    {
+    public:
+        SetFieldCommand(Key const&... key, Value const& value) : key_(key...), new_value_(value) {}
+
+        void apply(Graph& g) override
+        {
+            if (not old_value_.has_value())
+            {
+                auto const find = [&g](Key const&... key) { return std::invoke(Find, g, key...); };
+                if (auto const* owner = std::apply(find, key_))
+                {
+                    old_value_ = owner->*Field;
+                }
+            }
+            set(g, new_value_);
+        }
+
+        void revert(Graph& g) override
+        {
+            if (old_value_.has_value())
+            {
+                set(g, *old_value_);
+                old_value_.reset();
+            }
+        }
+
+        bool affects_execution() const override { return affects == Affects::Execution; }
+
+        bool try_merge(Command const& next) override
+        {
+            if (merge == Merge::No or next.merge_tag() != merge_tag())
+            {
+                return false;
+            }
+            auto const& other = static_cast<SetFieldCommand const&>(next);
+            if (other.key_ != key_)
+            {
+                return false;
+            }
+            new_value_ = other.new_value_;
+            return true;
+        }
+
+        void const* merge_tag() const override
+        {
+            static int const t{};
+            return &t;
+        }
+
+    private:
+        void set(Graph& g, Value const& value)
+        {
+            std::apply([&](Key const&... key) { std::invoke(Set, g, key..., value); }, key_);
+        }
+
+        std::tuple<Key...>   key_;
+        Value                new_value_;
+        std::optional<Value> old_value_;
+    };
 
     class AddNodeCommand : public Command
     {
@@ -56,69 +124,29 @@ namespace piper
         std::vector<std::pair<std::string, std::string>> modes_;
     };
 
-    class MoveNodeCommand : public Command
-    {
-    public:
-        MoveNodeCommand(NodeId id, Point new_pos) : id_(id), new_pos_(new_pos) {}
+    using MoveNodeCommand = SetFieldCommand<
+        Point, &Graph::find_node, &Node::pos, &Graph::move_node,
+        Affects::Display, Merge::Yes, NodeId>;
+    using RenameNodeCommand = SetFieldCommand<
+        std::string, &Graph::find_node, &Node::name, &Graph::rename_node,
+        Affects::Display, Merge::No, NodeId>;
+    using SetNodeNoteCommand = SetFieldCommand<
+        std::string, &Graph::find_node, &Node::note, &Graph::set_node_note,
+        Affects::Display, Merge::No, NodeId>;
+    using SetNodeStageCommand = SetFieldCommand<
+        std::string, &Graph::find_node, &Node::stage, &Graph::set_node_stage,
+        Affects::Execution, Merge::No, NodeId>;
 
-        void apply(Graph& g)         override;
-        void revert(Graph& g)        override;
-        bool affects_execution() const override { return false; }
-        bool try_merge(Command const& next) override;
-        void const* merge_tag() const override;
-
-    private:
-        NodeId               id_;
-        Point                new_pos_;
-        std::optional<Point> old_pos_;
-    };
-
-    class RenameNodeCommand : public Command
-    {
-    public:
-        RenameNodeCommand(NodeId id, std::string const& new_name)
-            : id_(id), new_name_(new_name) {}
-
-        void apply(Graph& g)  override;
-        void revert(Graph& g) override;
-        bool affects_execution() const override { return false; }
-
-    private:
-        NodeId                     id_;
-        std::string                new_name_;
-        std::optional<std::string> old_name_;
-    };
-
-    class SetNodeNoteCommand : public Command
-    {
-    public:
-        SetNodeNoteCommand(NodeId id, std::string const& note)
-            : id_(id), new_note_(note) {}
-
-        void apply(Graph& g)  override;
-        void revert(Graph& g) override;
-        bool affects_execution() const override { return false; }
-
-    private:
-        NodeId                     id_;
-        std::string                new_note_;
-        std::optional<std::string> old_note_;
-    };
-
-    class SetNodeStageCommand : public Command
-    {
-    public:
-        SetNodeStageCommand(NodeId id, std::string const& new_stage)
-            : id_(id), new_stage_(new_stage) {}
-
-        void apply(Graph& g)  override;
-        void revert(Graph& g) override;
-
-    private:
-        NodeId                     id_;
-        std::string                new_stage_;
-        std::optional<std::string> old_stage_;
-    };
+    // Keyed by node, then attribute name.
+    using SetAttributeValueCommand = SetFieldCommand<
+        std::string, &find_attribute, &Attribute::value, &Graph::set_attr_value,
+        Affects::Execution, Merge::Yes, NodeId, std::string>;
+    using SetAttributeStagesCommand = SetFieldCommand<
+        std::vector<std::string>, &find_attribute, &Attribute::stages, &Graph::set_attr_stages,
+        Affects::Execution, Merge::Yes, NodeId, std::string>;
+    using SetPinFlipSideCommand = SetFieldCommand<
+        bool, &find_attribute, &Attribute::flip_side, &Graph::set_attr_flip_side,
+        Affects::Display, Merge::No, NodeId, std::string>;
 
     class CreateLinkCommand : public Command
     {
@@ -150,65 +178,6 @@ namespace piper
     private:
         LinkId              id_;
         std::optional<Link> snapshot_;
-    };
-
-    class SetAttributeValueCommand : public Command
-    {
-    public:
-        SetAttributeValueCommand(NodeId id,
-                                 std::string const& attr_name,
-                                 std::string const& new_value)
-            : id_(id), attr_name_(attr_name), new_value_(new_value) {}
-
-        void apply(Graph& g)         override;
-        void revert(Graph& g)        override;
-        bool try_merge(Command const& next) override;
-        void const* merge_tag() const override;
-
-    private:
-        NodeId                     id_;
-        std::string                attr_name_;
-        std::string                new_value_;
-        std::optional<std::string> old_value_;
-    };
-
-    class SetAttributeStagesCommand : public Command
-    {
-    public:
-        SetAttributeStagesCommand(NodeId id,
-                                  std::string const& attr_name,
-                                  std::vector<std::string> const& new_stages)
-            : id_(id), attr_name_(attr_name), new_stages_(new_stages) {}
-
-        void apply(Graph& g)         override;
-        void revert(Graph& g)        override;
-        bool try_merge(Command const& next) override;
-        void const* merge_tag() const override;
-
-    private:
-        NodeId                                  id_;
-        std::string                             attr_name_;
-        std::vector<std::string>                new_stages_;
-        std::optional<std::vector<std::string>> old_stages_;
-    };
-
-    class SetPinFlipSideCommand : public Command
-    {
-    public:
-        SetPinFlipSideCommand(NodeId id,
-                              std::string const& attr_name,
-                              bool flip)
-            : id_(id), attr_name_(attr_name), new_flip_(flip) {}
-
-        void apply(Graph& g)  override;
-        void revert(Graph& g) override;
-        bool affects_execution() const override { return false; }
-
-    private:
-        NodeId              id_;
-        std::string         attr_name_;
-        bool                new_flip_;
-        std::optional<bool> old_flip_;
     };
 
     class CompositeCommand : public Command
@@ -271,21 +240,9 @@ namespace piper
         bool                       captured_{false};
     };
 
-    class SetStageColorCommand : public Command
-    {
-    public:
-        SetStageColorCommand(std::string const& name, rgba color)
-            : name_(name), new_color_(color) {}
-
-        void apply(Graph& g)  override;
-        void revert(Graph& g) override;
-        bool affects_execution() const override { return false; }
-
-    private:
-        std::string         name_;
-        rgba                new_color_;
-        std::optional<rgba> old_color_;
-    };
+    using SetStageColorCommand = SetFieldCommand<
+        rgba, &find_stage, &Stage::color, &Graph::set_stage_color,
+        Affects::Display, Merge::No, std::string>;
 
     // ---- Annotation CRUD ----
 
@@ -320,75 +277,18 @@ namespace piper
         std::size_t              original_index_{0};
     };
 
-    class SetAnnotationTextCommand : public Command
-    {
-    public:
-        SetAnnotationTextCommand(AnnotationId id, std::string const& text)
-            : id_(id), new_text_(text) {}
-
-        void apply(Graph& g)  override;
-        void revert(Graph& g) override;
-        bool affects_execution() const override { return false; }
-
-    private:
-        AnnotationId               id_;
-        std::string                new_text_;
-        std::optional<std::string> old_text_;
-    };
-
-    class SetAnnotationPosCommand : public Command
-    {
-    public:
-        SetAnnotationPosCommand(AnnotationId id, Point pos)
-            : id_(id), new_pos_(pos) {}
-
-        void apply(Graph& g)         override;
-        void revert(Graph& g)        override;
-        bool affects_execution() const override { return false; }
-        bool try_merge(Command const& next) override;
-        void const* merge_tag() const override;
-
-    private:
-        AnnotationId         id_;
-        Point                new_pos_;
-        std::optional<Point> old_pos_;
-    };
-
-    class SetAnnotationSizeCommand : public Command
-    {
-    public:
-        SetAnnotationSizeCommand(AnnotationId id, Point size)
-            : id_(id), new_size_(size) {}
-
-        void apply(Graph& g)         override;
-        void revert(Graph& g)        override;
-        bool affects_execution() const override { return false; }
-        bool try_merge(Command const& next) override;
-        void const* merge_tag() const override;
-
-    private:
-        AnnotationId         id_;
-        Point                new_size_;
-        std::optional<Point> old_size_;
-    };
-
-    class SetAnnotationColorCommand : public Command
-    {
-    public:
-        SetAnnotationColorCommand(AnnotationId id, rgba color)
-            : id_(id), new_color_(color) {}
-
-        void apply(Graph& g)         override;
-        void revert(Graph& g)        override;
-        bool affects_execution() const override { return false; }
-        bool try_merge(Command const& next) override;
-        void const* merge_tag() const override;
-
-    private:
-        AnnotationId        id_;
-        rgba                new_color_;
-        std::optional<rgba> old_color_;
-    };
+    using SetAnnotationTextCommand = SetFieldCommand<
+        std::string, &Graph::find_annotation, &Annotation::text, &Graph::set_annotation_text,
+        Affects::Display, Merge::No, AnnotationId>;
+    using SetAnnotationPosCommand = SetFieldCommand<
+        Point, &Graph::find_annotation, &Annotation::pos, &Graph::set_annotation_pos,
+        Affects::Display, Merge::Yes, AnnotationId>;
+    using SetAnnotationSizeCommand = SetFieldCommand<
+        Point, &Graph::find_annotation, &Annotation::size, &Graph::set_annotation_size,
+        Affects::Display, Merge::Yes, AnnotationId>;
+    using SetAnnotationColorCommand = SetFieldCommand<
+        rgba, &Graph::find_annotation, &Annotation::color, &Graph::set_annotation_color,
+        Affects::Display, Merge::Yes, AnnotationId>;
 
     // ---- Label CRUD ----
 
@@ -444,20 +344,9 @@ namespace piper
         std::optional<rgba>        old_color_;
     };
 
-    class MoveLabelCommand : public Command
-    {
-    public:
-        MoveLabelCommand(LabelId id, Point pos) : id_(id), new_pos_(pos) {}
-
-        void apply(Graph& g)  override;
-        void revert(Graph& g) override;
-        bool affects_execution() const override { return false; }
-
-    private:
-        LabelId              id_;
-        Point                new_pos_;
-        std::optional<Point> old_pos_;
-    };
+    using MoveLabelCommand = SetFieldCommand<
+        Point, &Graph::find_label, &Label::pos, &Graph::set_label_pos,
+        Affects::Display, Merge::No, LabelId>;
 
     // Applies new_color to the entire same-name cluster containing
     // `id` so a Source and its Sinks always share the cluster color.
