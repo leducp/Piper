@@ -2,7 +2,6 @@
 #include <cstddef>
 #include <iterator>
 #include <map>
-#include <optional>
 #include <set>
 #include <span>
 #include <string>
@@ -199,10 +198,7 @@ namespace piper::studio
 
         for (Node const& n : doc.graph.nodes())
         {
-            if (std::optional<Diagnostic> d = check_timestep(n, doc.graph, doc.active_profile, doc.live_timeline))
-            {
-                problems.push_back(std::move(*d));
-            }
+            check_timestep(n, doc.graph, doc.active_profile, doc.live_timeline, problems);
             // An unknown type is a load error already.
             if (step_registry_.find(n.type) == nullptr and registry_.find(n.type) != nullptr)
             {

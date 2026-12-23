@@ -1,11 +1,19 @@
 #ifndef PIPER_ERRORS_H
 #define PIPER_ERRORS_H
 
+#include <expected>
 #include <system_error>
 #include <type_traits>
 
 namespace piper
 {
+    // A value or why there is none. A function without a value returns std::error_code.
+    template<typename T, typename E = std::error_code>
+    using result = std::expected<T, E>;
+
+    // std::errc::no_such_file_or_directory, for a result with nothing to give.
+    std::unexpected<std::error_code> not_found();
+
     enum class GraphError
     {
         UnknownNode = 1,
@@ -19,6 +27,8 @@ namespace piper
         DefaultProfile,     // the default profile cannot be removed
     };
 
+    // Codes compare equal to the std::errc of the same meaning, e.g. an
+    // unknown node to std::errc::no_such_file_or_directory.
     std::error_category const& graph_category();
     std::error_code make_error_code(GraphError e);
 }

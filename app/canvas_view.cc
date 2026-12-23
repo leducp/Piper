@@ -1,7 +1,6 @@
 #include <array>
 #include <cstdio>
 #include <cstring>
-#include <optional>
 #include <string>
 
 #include <imgui.h>
@@ -51,7 +50,7 @@ namespace piper::studio
                     {
                         continue;
                     }
-                    std::optional<double> const latest = dp->scope.capture.latest(scope::external_id(a.value));
+                    result<double> const latest = dp->scope.capture.latest(scope::external_id(a.value));
                     if (not latest)
                     {
                         line += 1.0f;
@@ -132,8 +131,8 @@ namespace piper::studio
     {
         doc.selection.clear();
         doc.editor.select_link(canvas::LinkId{ link.id });
-        std::optional<ImVec2> const from = doc.editor.pin_screen_pos(doc.adapter.ref_to_pin_id(link.from));
-        std::optional<ImVec2> const to   = doc.editor.pin_screen_pos(doc.adapter.ref_to_pin_id(link.to));
+        result<ImVec2> const from = doc.editor.pin_screen_pos(doc.adapter.ref_to_pin_id(link.from));
+        result<ImVec2> const to   = doc.editor.pin_screen_pos(doc.adapter.ref_to_pin_id(link.to));
         if (from.has_value() and to.has_value())
         {
             doc.editor.center_on(doc.editor.screen_to_canvas(ImVec2{ 0.5f * (from->x + to->x), 0.5f * (from->y + to->y) }));
@@ -185,7 +184,7 @@ namespace piper::studio
         float legend_right = vp.origin_screen.x + vp.size_screen.x;
         bool  map_hovered  = false;
         OverlayOptions overlay;
-        if (std::optional<canvas::Aabb> const map = minimap_rect(doc); minimap_visible_ and map.has_value())
+        if (result<canvas::Aabb> const map = minimap_rect(doc); minimap_visible_ and map.has_value())
         {
             map_hovered  = draw_minimap(doc, canvas_layout_);
             legend_right = map->min.x;

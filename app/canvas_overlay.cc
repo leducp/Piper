@@ -1,6 +1,5 @@
 #include <algorithm>
 #include <array>
-#include <optional>
 #include <span>
 #include <unordered_set>
 #include <vector>
@@ -67,8 +66,8 @@ namespace piper::studio
 
     // Right of the node, then left, above, below: where the whole text fits, else as wide as the view allows,
     // else at the narrow width.
-    std::optional<canvas::Aabb> overlay_place(OverlayNode const& node, ImVec2 natural, float narrow,
-                                              OverlayRoom const& room)
+    result<canvas::Aabb> overlay_place(OverlayNode const& node, ImVec2 natural, float narrow,
+                                       OverlayRoom const& room)
     {
         struct Side
         {
@@ -116,7 +115,7 @@ namespace piper::studio
                 }
             }
         }
-        return std::nullopt;
+        return not_found();
     }
 
     std::string overlay_ellipsize(std::string const& text, float width)

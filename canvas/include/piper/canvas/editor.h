@@ -15,6 +15,7 @@
 #include "piper/canvas/event.h"
 #include "piper/canvas/graph.h"
 #include "piper/canvas/ids.h"
+#include "piper/canvas/result.h"
 #include "piper/canvas/selection.h"
 #include "piper/canvas/style.h"
 #include "piper/canvas/transform.h"
@@ -143,9 +144,9 @@ namespace piper::canvas
         // Link under the cursor when no node or pin is (last draw); invalid when none.
         LinkId hovered_link() const       { return last_hovered_link_; }
         // Screen position of a pin as of the last draw, drag offset included.
-        std::optional<ImVec2> pin_screen_pos(PinId id) const;
-        // Screen curve of a link as of the last draw; nullopt when an end is unknown.
-        std::optional<BezierPoints> link_curve(Link const& link) const;
+        result<ImVec2> pin_screen_pos(PinId id) const;
+        // Screen curve of a link as of the last draw; an error when an end is unknown.
+        result<BezierPoints> link_curve(Link const& link) const;
         // Output pin a drag-to-connect started from; invalid when none.
         PinId  dragged_output() const;
         LinkId selected_link() const      { return selected_link_; }

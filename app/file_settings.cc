@@ -72,7 +72,7 @@ namespace piper::studio
         {
             for (std::string const& text : *pins)
             {
-                std::optional<Probe> const probe = probe_from_text(text);
+                result<Probe> const probe = probe_from_text(text);
                 if (not probe.has_value() or not doc.probes.add(doc.graph, *probe))
                 {
                     log(Diagnostic::Severity::Info, "Dropped a saved probe that no longer matches an output: " + text);

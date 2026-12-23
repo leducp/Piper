@@ -4,6 +4,7 @@ add_executable(piper_core_test
     builtin_nodes-t.cc
     color-t.cc
     diagnostics-t.cc
+    errors-t.cc
     example_load-t.cc
     format_pass-t.cc
     modes-t.cc

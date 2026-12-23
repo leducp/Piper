@@ -63,25 +63,25 @@ namespace piper::studio::scope
         return out;
     }
 
-    std::optional<double> Samples::value_at(int channel, double t) const
+    result<double> Samples::value_at(int channel, double t) const
     {
         if (channel < 0 or std::size_t(channel) >= values.size() or empty())
         {
-            return std::nullopt;
+            return not_found();
         }
         if (t < time.front() or t > time.back())
         {
-            return std::nullopt;
+            return not_found();
         }
         double const v = values[std::size_t(channel)][upper_bound(t) - 1];
         if (std::isnan(v))
         {
-            return std::nullopt;
+            return not_found();
         }
         return v;
     }
 
-    std::optional<double> Window::time_at(double fraction) const
+    result<double> Window::time_at(double fraction) const
     {
         for (auto const& s : segments)
         {
@@ -92,22 +92,19 @@ namespace piper::studio::scope
             }
             if (data == nullptr or data->empty() or t < data->time.front() or t > data->time.back())
             {
-                return std::nullopt;
+                return not_found();
             }
             return t;
         }
-        return std::nullopt;
+        return not_found();
     }
 
-    std::optional<double> Window::interval(double from, double to) const
+    result<double> Window::interval(double from, double to) const
     {
-        std::optional<double> const a = time_at(from);
-        std::optional<double> const b = time_at(to);
-        if (not a or not b)
+        return time_at(from).and_then([&](double a)
         {
-            return std::nullopt;
-        }
-        return *b - *a;
+            return time_at(to).transform([&](double b) { return b - a; });
+        });
     }
 
     std::pair<double, double> Window::range() const
@@ -223,17 +220,17 @@ namespace piper::studio::scope
         trim();
     }
 
-    std::optional<double> Capture::latest(std::string_view channel) const
+    result<double> Capture::latest(std::string_view channel) const
     {
         int const c = history_.channel(channel);
         if (c < 0 or history_.empty())
         {
-            return std::nullopt;
+            return not_found();
         }
         double const v = history_.values[std::size_t(c)].back();
         if (std::isnan(v))
         {
-            return std::nullopt;
+            return not_found();
         }
         return v;
     }

@@ -124,7 +124,7 @@ jobs:
         run: |
           conan profile detect --force
           conan create conan/all --version "$PKG_VERSION" \
-            --build=missing -s compiler.cppstd=20
+            --build=missing -s compiler.cppstd=23
 
       - name: Export Conan package
         run: |

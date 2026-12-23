@@ -9,6 +9,7 @@
 
 #include "piper/app/scope_capture.h"
 #include "piper/engine/engine.h"
+#include "piper/errors.h"
 #include "piper/graph.h"
 #include "piper/link.h"
 
@@ -51,7 +52,7 @@ namespace piper::studio
 
     // "node_id:pin", stable across saves of the pipeline file.
     std::string probe_text(Probe const& probe);
-    std::optional<Probe> probe_from_text(std::string_view text);
+    result<Probe> probe_from_text(std::string_view text);
 
     // Reads the output by the pin's data type; valid until the engine is rebuilt.
     ProbeReader probe_reader(engine::Engine const& engine, Graph const& graph, Probe const& probe);

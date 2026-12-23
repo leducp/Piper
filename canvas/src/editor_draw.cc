@@ -2,7 +2,6 @@
 #include <cfloat>
 #include <cmath>
 #include <cstddef>
-#include <optional>
 #include <stdint.h>
 
 #include <imgui.h>
@@ -348,7 +347,7 @@ namespace piper::canvas
         float const link_thickness = style_.link_thickness * transform_.zoom;
         for (auto const& link : source_.links())
         {
-            std::optional<BezierPoints> const curve = link_curve(link);
+            result<BezierPoints> const curve = link_curve(link);
             if (not curve.has_value())
             {
                 continue;

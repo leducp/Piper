@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "piper/color.h"
+#include "piper/rgba_io.h"
 
 using namespace piper;
 
@@ -42,4 +43,13 @@ TEST(PastelFromHueIndex, NegativeIndexStillProducesValidColor)
 {
     rgba const c = pastel_from_hue_index(-3);
     EXPECT_EQ(c.a(), 0xFFu);
+}
+
+TEST(ParseRgba, MalformedTextIsAnInvalidArgument)
+{
+    EXPECT_EQ(parse_rgba("#12abCDef"), rgba{ 0x12ABCDEFu });
+    for (char const* text : { "", "12abCDef", "#12abCD", "#12abCDeg" })
+    {
+        EXPECT_EQ(parse_rgba(text).error(), std::errc::invalid_argument) << text;
+    }
 }

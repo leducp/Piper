@@ -286,28 +286,34 @@ TEST(Timestep, WarnsWhenDtIsNotThePeriodAndFixesIt)
     ASSERT_TRUE(f.g.add_stage(Stage{ "slow", 0xFFFFFFFFu }));
     NodeId const sine = f.g.add_node(*f.reg.find("sin_wave<double>"), "sine", "slow", Point{});
     ASSERT_TRUE(f.g.set_node_mode("default", sine, "enable"));
-    auto const check = [&] { return check_timestep(*f.g.find_node(sine), f.g, "default", f.timeline); };
-    EXPECT_FALSE(check().has_value());
+    auto const check = [&]
+    {
+        std::vector<Diagnostic> found;
+        check_timestep(*f.g.find_node(sine), f.g, "default", f.timeline, found);
+        return found;
+    };
+    EXPECT_TRUE(check().empty());
 
     f.timeline.set_timing("slow", StageTiming{ 20, 3 });
-    std::optional<Diagnostic> const problem = check();
-    ASSERT_TRUE(problem.has_value());
-    EXPECT_EQ(problem->message, "'sine' runs every 20 ms but its dt is 1 ms");
-    EXPECT_EQ(problem->severity(), Diagnostic::Severity::Warning);
-    EXPECT_EQ(problem->attr_name, "dt");
+    std::vector<Diagnostic> const problems = check();
+    ASSERT_EQ(problems.size(), 1u);
+    Diagnostic const& problem = problems.front();
+    EXPECT_EQ(problem.message, "'sine' runs every 20 ms but its dt is 1 ms");
+    EXPECT_EQ(problem.severity(), Diagnostic::Severity::Warning);
+    EXPECT_EQ(problem.attr_name, "dt");
 
     CommandStack stack;
-    ProblemFix const fix = fix_for(*problem, f.g, f.reg, f.timeline);
+    ProblemFix const fix = fix_for(problem, f.g, f.reg, f.timeline);
     EXPECT_EQ(fix.label, "Set dt to 0.02");
     stack.push(fix.make(), f.g);
-    EXPECT_FALSE(check().has_value());
+    EXPECT_TRUE(check().empty());
 
     // Runs on both stages: 1 + 1/20 runs per base tick.
     ASSERT_TRUE(f.g.set_attr_stages(sine, "out", { "control", "slow" }));
-    ASSERT_TRUE(check().has_value());
-    EXPECT_EQ(check()->message, "'sine' runs every 0.9524 ms but its dt is 20 ms");
-    stack.push(fix_for(*check(), f.g, f.reg, f.timeline).make(), f.g);
-    EXPECT_FALSE(check().has_value());
+    ASSERT_EQ(check().size(), 1u);
+    EXPECT_EQ(check().front().message, "'sine' runs every 0.9524 ms but its dt is 20 ms");
+    stack.push(fix_for(check().front(), f.g, f.reg, f.timeline).make(), f.g);
+    EXPECT_TRUE(check().empty());
 }
 
 TEST(Timestep, FollowsTheModeAndIgnoresAnUnusedDt)
@@ -318,23 +324,28 @@ TEST(Timestep, FollowsTheModeAndIgnoresAnUnusedDt)
     ASSERT_FALSE(f.g.set_node_modes(sine, { "fast" }));
     ASSERT_FALSE(f.g.set_mode_overload(sine, "dt", "fast", "0.5"));
     ASSERT_TRUE(f.g.set_node_mode("default", sine, "fast"));
-    auto const check = [&] { return check_timestep(*f.g.find_node(sine), f.g, "default", f.timeline); };
-    ASSERT_TRUE(check().has_value());
-    ProblemFix const fix = fix_for(*check(), f.g, f.reg, f.timeline);
+    auto const check = [&]
+    {
+        std::vector<Diagnostic> found;
+        check_timestep(*f.g.find_node(sine), f.g, "default", f.timeline, found);
+        return found;
+    };
+    ASSERT_EQ(check().size(), 1u);
+    ProblemFix const fix = fix_for(check().front(), f.g, f.reg, f.timeline);
     EXPECT_EQ(fix.label, "Set dt to 0.001 in mode 'fast'");
 
     ASSERT_TRUE(f.g.set_node_mode("default", sine, "disable"));
-    EXPECT_FALSE(check().has_value());
+    EXPECT_TRUE(check().empty());
     ASSERT_TRUE(f.g.set_node_mode("default", sine, "fast"));
     ASSERT_TRUE(f.g.set_node_stage(sine, ""));
-    EXPECT_FALSE(check().has_value());
+    EXPECT_TRUE(check().empty());
     ASSERT_TRUE(f.g.set_node_stage(sine, "control"));
     ASSERT_NE(f.g.add_link(PinRef{ f.source, "value" }, PinRef{ sine, "dt_in" }, "float"), invalid_link_id);
-    EXPECT_FALSE(check().has_value());
+    EXPECT_TRUE(check().empty());
 
     CommandStack stack;
     f.g.remove_link(f.g.links().back().id);
     stack.push(fix.make(), f.g);
-    EXPECT_FALSE(check().has_value());
+    EXPECT_TRUE(check().empty());
     EXPECT_EQ(f.g.find_node(sine)->find_attr("dt")->value, "0.001");
 }

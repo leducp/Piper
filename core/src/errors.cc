@@ -25,12 +25,47 @@ namespace piper
             }
             return "unknown graph error";
         }
+
+        std::error_condition default_error_condition(int value) const noexcept override
+        {
+            switch (static_cast<GraphError>(value))
+            {
+                case GraphError::UnknownNode:
+                case GraphError::UnknownAttribute:
+                case GraphError::UnknownMode:
+                case GraphError::UnknownProfile:
+                {
+                    return std::errc::no_such_file_or_directory;
+                }
+                case GraphError::InvalidModeName:
+                case GraphError::InvalidModeList:
+                {
+                    return std::errc::invalid_argument;
+                }
+                case GraphError::DuplicateMode:
+                {
+                    return std::errc::file_exists;
+                }
+                case GraphError::LastMode:
+                case GraphError::DefaultProfile:
+                {
+                    return std::errc::operation_not_permitted;
+                }
+            }
+            return { value, *this };
+        }
     };
+
+    constinit GraphCategory const the_graph_category{};
+
+    std::unexpected<std::error_code> not_found()
+    {
+        return std::unexpected(std::make_error_code(std::errc::no_such_file_or_directory));
+    }
 
     std::error_category const& graph_category()
     {
-        static GraphCategory const category;
-        return category;
+        return the_graph_category;
     }
 
     std::error_code make_error_code(GraphError e)

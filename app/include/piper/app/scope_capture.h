@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "piper/diagnostic.h"
+#include "piper/errors.h"
 
 namespace piper::studio::scope
 {
@@ -53,8 +54,8 @@ namespace piper::studio::scope
         std::size_t upper_bound(double t) const;
         // Copy of the samples with time in [t0, t1].
         Samples slice(double t0, double t1) const;
-        // Value held at t (the latest sample at or before t); none outside the data.
-        std::optional<double> value_at(int channel, double t) const;
+        // Value held at t (the latest sample at or before t); not found outside the data.
+        result<double> value_at(int channel, double t) const;
     };
 
     // Samples with time in [from, to] are drawn at screen fraction (t - origin) / span.
@@ -92,10 +93,10 @@ namespace piper::studio::scope
         // Normal sweep with no recent trigger: the held capture stays on screen.
         bool                  waiting{false};
 
-        // Time drawn at screen fraction f; none in the scan gap or off the data.
-        std::optional<double> time_at(double fraction) const;
-        // time_at(to) - time_at(from); none when either has no time.
-        std::optional<double> interval(double from, double to) const;
+        // Time drawn at screen fraction f; not found in the scan gap or off the data.
+        result<double> time_at(double fraction) const;
+        // time_at(to) - time_at(from); not found when either has no time.
+        result<double> interval(double from, double to) const;
         // Contiguous time range on screen, for measurements.
         std::pair<double, double> range() const;
     };
@@ -174,7 +175,8 @@ namespace piper::studio::scope
         int  remove_channel(std::string_view id);
 
         Samples const& history() const { return history_; }
-        std::optional<double> latest(std::string_view channel_id) const;
+        // Not found until the channel has a sample.
+        result<double> latest(std::string_view channel_id) const;
 
         double timebase() const { return timebase_; }
         double span() const     { return timebase_ * horizontal_divisions; }

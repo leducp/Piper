@@ -1,7 +1,6 @@
 #ifndef PIPER_APP_PANELS_MODE_PICKER_H
 #define PIPER_APP_PANELS_MODE_PICKER_H
 
-#include <optional>
 #include <string>
 
 #include "piper/node.h"
@@ -13,16 +12,17 @@ namespace piper::studio
     std::string mode_label(std::string const& mode);
 
     // Draws the modes `node` accepts as items of an open combo or menu.
-    // Returns the picked mode.
-    std::optional<std::string> draw_mode_items(piper::Node const&         node,
-                                               piper::NodeRegistry const& registry,
-                                               std::string const&         current_mode);
+    // Returns whether the user picked another mode, now in `mode`.
+    bool draw_mode_items(piper::Node const&         node,
+                         piper::NodeRegistry const& registry,
+                         std::string&               mode);
 
-    // Coloured when the mode is disable, unset or not declared by the node.
-    std::optional<std::string> mode_combo(char const*                label,
-                                          piper::Node const&         node,
-                                          piper::NodeRegistry const& registry,
-                                          std::string const&         current_mode);
+    // The same as a combo, coloured when the mode is disable, unset or not
+    // declared by the node.
+    bool mode_combo(char const*                label,
+                    piper::Node const&         node,
+                    piper::NodeRegistry const& registry,
+                    std::string&               mode);
 }
 
 #endif

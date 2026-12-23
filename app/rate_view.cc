@@ -89,12 +89,12 @@ namespace piper::studio
         return stages.front();
     }
 
-    std::optional<rgba> stage_colour(Graph const& graph, std::string_view stage)
+    result<rgba> stage_colour(Graph const& graph, std::string_view stage)
     {
         Stage const* found = find_stage(graph, stage);
         if (found == nullptr)
         {
-            return std::nullopt;
+            return not_found();
         }
         return found->color;
     }
@@ -136,12 +136,12 @@ namespace piper::studio
         return find_pin(graph, source.upstream->from);
     }
 
-    std::optional<std::size_t> stage_index(Graph const& graph, std::string_view stage)
+    result<std::size_t> stage_index(Graph const& graph, std::string_view stage)
     {
         Stage const* found = find_stage(graph, stage);
         if (found == nullptr)
         {
-            return std::nullopt;
+            return not_found();
         }
         return std::size_t(found - graph.stages().data());
     }
@@ -158,10 +158,10 @@ namespace piper::studio
         std::optional<std::size_t> first_write;
         for (std::string_view s : pin_stages(*from.node, *from.attr))
         {
-            std::optional<std::size_t> const index = stage_index(graph, s);
+            result<std::size_t> const index = stage_index(graph, s);
             if (index.has_value() and (not first_write.has_value() or *index < *first_write))
             {
-                first_write = index;
+                first_write = *index;
             }
         }
         if (not first_write.has_value())
@@ -175,7 +175,7 @@ namespace piper::studio
         }
         std::erase_if(reads, [&](std::string_view s)
         {
-            std::optional<std::size_t> const index = stage_index(graph, s);
+            result<std::size_t> const index = stage_index(graph, s);
             return not index.has_value() or *index >= *first_write;
         });
         return reads;

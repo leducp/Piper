@@ -256,13 +256,13 @@ namespace piper::canvas
         };
     }
 
-    std::optional<Segment> clip_segment(Segment const& line, Aabb const& box)
+    result<Segment> clip_segment(Segment const& line, Aabb const& box)
     {
         double const dx = double(line.b.x) - line.a.x;
         double const dy = double(line.b.y) - line.a.y;
         if (not std::isfinite(dx) or not std::isfinite(dy))
         {
-            return std::nullopt;
+            return std::unexpected(std::make_error_code(std::errc::no_such_file_or_directory));
         }
         double t0 = 0.0;
         double t1 = 1.0;
@@ -281,7 +281,7 @@ namespace piper::canvas
         if (not clip_axis(line.a.x, dx, box.min.x, box.max.x)
             or not clip_axis(line.a.y, dy, box.min.y, box.max.y))
         {
-            return std::nullopt;
+            return std::unexpected(std::make_error_code(std::errc::no_such_file_or_directory));
         }
         return Segment{
             ImVec2{ float(line.a.x + dx * t0), float(line.a.y + dy * t0) },
@@ -304,7 +304,7 @@ namespace piper::canvas
         {
             ImVec2 const next   = bezier_at(bez, float(i) / float(segments));
             double const length = std::hypot(double(next.x) - prev.x, double(next.y) - prev.y);
-            std::optional<Segment> const seen = clip_segment(Segment{ prev, next }, clip);
+            result<Segment> const seen = clip_segment(Segment{ prev, next }, clip);
             if (seen.has_value() and length > 0.0)
             {
                 double const skipped = std::hypot(double(seen->a.x) - prev.x, double(seen->a.y) - prev.y);

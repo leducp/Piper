@@ -108,7 +108,7 @@ Per-subdir READMEs:
 
 ## Building
 
-Requires CMake 3.28, Conan 2.10+, a C++20 toolchain, and either GLFW
+Requires CMake 3.28, Conan 2.10+, a C++23 toolchain, and either GLFW
 system deps (Linux: `libxkbcommon-dev`, `libwayland-dev`, ...) or
 the equivalent on macOS / Windows. `setup_build.sh` generates a
 Conan profile and resolves dependencies.

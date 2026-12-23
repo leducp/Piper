@@ -529,9 +529,9 @@ namespace piper::studio
         ImGui::Separator();
         ui::section(("Mode in profile " + profile.name).c_str());
         ui::row("mode");
-        if (auto picked = mode_combo("##profile_mode", node, registry, current))
+        if (std::string mode = current; mode_combo("##profile_mode", node, registry, mode))
         {
-            cmd = std::make_unique<SetNodeModeCommand>(profile.name, node.id, *picked);
+            cmd = std::make_unique<SetNodeModeCommand>(profile.name, node.id, mode);
         }
         if (current == "disable")
         {

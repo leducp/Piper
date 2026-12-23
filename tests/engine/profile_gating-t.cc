@@ -176,6 +176,7 @@ TEST(EngineProfile, UnknownProfileIsRefused)
 
     EXPECT_EQ(e.set_profile("undeclared"), piper::engine::EngineError::UnknownProfile);
     EXPECT_EQ(e.set_profile(""), piper::engine::EngineError::UnknownProfile);
+    EXPECT_EQ(e.set_profile(""), std::errc::no_such_file_or_directory);
     EXPECT_EQ(e.current_profile(), HashedString{"default"});
     e.tick("control");
     auto const* pb = e.output<float>("pb");

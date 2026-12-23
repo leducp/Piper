@@ -26,9 +26,9 @@ namespace piper::canvas
         return dx * dx + dy * dy;
     }
 
-    std::optional<NodeId> hit_test_node(std::span<Node const>  nodes,
-                                        ImVec2 const&          point,
-                                        LayoutMetrics const&   metrics)
+    result<NodeId> hit_test_node(std::span<Node const>  nodes,
+                                 ImVec2 const&          point,
+                                 LayoutMetrics const&   metrics)
     {
         // Reverse: later draw order = on top.
         for (std::size_t i = nodes.size(); i > 0; --i)
@@ -39,7 +39,7 @@ namespace piper::canvas
                 return n.id;
             }
         }
-        return std::nullopt;
+        return std::unexpected(std::make_error_code(std::errc::no_such_file_or_directory));
     }
 
     Aabb make_aabb(ImVec2 const& a, ImVec2 const& b)
@@ -66,10 +66,10 @@ namespace piper::canvas
         return result;
     }
 
-    std::optional<PinHit> hit_test_pin(std::span<Node const>  nodes,
-                                       ImVec2 const&          point,
-                                       LayoutMetrics const&   metrics,
-                                       float                  radius)
+    result<PinHit> hit_test_pin(std::span<Node const>  nodes,
+                                ImVec2 const&          point,
+                                LayoutMetrics const&   metrics,
+                                float                  radius)
     {
         float const r_sq = radius * radius;
         for (std::size_t i = nodes.size(); i > 0; --i)
@@ -96,7 +96,7 @@ namespace piper::canvas
                 }
             }
         }
-        return std::nullopt;
+        return std::unexpected(std::make_error_code(std::errc::no_such_file_or_directory));
     }
 
     bool point_on_bezier(BezierPoints const& bez,

@@ -17,12 +17,22 @@ namespace piper::engine
             }
             return "unknown engine error";
         }
+
+        std::error_condition default_error_condition(int value) const noexcept override
+        {
+            switch (static_cast<EngineError>(value))
+            {
+                case EngineError::UnknownProfile: { return std::errc::no_such_file_or_directory; }
+            }
+            return { value, *this };
+        }
     };
+
+    constinit EngineCategory const the_engine_category{};
 
     std::error_category const& engine_category()
     {
-        static EngineCategory const category;
-        return category;
+        return the_engine_category;
     }
 
     std::error_code make_error_code(EngineError e)

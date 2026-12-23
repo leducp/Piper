@@ -9,7 +9,7 @@ you'll run it, change a profile, and see how the simulated plant responds.
 
 ## Build the Piper editor
 
-Building the editor requires a C++20 toolchain, CMake 3.28 or later, Conan 2.10
+Building the editor requires a C++23 toolchain, CMake 3.28 or later, Conan 2.10
 or later, and the GLFW development dependencies for your platform. Run the
 following commands from the repository root.
 

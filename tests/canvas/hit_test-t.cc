@@ -16,13 +16,14 @@ Node make_node(uint64_t id, float x, float y)
     return n;
 }
 
-TEST(HitTestNode, MissReturnsNullopt)
+TEST(HitTestNode, MissIsNotFound)
 {
     LayoutMetrics const m;
     std::vector<Node> nodes{ make_node(1, 0.0f, 0.0f) };
 
     auto hit = hit_test_node(nodes, ImVec2{ -100.0f, -100.0f }, m);
-    EXPECT_FALSE(hit.has_value());
+    ASSERT_FALSE(hit.has_value());
+    EXPECT_EQ(hit.error(), std::errc::no_such_file_or_directory);
 }
 
 TEST(HitTestNode, PointInsideAabbHits)

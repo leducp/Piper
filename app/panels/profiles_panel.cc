@@ -241,8 +241,8 @@ namespace piper::studio
                     {
                         continue;
                     }
-                    std::string const mode    = mode_in(profile, id);
-                    bool const        differs = not is_default and mode != mode_in(base, id);
+                    std::string mode    = mode_in(profile, id);
+                    bool const  differs = not is_default and mode != mode_in(base, id);
                     ImGui::TableNextRow();
                     ImGui::TableSetColumnIndex(0);
                     ImVec2 const at = ImGui::GetCursorScreenPos();
@@ -262,9 +262,9 @@ namespace piper::studio
                     ImGui::TableSetColumnIndex(1);
                     ImGui::PushID(int(id));
                     ImGui::SetNextItemWidth(-FLT_MIN);
-                    if (auto picked = mode_combo("##mode", *node, registry, mode))
+                    if (mode_combo("##mode", *node, registry, mode))
                     {
-                        cmd = std::make_unique<SetNodeModeCommand>(profile.name, id, *picked);
+                        cmd = std::make_unique<SetNodeModeCommand>(profile.name, id, mode);
                         added.insert(id);
                     }
                     ImGui::PopID();

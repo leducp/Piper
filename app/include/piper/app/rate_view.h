@@ -1,13 +1,13 @@
 #ifndef PIPER_APP_RATE_VIEW_H
 #define PIPER_APP_RATE_VIEW_H
 
-#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "piper/app/live_timeline.h"
 #include "piper/color.h"
+#include "piper/errors.h"
 #include "piper/graph.h"
 #include "piper/link.h"
 #include "piper/node.h"
@@ -31,7 +31,7 @@ namespace piper::studio
     // The displayed stage when the pin runs on it, else the pin's first stage.
     std::string_view pin_stage(Node const& node, Attribute const& attr, std::string_view displayed);
 
-    std::optional<rgba> stage_colour(Graph const& graph, std::string_view stage);
+    result<rgba> stage_colour(Graph const& graph, std::string_view stage);
 
     // Stages on which the consumer reads the previous tick's value: those that
     // run before every stage of the producer, in graph order. Only the

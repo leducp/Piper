@@ -2,12 +2,12 @@
 #define PIPER_CANVAS_CULL_H
 
 #include <cstddef>
-#include <optional>
 #include <span>
 #include <vector>
 
 #include "piper/canvas/aabb.h"
 #include "piper/canvas/graph.h"
+#include "piper/canvas/result.h"
 #include "piper/canvas/style.h"
 
 namespace piper::canvas
@@ -73,9 +73,9 @@ namespace piper::canvas
         ImVec2 b;
     };
 
-    // The part of `line` inside `box`; nullopt when it stays outside or is
-    // not finite.
-    std::optional<Segment> clip_segment(Segment const& line, Aabb const& box);
+    // The part of `line` inside `box`; std::errc::no_such_file_or_directory
+    // when it stays outside or is not finite.
+    result<Segment> clip_segment(Segment const& line, Aabb const& box);
 
     // The curve cut into dashes, only where it crosses `clip`. The dash phase
     // runs along the whole curve, so panning does not shift the dashes.
