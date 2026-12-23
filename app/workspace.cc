@@ -192,12 +192,28 @@ namespace piper::studio
         doc.editor.center_on(cn);
     }
 
+    void MainWindow::select_and_centre(Document& doc, Link const& link)
+    {
+        doc.selection.clear();
+        doc.editor.select_link(canvas::LinkId{ link.id });
+        std::optional<ImVec2> const from = doc.editor.pin_screen_pos(doc.adapter.ref_to_pin_id(link.from));
+        std::optional<ImVec2> const to   = doc.editor.pin_screen_pos(doc.adapter.ref_to_pin_id(link.to));
+        if (from.has_value() and to.has_value())
+        {
+            doc.editor.center_on(doc.editor.screen_to_canvas(ImVec2{ 0.5f * (from->x + to->x), 0.5f * (from->y + to->y) }));
+        }
+    }
+
     std::string MainWindow::run_blocker(Document const& doc) const
     {
-        std::size_t const errors = doc.problems.of(Diagnostic::Severity::Error).size();
+        // The errors of the last build may be gone when it is tried again.
+        auto const errors = std::ranges::count_if(doc.problems.of(Diagnostic::Severity::Error), [](Diagnostic const& d)
+        {
+            return d.kind != Diagnostic::Kind::BuildFailed;
+        });
         if (errors > 0)
         {
-            return "Fix " + severity_count(Diagnostic::Severity::Error, errors) + " first (Check, F3)";
+            return "Fix " + severity_count(Diagnostic::Severity::Error, std::size_t(errors)) + " first (Check, F3)";
         }
         for (Node const& node : doc.graph.nodes())
         {
@@ -846,7 +862,7 @@ namespace piper::studio
         {
             check_tab_ = CheckTab::Problems;
         }
-        ImGui::SetItemTooltip("Lints and load diagnostics of this pipeline");
+        ImGui::SetItemTooltip("What the lints, the load and the last engine build found in this pipeline");
         ImGui::SameLine();
         if (segment_button("##check_log", "Log", log_count.c_str(), check_tab_ == CheckTab::Log, 0, {}))
         {
@@ -915,15 +931,26 @@ namespace piper::studio
 
             for (Diagnostic const& d : problems)
             {
-                Node const* node = doc.graph.find_node(d.node_id);
+                Link const* link = doc.graph.find_link(d.link_id);
+                std::string target;
                 std::string where;
-                if (node != nullptr)
+                if (Node const* node = doc.graph.find_node(d.node_id))
                 {
-                    where = node->name;
+                    target = node->name;
+                    where  = node->name;
                     if (not d.attr_name.empty())
                     {
                         where += "." + d.attr_name;
                     }
+                }
+                else if (Label const* label = doc.graph.find_label(d.node_id))
+                {
+                    target = "label " + label->name;
+                    where  = target;
+                }
+                if (link != nullptr)
+                {
+                    target = "its wire";
                 }
                 std::string const key = d.message + '\n' + std::to_string(d.node_id);
                 bool const selected = problem_selected_ == key;
@@ -947,14 +974,18 @@ namespace piper::studio
                                       ImVec2{ 0.0f, height }))
                 {
                     problem_selected_ = key;
-                    if (node != nullptr)
+                    if (link != nullptr)
                     {
-                        select_and_centre(doc, node->id);
+                        select_and_centre(doc, *link);
+                    }
+                    else if (not target.empty())
+                    {
+                        select_and_centre(doc, d.node_id);
                     }
                 }
-                if (node != nullptr)
+                if (not target.empty())
                 {
-                    ImGui::SetItemTooltip("Select and centre %s", node->name.c_str());
+                    ImGui::SetItemTooltip("Select and centre %s", target.c_str());
                 }
 
                 if (severity != Diagnostic::Severity::Info)

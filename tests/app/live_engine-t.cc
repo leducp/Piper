@@ -128,3 +128,60 @@ TEST(LiveEngine, SchedulingRuleIsTheEnginesOwn)
     EXPECT_TRUE(piper::is_scheduled(p.graph, *p.graph.find_node(id)));
     EXPECT_FALSE(never_runs());
 }
+
+TEST(LiveEngine, BuildErrorsBecomeProblemsOfTheGraph)
+{
+    piper::NodeType nt;
+    nt.type       = "block";
+    nt.attributes = { { "in",  "double", piper::AttributeSpec::Role::Input,  "" },
+                      { "out", "double", piper::AttributeSpec::Role::Output, "" } };
+    piper::Graph graph;
+    graph.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
+    auto const a    = graph.add_node(nt, "a", "control", piper::Point{});
+    auto const b    = graph.add_node(nt, "b", "control", piper::Point{});
+    auto const wire = graph.add_link({ a, "out" }, { b, "in" }, "double");
+
+    using Kind = piper::engine::BuildDiagnostic::Kind;
+    piper::engine::Engine::BuildResult result;
+    result.diagnostics = {
+        { Kind::NodeNeverScheduled, "node has no active stage", a, {}, {} },
+        { Kind::TypeMismatchAtLink, "types differ", b, "in", wire },
+        { Kind::CycleDetected, "cycle", piper::invalid_node_id, "", wire },
+        { Kind::InvalidProfile, "no default profile", {}, {}, {} },
+    };
+    std::vector<piper::Diagnostic> const problems = piper::studio::build_problems(result, graph);
+    ASSERT_EQ(problems.size(), 3u);
+    EXPECT_EQ(problems[0].kind, piper::Diagnostic::Kind::BuildFailed);
+    EXPECT_EQ(problems[0].message, "types differ");
+    EXPECT_EQ(problems[0].node_id, b);
+    EXPECT_EQ(problems[0].link_id, piper::invalid_link_id);
+    EXPECT_EQ(problems[1].link_id, wire);
+    EXPECT_EQ(problems[1].node_id, b);
+    EXPECT_EQ(problems[1].attr_name, "in");
+    EXPECT_EQ(problems[2].node_id, piper::invalid_node_id);
+}
+
+TEST(LiveEngine, OneErrorPerPin)
+{
+    using piper::Diagnostic;
+    Diagnostic unwired;
+    unwired.kind      = Diagnostic::Kind::UnwiredInput;
+    unwired.node_id   = 1;
+    unwired.attr_name = "in";
+    Diagnostic warning;
+    warning.kind    = Diagnostic::Kind::DisconnectedNode;
+    warning.node_id = 2;
+
+    Diagnostic on_pin  = unwired;
+    on_pin.kind        = Diagnostic::Kind::BuildFailed;
+    Diagnostic on_node = warning;
+    on_node.kind       = Diagnostic::Kind::BuildFailed;
+    Diagnostic nowhere;
+    nowhere.kind = Diagnostic::Kind::BuildFailed;
+
+    std::vector<Diagnostic> problems{ unwired, warning };
+    piper::studio::add_build_problems(problems, { on_pin, on_node, on_node, nowhere, nowhere });
+    ASSERT_EQ(problems.size(), 5u);
+    EXPECT_EQ(problems[2].node_id, 2u);
+    EXPECT_EQ(problems[3].node_id, piper::invalid_node_id);
+}

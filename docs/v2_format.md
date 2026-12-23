@@ -293,10 +293,11 @@ Diagnostic kinds:
 
 The editor adds its own lints with the kinds `NodeWithoutStage`,
 `DisconnectedNode`, `UnnamedExternal`, `DuplicateExternalName`,
-`UnwiredInput` and `TimestepMismatch`; the loader never emits them.
+`UnwiredInput`, `TimestepMismatch`, `BuildFailed` and `MissingStep`; the
+loader never emits them.
 
 `Diagnostic::severity()` derives a severity from the kind: `Info` for
-`AttributeAdded`, `LabelClusterRepaired` and `DefaultProfileRepaired`;
+`AttributeAdded`, `LabelClusterRepaired`, `DefaultProfileRepaired` and `MissingStep`;
 `Warning` for `AttributeMissing`, `AttributeDrift`,
 `OrphanProfileReference`, `NodeWithoutStage`, `DisconnectedNode`,
 `UnnamedExternal` and `TimestepMismatch`; `Error` for every other kind.

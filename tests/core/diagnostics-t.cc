@@ -474,6 +474,10 @@ TEST(DiagnosticSeverity, FollowsTheKind)
     EXPECT_EQ(d.severity(), Diagnostic::Severity::Warning);
     d.kind = Diagnostic::Kind::UnnamedExternal;
     EXPECT_EQ(d.severity(), Diagnostic::Severity::Warning);
+    d.kind = Diagnostic::Kind::BuildFailed;
+    EXPECT_EQ(d.severity(), Diagnostic::Severity::Error);
     d.kind = Diagnostic::Kind::DefaultProfileRepaired;
+    EXPECT_EQ(d.severity(), Diagnostic::Severity::Info);
+    d.kind = Diagnostic::Kind::MissingStep;
     EXPECT_EQ(d.severity(), Diagnostic::Severity::Info);
 }

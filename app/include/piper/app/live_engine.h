@@ -3,8 +3,11 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
+#include "piper/diagnostic.h"
 #include "piper/engine/engine.h"
+#include "piper/graph.h"
 
 namespace piper::studio
 {
@@ -12,6 +15,13 @@ namespace piper::studio
     // success; otherwise why it failed, and the engine must be rebuilt
     // before it runs that profile.
     std::string activate_profile(piper::engine::Engine& engine, std::string_view profile);
+
+    // What stopped the build, as problems of the graph. A cycle names its wire
+    // and the pin that wire feeds; the others name no wire.
+    std::vector<Diagnostic> build_problems(piper::engine::Engine::BuildResult const& result, Graph const& graph);
+
+    // Skips those on a pin that has an error already: a lint, or the same cause in another mode.
+    void add_build_problems(std::vector<Diagnostic>& problems, std::vector<Diagnostic> const& failures);
 }
 
 #endif

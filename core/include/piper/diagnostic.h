@@ -44,6 +44,8 @@ namespace piper
             DuplicateExternalName,      // two external inputs (or outputs) share a name
             UnwiredInput,               // a required input pin has no source
             TimestepMismatch,           // the `dt` member differs from the period the node runs at
+            BuildFailed,                // the last engine build stopped on it
+            MissingStep,                // the editor cannot run the node: no step is built in for its type
         };
 
         enum class Severity

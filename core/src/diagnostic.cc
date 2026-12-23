@@ -19,6 +19,7 @@ namespace piper
             case Kind::AttributeAdded:
             case Kind::LabelClusterRepaired:
             case Kind::DefaultProfileRepaired:
+            case Kind::MissingStep:
             {
                 return Severity::Info;
             }
@@ -37,6 +38,7 @@ namespace piper
             case Kind::UnknownStageReference:
             case Kind::DuplicateExternalName:
             case Kind::UnwiredInput:
+            case Kind::BuildFailed:
             {
                 return Severity::Error;
             }

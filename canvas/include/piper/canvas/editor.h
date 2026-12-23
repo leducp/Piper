@@ -146,6 +146,7 @@ namespace piper::canvas
         // Output pin a drag-to-connect started from; invalid when none.
         PinId  dragged_output() const;
         LinkId selected_link() const      { return selected_link_; }
+        void   select_link(LinkId id);
         // When off, a click on a link leaves it to the host and
         // delete_selection() never removes a link. On by default.
         void   set_links_selectable(bool on);
