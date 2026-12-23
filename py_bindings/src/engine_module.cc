@@ -333,7 +333,7 @@ void bind_engine(nb::module_ m)
              "nanoseconds. The engine keeps a reference: a callable that reaches "
              "the engine is never collected, use a ManualClock for simulated time.")
         .def("now", [](eng::Engine const& self) { return self.now().count(); },
-             "Time of the latest tick, in integer nanoseconds.")
+             "Time of the latest build or tick, in integer nanoseconds.")
         .def("tick",
              [](eng::Engine& self, std::string_view stage) {
                  eng::HashedString const s{stage};   // hashes once per call

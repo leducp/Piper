@@ -80,6 +80,7 @@ namespace piper::engine
         BuildResult result;
         result.ok = false;
 
+        now_ = clock_();
         blocks_.clear();
         stage_names_.clear();
         stage_data_.clear();

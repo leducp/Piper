@@ -214,7 +214,7 @@ namespace piper::engine
         std::vector<HashedString> const& supported_modes() const;
 
         // Time on the engine's clock (Engine::set_clock), read once when the
-        // current tick started: every step of a tick sees the same value.
+        // current tick (or build()) started: every step sees the same value.
         nanoseconds now() const;
 
         // True iff pin `name` is active in `stage`: one of its own stages,

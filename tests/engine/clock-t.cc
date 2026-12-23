@@ -30,12 +30,17 @@ namespace piper_engine_test
     class TimeRecorder final : public Step
     {
     public:
+        void declare_io() override { declared_at = now(); }
+        void on_mode_change(piper::engine::HashedString) override { mode_set_at = now(); }
+
         void compute(piper::engine::HashedString) override
         {
             seen.push_back(now());
             profiles.emplace_back(current_profile().name);
         }
 
+        nanoseconds              declared_at{};
+        nanoseconds              mode_set_at{};
         std::vector<nanoseconds> seen;
         std::vector<std::string> profiles;
     };
@@ -66,9 +71,14 @@ namespace piper_engine_test
             ASSERT_TRUE(engine.build(graph, steps).ok);
         }
 
+        TimeRecorder const& recorder(NodeId id)
+        {
+            return dynamic_cast<TimeRecorder&>(*engine.step_for(id));
+        }
+
         std::vector<nanoseconds> const& seen(NodeId id)
         {
-            return dynamic_cast<TimeRecorder&>(*engine.step_for(id)).seen;
+            return recorder(id).seen;
         }
     };
 }
@@ -79,6 +89,7 @@ TEST(EngineClock, PlayReadsTheClockOnce)
     int reads = 0;
     rig.engine.set_clock([&reads] { ++reads; return nanoseconds{ reads * 1ms }; });
     rig.build();
+    reads = 0;
 
     rig.engine.play();
     EXPECT_EQ(reads, 1);
@@ -93,6 +104,7 @@ TEST(EngineClock, TickReadsTheClockOncePerKnownStage)
     int reads = 0;
     rig.engine.set_clock([&reads] { ++reads; return nanoseconds{ reads * 1ms }; });
     rig.build();
+    reads = 0;
 
     rig.engine.tick("first");
     rig.engine.tick("second");
@@ -115,6 +127,26 @@ TEST(EngineClock, ClockSurvivesRebuild)
     rig.engine.play();
     EXPECT_EQ(rig.engine.now(), 43s);
     EXPECT_EQ(rig.seen(rig.first_id), std::vector<nanoseconds>{ 43s });
+}
+
+TEST(EngineClock, BuildReadsTheClockOnce)
+{
+    piper_engine_test::ClockRig rig;
+    int reads = 0;
+    rig.engine.set_clock([&reads] { ++reads; return nanoseconds{ reads * 1s }; });
+
+    rig.build();
+    EXPECT_EQ(reads, 1);
+    EXPECT_EQ(rig.engine.now(), 1s);
+    EXPECT_EQ(rig.recorder(rig.first_id).declared_at,  1s);
+    EXPECT_EQ(rig.recorder(rig.first_id).mode_set_at,  1s);
+    EXPECT_EQ(rig.recorder(rig.second_id).mode_set_at, 1s);
+
+    rig.engine.play();
+    rig.build();
+    EXPECT_EQ(reads, 3);
+    EXPECT_EQ(rig.recorder(rig.first_id).declared_at, 3s);
+    EXPECT_EQ(rig.recorder(rig.first_id).mode_set_at, 3s);
 }
 
 TEST(EngineClock, MovedEngineKeepsItsClockAndProfile)

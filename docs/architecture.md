@@ -160,8 +160,8 @@ Add a stage when:
 ### Time and multi-rate steps
 
 `Step::now()` returns the engine's time as `std::chrono::nanoseconds`,
-read once from its clock at the start of each `tick()` / `play()`, so
-every step of a tick sees the same instant. The clock is
+read once from its clock at the start of each `build()`, `tick()` and
+`play()`, so every step of a tick sees the same instant. The clock is
 `monotonic_now()` unless the host installs another with
 `Engine::set_clock()`: `since_unix_epoch()` when producers stamp their
 data with a synchronized wall clock, or a simulated clock for replay and
