@@ -13,13 +13,11 @@ target_y ----+               motor_b -- pose_b
 ## Status
 
 The editor is usable end-to-end: build, save, load, edit, undo,
-paste, multi-stage, multi-mode, multi-document. The `piper-migrate`
-CLI imports V1 JSON. Python bindings expose the domain layer for
-scripting and batch validation.
+paste, multi-stage, multi-mode, multi-document. Python bindings expose
+the domain layer for scripting and batch validation.
 
 The V1 sources live on the `v1_legacy` branch for anyone who needs
-them. See [`docs/migrating_from_v1.md`](docs/migrating_from_v1.md)
-for the conversion workflow.
+them.
 
 ## Install the editor
 
@@ -72,7 +70,6 @@ To preview the documentation site from the repository root, run
 canvas/         reusable ImGui node-editor framework
 core/           domain layer: graph data, JSON (de)serializer, command stack
 app/            piper-editor binary (uses canvas + core)
-migrate/        V1 JSON import CLI
 py_bindings/    nanobind wheel exposing the domain layer to Python
 examples/       bundled .piper graphs
 data/           default theme.json
@@ -90,8 +87,6 @@ Per-subdir READMEs:
   programmatically.
 - [`app/README.md`](app/README.md) -- running the editor, live run,
   theme, architecture sketch.
-- [`migrate/README.md`](migrate/README.md) -- `piper-migrate` CLI:
-  options, exit codes, what does and doesn't translate.
 - [`py_bindings/README.md`](py_bindings/README.md) -- Python module:
   install, exposed API, examples.
 

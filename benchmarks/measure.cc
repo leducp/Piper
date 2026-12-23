@@ -8,12 +8,6 @@ namespace piper_bench
 {
     constexpr double tolerance = 1e-12;
 
-    double runtime(double value)
-    {
-        double volatile source = value;
-        return source;
-    }
-
     [[noreturn]] void fail(std::string const& message)
     {
         std::fprintf(stderr, "piper_engine_bench: %s\n", message.c_str());
