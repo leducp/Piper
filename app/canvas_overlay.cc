@@ -178,7 +178,7 @@ namespace piper::studio
 
     std::string problem_fix_button(Document& doc, Diagnostic const& problem, NodeRegistry const& registry)
     {
-        ProblemFix const fix = fix_for(problem, doc.graph, registry);
+        ProblemFix const fix = fix_for(problem, doc.graph, registry, doc.live_timeline);
         if (not ui::small_button("Fix", ui::Look::primary, fix.blocker, fix.label) or not fix.available())
         {
             return {};

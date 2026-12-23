@@ -33,6 +33,7 @@ namespace piper::studio
             case Diagnostic::Kind::UnnamedExternal:
             case Diagnostic::Kind::DuplicateExternalName:
             case Diagnostic::Kind::UnwiredInput:
+            case Diagnostic::Kind::TimestepMismatch:
             {
                 return false;
             }

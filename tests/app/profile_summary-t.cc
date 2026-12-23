@@ -24,6 +24,7 @@ namespace piper_profile_summary_test
         NodeId       gain;
         NodeId       source;
         NodeId       sink;
+        LiveTimeline timeline{ 1 };
 
         Fixture()
         {
@@ -140,7 +141,7 @@ TEST(ProblemFix, NamesAnUnnamedExternalAfterItsNodeAndUndoes)
     d.kind      = Diagnostic::Kind::UnnamedExternal;
     d.node_id   = f.sink;
     d.attr_name = "value";
-    auto fix = fix_for(d, f.g, f.reg);
+    auto fix = fix_for(d, f.g, f.reg, f.timeline);
     ASSERT_TRUE(fix.available());
     EXPECT_EQ(fix.label, "Use name 'sink'");
 
@@ -160,13 +161,13 @@ TEST(ProblemFix, ExternalNameFallsBackWhenTaken)
     d.kind      = Diagnostic::Kind::UnnamedExternal;
     d.node_id   = f.sink;
     d.attr_name = "value";
-    auto fix = fix_for(d, f.g, f.reg);
+    auto fix = fix_for(d, f.g, f.reg, f.timeline);
     ASSERT_TRUE(fix.available());
     EXPECT_EQ(fix.label, "Use name 'sink_value'");
 
     NodeId const third = f.g.add_node(*f.reg.find("external_output<float>"), "third", "", Point{});
     ASSERT_TRUE(f.g.set_attr_value(third, "value", "sink_value"));
-    fix = fix_for(d, f.g, f.reg);
+    fix = fix_for(d, f.g, f.reg, f.timeline);
     EXPECT_FALSE(fix.available());
     EXPECT_EQ(fix.blocker, "Name sink.value in the Inspector: 'sink' and 'sink_value' are taken");
 }
@@ -178,11 +179,11 @@ TEST(ProblemFix, StageOnlyWhenThereIsOne)
     d.kind    = Diagnostic::Kind::NodeWithoutStage;
     d.node_id = f.gain;
     ASSERT_TRUE(f.g.add_stage(Stage{ "control", 0xFFFFFFFFu }));
-    auto fix = fix_for(d, f.g, f.reg);
+    auto fix = fix_for(d, f.g, f.reg, f.timeline);
     ASSERT_TRUE(fix.available());
     EXPECT_EQ(fix.label, "Put on stage 'control'");
     ASSERT_TRUE(f.g.add_stage(Stage{ "sample", 0xFFFFFFFFu }));
-    fix = fix_for(d, f.g, f.reg);
+    fix = fix_for(d, f.g, f.reg, f.timeline);
     EXPECT_FALSE(fix.available());
     EXPECT_EQ(fix.blocker, "Choose a stage for 'gain' in the Inspector");
 }
@@ -194,7 +195,7 @@ TEST(ProblemFix, MissingModeGetsTheFirstMode)
     Diagnostic d;
     d.kind    = Diagnostic::Kind::MissingMode;
     d.node_id = f.gain;
-    auto fix = fix_for(d, f.g, f.reg);
+    auto fix = fix_for(d, f.g, f.reg, f.timeline);
     ASSERT_TRUE(fix.available());
     EXPECT_EQ(fix.label, "Use mode 'tight' in profile 'loose'");
     CommandStack stack;
@@ -218,7 +219,7 @@ TEST(ProblemFix, MissingModesInTwoProfilesKeepTheirOwnKeys)
     ASSERT_EQ(missing.size(), 2u);
     EXPECT_NE(problem_key(missing[0]), problem_key(missing[1]));
 
-    auto fix = fix_for(missing[0], f.g, f.reg);
+    auto fix = fix_for(missing[0], f.g, f.reg, f.timeline);
     ASSERT_TRUE(fix.available());
     EXPECT_EQ(fix.label, "Use mode 'tight' in 2 profiles");
     CommandStack stack;
@@ -237,7 +238,7 @@ TEST(ProblemFix, UnwiredInputSaysWhatToDo)
     d.kind      = Diagnostic::Kind::UnwiredInput;
     d.node_id   = f.sink;
     d.attr_name = "in";
-    ProblemFix const fix = fix_for(d, f.g, f.reg);
+    ProblemFix const fix = fix_for(d, f.g, f.reg, f.timeline);
     EXPECT_FALSE(fix.available());
     EXPECT_EQ(fix.make, nullptr);
     EXPECT_EQ(fix.blocker, "Choose a source for sink.in: connect a wire");
@@ -276,4 +277,64 @@ TEST(ProblemList, SortsBySeverityThenNode)
     ASSERT_EQ(warnings.size(), 1u);
     EXPECT_EQ(warnings[0].kind, Diagnostic::Kind::NodeWithoutStage);
     EXPECT_TRUE(problems.of(Diagnostic::Severity::Error, f.gain).empty());
+}
+
+TEST(Timestep, WarnsWhenDtIsNotThePeriodAndFixesIt)
+{
+    Fixture f;
+    ASSERT_TRUE(f.g.add_stage(Stage{ "control", 0xFFFFFFFFu }));
+    ASSERT_TRUE(f.g.add_stage(Stage{ "slow", 0xFFFFFFFFu }));
+    NodeId const sine = f.g.add_node(*f.reg.find("sin_wave<double>"), "sine", "slow", Point{});
+    ASSERT_TRUE(f.g.set_node_mode("default", sine, "enable"));
+    auto const check = [&] { return check_timestep(*f.g.find_node(sine), f.g, "default", f.timeline); };
+    EXPECT_FALSE(check().has_value());
+
+    f.timeline.set_timing("slow", StageTiming{ 20, 3 });
+    std::optional<Diagnostic> const problem = check();
+    ASSERT_TRUE(problem.has_value());
+    EXPECT_EQ(problem->message, "'sine' runs every 20 ms but its dt is 1 ms");
+    EXPECT_EQ(problem->severity(), Diagnostic::Severity::Warning);
+    EXPECT_EQ(problem->attr_name, "dt");
+
+    CommandStack stack;
+    ProblemFix const fix = fix_for(*problem, f.g, f.reg, f.timeline);
+    EXPECT_EQ(fix.label, "Set dt to 0.02");
+    stack.push(fix.make(), f.g);
+    EXPECT_FALSE(check().has_value());
+
+    // Runs on both stages: 1 + 1/20 runs per base tick.
+    ASSERT_TRUE(f.g.set_attr_stages(sine, "out", { "control", "slow" }));
+    ASSERT_TRUE(check().has_value());
+    EXPECT_EQ(check()->message, "'sine' runs every 0.9524 ms but its dt is 20 ms");
+    stack.push(fix_for(*check(), f.g, f.reg, f.timeline).make(), f.g);
+    EXPECT_FALSE(check().has_value());
+}
+
+TEST(Timestep, FollowsTheModeAndIgnoresAnUnusedDt)
+{
+    Fixture f;
+    ASSERT_TRUE(f.g.add_stage(Stage{ "control", 0xFFFFFFFFu }));
+    NodeId const sine = f.g.add_node(*f.reg.find("sin_wave<float>"), "sine", "control", Point{});
+    ASSERT_FALSE(f.g.set_node_modes(sine, { "fast" }));
+    ASSERT_FALSE(f.g.set_mode_overload(sine, "dt", "fast", "0.5"));
+    ASSERT_TRUE(f.g.set_node_mode("default", sine, "fast"));
+    auto const check = [&] { return check_timestep(*f.g.find_node(sine), f.g, "default", f.timeline); };
+    ASSERT_TRUE(check().has_value());
+    ProblemFix const fix = fix_for(*check(), f.g, f.reg, f.timeline);
+    EXPECT_EQ(fix.label, "Set dt to 0.001 in mode 'fast'");
+
+    ASSERT_TRUE(f.g.set_node_mode("default", sine, "disable"));
+    EXPECT_FALSE(check().has_value());
+    ASSERT_TRUE(f.g.set_node_mode("default", sine, "fast"));
+    ASSERT_TRUE(f.g.set_node_stage(sine, ""));
+    EXPECT_FALSE(check().has_value());
+    ASSERT_TRUE(f.g.set_node_stage(sine, "control"));
+    ASSERT_NE(f.g.add_link(PinRef{ f.source, "value" }, PinRef{ sine, "dt_in" }, "float"), invalid_link_id);
+    EXPECT_FALSE(check().has_value());
+
+    CommandStack stack;
+    f.g.remove_link(f.g.links().back().id);
+    stack.push(fix.make(), f.g);
+    EXPECT_FALSE(check().has_value());
+    EXPECT_EQ(f.g.find_node(sine)->find_attr("dt")->value, "0.001");
 }

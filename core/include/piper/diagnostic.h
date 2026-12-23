@@ -43,6 +43,7 @@ namespace piper
             UnnamedExternal,            // external I/O without an external name is not exported
             DuplicateExternalName,      // two external inputs (or outputs) share a name
             UnwiredInput,               // a required input pin has no source
+            TimestepMismatch,           // the `dt` member differs from the period the node runs at
         };
 
         enum class Severity

@@ -44,6 +44,10 @@ namespace piper::studio
     // is not a node; empty when neither end is a node pin.
     std::string_view wire_stage(Graph const& graph, Link const& link, std::string_view displayed);
 
+    // Mean seconds between two runs of the node, jitter aside: it runs once
+    // each time one of its stages does. 0 when none does.
+    double run_period(Graph const& graph, Node const& node, LiveTimeline const& timeline);
+
     // "control, sample".
     std::string join_stages(std::vector<std::string_view> const& stages);
     std::string format_rate(double hz);

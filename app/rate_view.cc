@@ -196,6 +196,23 @@ namespace piper::studio
         return {};
     }
 
+    double run_period(Graph const& graph, Node const& node, LiveTimeline const& timeline)
+    {
+        double runs_per_tick = 0.0;
+        for (Stage const& stage : graph.stages())
+        {
+            if (node_active_in_stage(node, stage.name))
+            {
+                runs_per_tick += 1.0 / timeline.timing(stage.name).period;
+            }
+        }
+        if (runs_per_tick == 0.0)
+        {
+            return 0.0;
+        }
+        return std::chrono::duration<double>(timeline.tick_period()).count() / runs_per_tick;
+    }
+
     std::string join_stages(std::vector<std::string_view> const& stages)
     {
         std::string out;

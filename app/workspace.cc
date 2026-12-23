@@ -810,6 +810,7 @@ namespace piper::studio
         }
         if (doc.active_profile != previous_profile)
         {
+            doc.lint_dirty = true;
             apply_live_profile(doc);
         }
     }

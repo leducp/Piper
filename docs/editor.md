@@ -208,6 +208,11 @@ period after the last one. When the studio cannot keep up with the base tick,
 the status bar shows the rate it reaches. Stage timing belongs to the studio
 and is not saved in the pipeline file.
 
+Steps such as `sin_wave` or `pid` advance by their `dt` member when `dt_in` is
+not wired. A warning says when `dt`, in the active profile, is not the period
+the node runs at; on several stages, that is the mean over all their runs.
+**Fix** sets `dt`.
+
 ## Mouse and keyboard
 
 | Action                       | Effect                                |

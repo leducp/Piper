@@ -12,6 +12,7 @@ namespace piper
             case Kind::NodeWithoutStage:
             case Kind::DisconnectedNode:
             case Kind::UnnamedExternal:
+            case Kind::TimestepMismatch:
             {
                 return Severity::Warning;
             }
