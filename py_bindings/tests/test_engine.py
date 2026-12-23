@@ -263,6 +263,21 @@ class TestExternalIO(unittest.TestCase):
         self.assertTrue(e.build(g, sr).ok)
         self.assertIsNone(e.input_float(""))
 
+
+class TestProfiles(unittest.TestCase):
+    def test_set_profile(self):
+        g, _ = _build_constant_to_probe(1.0)
+        sr = eng.StepRegistry()
+        eng.register_builtin_steps(sr)
+        e = eng.Engine()
+        self.assertTrue(e.build(g, sr).ok)
+        self.assertEqual(e.current_profile(), "default")
+        e.set_profile("default")
+        with self.assertRaises(ValueError):
+            e.set_profile("no_such_profile")
+        self.assertEqual(e.current_profile(), "default")
+
+
 class TestClock(unittest.TestCase):
     def test_python_step_reads_manual_clock(self):
         class TimeRecorder(eng.Step):
