@@ -28,8 +28,10 @@
 #include "piper/app/minimap.h"
 #include "piper/app/panels/mode_picker.h"
 #include "piper/app/node_packs.h"
+#include "piper/app/profile_summary.h"
 #include "piper/app/project_license.h"
 #include "piper/app/rate_view.h"
+#include "piper/app/scalar_type.h"
 #include "piper/app/settings.h"
 #include "piper/app/bundled_theme.h"
 #include "piper/app/theme_loader.h"
@@ -40,6 +42,7 @@
 #include "piper/commands.h"
 #include "piper/connect.h"
 #include "piper/modes.h"
+#include "piper/observed.h"
 #include "piper/serialize_v2.h"
 
 namespace piper::studio
@@ -189,9 +192,7 @@ namespace piper::studio
             }
         }
         doc.command_stack.close_group();
-        doc.dirty = true;
-        doc.lint_dirty = true;
-        doc.adapter.rebuild();
+        doc.edited();
     }
 
     void MainWindow::distribute_selection(Document& doc, bool horizontal)
@@ -229,9 +230,7 @@ namespace piper::studio
             }
         }
         doc.command_stack.close_group();
-        doc.dirty = true;
-        doc.lint_dirty = true;
-        doc.adapter.rebuild();
+        doc.edited();
     }
 
     void MainWindow::poll_autosave()
@@ -348,6 +347,8 @@ namespace piper::studio
             layout.side_width      *= dpi_scale_;
             layout.inspector_width *= dpi_scale_;
             layout.dock_height     *= dpi_scale_;
+            layout.inputs_width    *= dpi_scale_;
+            layout.inputs_height   *= dpi_scale_;
         }
         register_builtin_nodes(registry_);
         piper::engine::register_builtin_steps(step_registry_);
@@ -433,7 +434,6 @@ namespace piper::studio
         Document& ref = *doc;
         documents_.push_back(std::move(doc));
         active_doc_idx_ = int(documents_.size()) - 1;
-        ++next_untitled_id_;
         return ref;
     }
 
@@ -451,32 +451,6 @@ namespace piper::studio
                 }
             }
         }
-    }
-
-    // Invokes fn.template operator()<T>() for the builtin scalar whose
-    // canonical tag is `tag`, so a pin type read off a Node at runtime
-    // reaches the correctly-typed Engine::input<T> / Step::input<T>.
-    // Returns false when no builtin scalar carries that tag.
-    template<typename Fn, typename... Ts>
-    bool with_scalar_type(std::string_view tag, Fn&& fn, piper::TypeList<Ts...>)
-    {
-        bool matched = false;
-        auto const try_one = [&]<typename T>()
-        {
-            if (not matched and tag == piper::data_type_string<T>())
-            {
-                matched = true;
-                fn.template operator()<T>();
-            }
-        };
-        (try_one.template operator()<Ts>(), ...);
-        return matched;
-    }
-
-    template<typename Fn>
-    bool with_scalar_type(std::string_view tag, Fn&& fn)
-    {
-        return with_scalar_type(tag, std::forward<Fn>(fn), piper::BuiltinScalars{});
     }
 
     template<typename T>
@@ -689,7 +663,7 @@ namespace piper::studio
                     {
                         continue;
                     }
-                    std::optional<double> const latest = dp->scope.capture.latest(a.value);
+                    std::optional<double> const latest = dp->scope.capture.latest(scope::external_id(a.value));
                     if (not latest)
                     {
                         line += 1.0f;
@@ -756,11 +730,7 @@ namespace piper::studio
                                 cur = a->flip_side;
                             }
                         }
-                        dp->command_stack.push(
-                            std::make_unique<SetPinFlipSideCommand>(ref.node, ref.attr, not cur),
-                            dp->graph);
-                        dp->adapter.rebuild();
-                        dp->dirty = true;
+                        dp->edit(std::make_unique<SetPinFlipSideCommand>(ref.node, ref.attr, not cur));
                     }
                     ImGui::Separator();
                 }
@@ -791,9 +761,7 @@ namespace piper::studio
                         }
                         if (ImGui::MenuItem("Delete annotation"))
                         {
-                            dp->command_stack.push(std::make_unique<DeleteAnnotationCommand>(hovered_anno), dp->graph);
-                            dp->dirty      = true;
-                            dp->lint_dirty = true;
+                            dp->edit(std::make_unique<DeleteAnnotationCommand>(hovered_anno));
                         }
                         return;
                     }
@@ -804,30 +772,22 @@ namespace piper::studio
                     Annotation a;
                     a.pos  = Point{ canvas_pos.x, canvas_pos.y };
                     a.text = "Note";
-                    dp->command_stack.push(std::make_unique<AddAnnotationCommand>(a), dp->graph);
-                    dp->dirty      = true;
-                    dp->lint_dirty = true;
+                    dp->edit(std::make_unique<AddAnnotationCommand>(a));
                 }
 
                 if (ImGui::BeginMenu("Add label"))
                 {
                     if (ImGui::MenuItem("Source"))
                     {
-                        dp->command_stack.push(std::make_unique<AddLabelCommand>(
+                        dp->edit(std::make_unique<AddLabelCommand>(
                             LabelKind::In, std::string{},
-                            Point{ canvas_pos.x, canvas_pos.y }), dp->graph);
-                        dp->dirty      = true;
-                        dp->lint_dirty = true;
-                        dp->adapter.rebuild();
+                            Point{ canvas_pos.x, canvas_pos.y }));
                     }
                     if (ImGui::MenuItem("Sink"))
                     {
-                        dp->command_stack.push(std::make_unique<AddLabelCommand>(
+                        dp->edit(std::make_unique<AddLabelCommand>(
                             LabelKind::Out, std::string{},
-                            Point{ canvas_pos.x, canvas_pos.y }), dp->graph);
-                        dp->dirty      = true;
-                        dp->lint_dirty = true;
-                        dp->adapter.rebuild();
+                            Point{ canvas_pos.x, canvas_pos.y }));
                     }
                     ImGui::EndMenu();
                 }
@@ -856,10 +816,7 @@ namespace piper::studio
                 ImGui::Separator();
                 if (ImGui::MenuItem("Delete label"))
                 {
-                    dp->command_stack.push(std::make_unique<DeleteLabelCommand>(NodeId(hovered.v)), dp->graph);
-                    dp->dirty      = true;
-                    dp->lint_dirty = true;
-                    dp->adapter.rebuild();
+                    dp->edit(std::make_unique<DeleteLabelCommand>(NodeId(hovered.v)));
                 }
                 return;
             }
@@ -881,11 +838,7 @@ namespace piper::studio
                 if (ImGui::MenuItem("(unset)", nullptr, unset_sel)
                     and not unset_sel)
                 {
-                    dp->command_stack.push(std::make_unique<SetNodeStageCommand>(
-                        node->id, std::string{}), dp->graph);
-                    dp->dirty      = true;
-                    dp->lint_dirty = true;
-                    dp->adapter.rebuild();
+                    dp->edit(std::make_unique<SetNodeStageCommand>(node->id, std::string{}));
                 }
                 for (auto const& s : dp->graph.stages())
                 {
@@ -893,11 +846,7 @@ namespace piper::studio
                     if (ImGui::MenuItem(s.name.c_str(), nullptr, sel)
                         and not sel)
                     {
-                        dp->command_stack.push(std::make_unique<SetNodeStageCommand>(
-                            node->id, s.name), dp->graph);
-                        dp->dirty      = true;
-                        dp->lint_dirty = true;
-                        dp->adapter.rebuild();
+                        dp->edit(std::make_unique<SetNodeStageCommand>(node->id, s.name));
                     }
                 }
                 ImGui::EndMenu();
@@ -911,20 +860,10 @@ namespace piper::studio
             else
             {
                 std::string current_mode;
-                for (auto const& mp : dp->graph.profiles())
+                if (Profile const* profile = find_profile(dp->graph, dp->active_profile))
                 {
-                    if (mp.name != dp->active_profile)
-                    {
-                        continue;
-                    }
-                    auto const it = mp.per_node.find(node->id);
-                    if (it != mp.per_node.end())
-                    {
-                        current_mode = it->second;
-                    }
-                    break;
+                    current_mode = mode_in(*profile, node->id);
                 }
-
                 std::string menu_title = "Set mode (";
                 menu_title += dp->active_profile;
                 menu_title += ")";
@@ -932,11 +871,7 @@ namespace piper::studio
                 {
                     if (auto picked = draw_mode_items(*node, registry_, current_mode))
                     {
-                        dp->command_stack.push(std::make_unique<SetNodeModeCommand>(
-                            dp->active_profile, node->id, *picked), dp->graph);
-                        dp->dirty      = true;
-                        dp->lint_dirty = true;
-                        dp->adapter.rebuild();
+                        dp->edit(std::make_unique<SetNodeModeCommand>(dp->active_profile, node->id, *picked));
                     }
                     ImGui::EndMenu();
                 }
@@ -1045,6 +980,7 @@ namespace piper::studio
             target->adapter.set_active_profile(target->active_profile);
             target->adapter.rebuild();
             target->editor.request_fit();
+            restore_probes(*target);
 
             std::string source = path;
             if (not target->pipeline_name.empty())
@@ -1062,6 +998,15 @@ namespace piper::studio
         }
         touch_recent_file(path);
         return true;
+    }
+
+    void MainWindow::toggle_snap()
+    {
+        canvas_style_.snap_to_grid = not canvas_style_.snap_to_grid;
+        for (auto& d : documents_)
+        {
+            d->editor.set_style(canvas_style_);
+        }
     }
 
     void MainWindow::try_load_theme()
@@ -1339,8 +1284,6 @@ namespace piper::studio
             PinRef nt{ it_to->second,   l.to.attr };
             doc.command_stack.push(std::make_unique<CreateLinkCommand>(nf, nt, l.data_type), doc.graph);
         }
-        doc.dirty = true;
-        doc.lint_dirty = true;
         return true;
     }
 
@@ -1368,13 +1311,11 @@ namespace piper::studio
         }
         auto const& stages = doc.graph.stages();
         int const count = int(stages.size());
-        auto const it   = std::find_if(stages.begin(), stages.end(),
-                                       [&](Stage const& s) { return s.name == doc.current_stage; });
-        int next = int(it - stages.begin()) + step;
         // From "(all)": the first stage going forward, the last going back.
-        if (it == stages.end())
+        int next = std::min(step, 0);
+        if (Stage const* shown = find_stage(doc.graph, doc.current_stage))
         {
-            next = std::min(step, 0);
+            next = int(shown - stages.data()) + step;
         }
         select_stage(doc, stages[std::size_t((next + count) % count)].name);
     }
@@ -1410,7 +1351,7 @@ namespace piper::studio
         {
             ui::note("Click Run on the toolbar to start the engine. This panel "
                      "drives every named external input; the scope shows every "
-                     "named external output.");
+                     "named external output and every wire you probe.");
             return;
         }
         else
@@ -1420,7 +1361,7 @@ namespace piper::studio
 
         // Use a bounded slider when matching min/max members exist;
         // otherwise use an unbounded drag field.
-        ImGui::SeparatorText("Inputs");
+        ImGui::Separator();
         bool any_input = false;
         for_each_external(doc.graph, AttributeSpec::Role::ExternalInput,
                           [&](Node const& n, piper::Attribute const& ext)
@@ -1494,25 +1435,210 @@ namespace piper::studio
         }
     }
 
+    void MainWindow::add_probe(Document& doc, Probe const& probe)
+    {
+        std::string const name = probe_name(doc.graph, probe);
+        std::string const blocker = probe_blocker(doc.graph, probe);
+        if (not blocker.empty())
+        {
+            log(Diagnostic::Severity::Warning, "Cannot probe " + name + ": " + blocker);
+            return;
+        }
+        if (doc.probes.find(probe) != nullptr)
+        {
+            log(Diagnostic::Severity::Info, name + " is already on the scope");
+            return;
+        }
+        doc.probes.add(doc.graph, probe);
+        log(Diagnostic::Severity::Info, "Probed " + name + " on the scope");
+        if (doc.engine != nullptr)
+        {
+            read_probe(doc, *doc.probes.find(probe));
+        }
+        observe_probes(doc);
+        save_probes(doc);
+    }
+
+    void MainWindow::observe_probes(Document& doc)
+    {
+        std::vector<NodeId> nodes;
+        for (Probes::Entry const& entry : doc.probes.entries())
+        {
+            if (not entry.dormant)
+            {
+                nodes.push_back(entry.probe.node);
+            }
+        }
+        doc.adapter.set_probed_nodes(std::move(nodes));
+        doc.adapter.rebuild();
+    }
+
+    void MainWindow::save_probes(Document const& doc)
+    {
+        if (doc.loaded_path.empty())
+        {
+            return;
+        }
+        std::vector<std::string> pins;
+        for (Probes::Entry const& entry : doc.probes.entries())
+        {
+            pins.push_back(probe_text(entry.probe));
+        }
+        Settings s;
+        s.probes.emplace();
+        (*s.probes)[settings_file_key(doc.loaded_path)][doc.pipeline_name] = std::move(pins);
+        save_settings(s);
+    }
+
+    void MainWindow::restore_probes(Document& doc)
+    {
+        doc.probes = Probes{};
+        observe_probes(doc);
+        Settings const settings = load_settings();
+        if (not settings.probes.has_value())
+        {
+            return;
+        }
+        auto const file = settings.probes->find(settings_file_key(doc.loaded_path));
+        if (file == settings.probes->end())
+        {
+            return;
+        }
+        auto const it = file->second.find(doc.pipeline_name);
+        if (it == file->second.end())
+        {
+            return;
+        }
+        for (std::string const& text : it->second)
+        {
+            std::optional<Probe> const probe = probe_from_text(text);
+            if (not probe.has_value() or not doc.probes.add(doc.graph, *probe))
+            {
+                log(Diagnostic::Severity::Info, "Dropped a saved probe that no longer matches an output: " + text);
+            }
+        }
+        observe_probes(doc);
+    }
+
+    void MainWindow::remove_probe(Document& doc, Probe const& probe)
+    {
+        Probes::Entry const* entry = doc.probes.find(probe);
+        if (entry == nullptr)
+        {
+            return;
+        }
+        std::string const name = entry->name;
+        scope::detach(doc.scope.capture, doc.scope.readers, probe_channel_id(probe));
+        doc.probes.remove(probe);
+        observe_probes(doc);
+        log(Diagnostic::Severity::Info, "Removed probe " + name);
+        save_probes(doc);
+    }
+
+    void MainWindow::read_probe(Document& doc, Probes::Entry const& entry)
+    {
+        std::string const error = attach_probe(doc.scope.capture, doc.scope.readers, *doc.engine, doc.graph, entry);
+        if (not error.empty())
+        {
+            log(Diagnostic::Severity::Warning, "Probe " + entry.name + " reads nothing: " + error);
+        }
+    }
+
+    void MainWindow::refresh_probes(Document& doc)
+    {
+        if (doc.probes_revision == doc.command_stack.revision())
+        {
+            return;
+        }
+        doc.probes_revision = doc.command_stack.revision();
+        std::vector<Probes::Entry> const changed = doc.probes.refresh(doc.graph);
+        for (Probes::Entry const& entry : changed)
+        {
+            if (entry.dormant)
+            {
+                scope::detach(doc.scope.capture, doc.scope.readers, probe_channel_id(entry.probe));
+                log(Diagnostic::Severity::Info, "Paused probe " + entry.name + ": its pin is gone");
+            }
+            else
+            {
+                log(Diagnostic::Severity::Info, "Probe " + entry.name + " is back with its pin");
+            }
+        }
+        if (not changed.empty())
+        {
+            observe_probes(doc);
+        }
+    }
+
     void MainWindow::draw_scope(Document& doc)
     {
-        std::vector<std::string> outputs;
+        scope_drop_min_ = ImGui::GetWindowPos();
+        scope_drop_max_ = ImVec2{ scope_drop_min_.x + ImGui::GetWindowSize().x,
+                                  scope_drop_min_.y + ImGui::GetWindowSize().y };
+        canvas::PinId const dragged = doc.editor.dragged_output();
+        if (dragged != canvas::invalid_pin_id and ImGui::IsMouseHoveringRect(scope_drop_min_, scope_drop_max_, false))
+        {
+            ProbeTarget const target = probe_at(doc.graph, doc.adapter.pin_id_to_ref(dragged));
+            std::string text = "Cannot probe: " + target.blocker;
+            ui::ToneColours const* tone = &ui::tone_colours(ui::Tone::idle);
+            if (target.blocker.empty())
+            {
+                text = "Drop to probe " + probe_name(doc.graph, *target.probe);
+                tone = &ui::tone_colours(ui::Tone::info);
+            }
+            ImDrawList* fg = ImGui::GetForegroundDrawList();
+            fg->AddRectFilled(scope_drop_min_, scope_drop_max_, tone->fill, ui::scaled(6.0f));
+            fg->AddRect(scope_drop_min_, scope_drop_max_, tone->border, ui::scaled(6.0f), 0, ui::scaled(2.0f));
+            ImVec2 const size = ImGui::CalcTextSize(text.c_str());
+            fg->AddText(ImVec2{ 0.5f * (scope_drop_min_.x + scope_drop_max_.x - size.x),
+                                0.5f * (scope_drop_min_.y + scope_drop_max_.y - size.y) },
+                        ui::palette().ink, text.c_str());
+        }
+        std::vector<scope::Signal> signals;
         for_each_external(doc.graph, AttributeSpec::Role::ExternalOutput,
                           [&](Node const&, piper::Attribute const& ext)
         {
-            with_scalar_type(ext.data_type, [&]<typename T>() { outputs.push_back(ext.value); });
+            with_scalar_type(ext.data_type, [&]<typename T>()
+            {
+                signals.push_back({ scope::external_id(ext.value), ext.value });
+            });
         });
         std::vector<std::string> stages;
         for (auto const& stage : doc.graph.stages())
         {
             stages.push_back(stage.name);
         }
-        scope::sync_channels(doc.scope, outputs);
+        for (Probes::Entry const& entry : doc.probes.entries())
+        {
+            if (not entry.dormant)
+            {
+                signals.push_back({ probe_channel_id(entry.probe), entry.name, true });
+            }
+        }
+        scope::sync_channels(doc.scope, signals);
         bool const acquiring = doc.engine_running and doc.engine != nullptr;
-        scope::draw(doc.scope, stages, acquiring, [this](Diagnostic::Severity severity, std::string message)
+        std::string const closed = scope::draw(doc.scope, stages, acquiring,
+                                               [this](Diagnostic::Severity severity, std::string message)
         {
             log(severity, std::move(message));
         });
+        if (closed.empty())
+        {
+            return;
+        }
+        if (Probes::Entry const* entry = doc.probes.find_channel(closed))
+        {
+            remove_probe(doc, Probe{ entry->probe });
+            return;
+        }
+        for (scope::Signal const& signal : signals)
+        {
+            if (signal.id == closed)
+            {
+                log(Diagnostic::Severity::Info,
+                    signal.label + " is a named external output: it stays a channel while it is named");
+            }
+        }
     }
 
     void MainWindow::draw_stage_timing(Document& doc)
@@ -1599,6 +1725,7 @@ namespace piper::studio
 
     bool MainWindow::build_live_engine(Document& doc, char const* failure)
     {
+        refresh_probes(doc);
         // Readers point into the engine being replaced.
         doc.scope.readers.clear();
         doc.engine = std::make_unique<piper::engine::Engine>();
@@ -1637,7 +1764,7 @@ namespace piper::studio
                 T const* out = engine.output<T>(ext.value);
                 if (out != nullptr)
                 {
-                    channels.push_back(ext.value);
+                    channels.push_back(scope::external_id(ext.value));
                     doc.scope.readers.push_back([out] { return static_cast<double>(*out); });
                 }
             });
@@ -1648,6 +1775,13 @@ namespace piper::studio
             stages.emplace_back(stage.name);
         }
         doc.scope.capture.restart(std::move(channels), std::move(stages));
+        for (Probes::Entry const& entry : doc.probes.entries())
+        {
+            if (not entry.dormant)
+            {
+                read_probe(doc, entry);
+            }
+        }
         // Paced from here so a slow build does not start with a catch-up burst.
         doc.live_timeline.resume(wall_now());
         return true;
@@ -1825,12 +1959,9 @@ namespace piper::studio
 
     void MainWindow::ensure_active_profile(Document& doc)
     {
-        for (auto const& profile : doc.graph.profiles())
+        if (find_profile(doc.graph, doc.active_profile) != nullptr)
         {
-            if (profile.name == doc.active_profile)
-            {
-                return;
-            }
+            return;
         }
         doc.active_profile = doc.graph.default_profile_name();
         doc.adapter.set_active_profile(doc.active_profile);
@@ -1997,10 +2128,7 @@ namespace piper::studio
         }
 
         Point const pos{ canvas_pos.x, canvas_pos.y };
-        doc.command_stack.push(std::make_unique<AddNodeCommand>(type, name, doc.current_stage, pos), doc.graph);
-        doc.dirty = true;
-        doc.lint_dirty = true;
-        doc.adapter.rebuild();
+        doc.edit(std::make_unique<AddNodeCommand>(type, name, doc.current_stage, pos));
     }
 
     bool MainWindow::save(Document& doc)
@@ -2009,15 +2137,74 @@ namespace piper::studio
         {
             return save_to(doc, doc.loaded_path);
         }
+        return save_as(doc);
+    }
+
+    bool MainWindow::save_as(Document& doc)
+    {
         auto picked = pfd::save_file(
             "Save Piper file as",
             dialog_start_dir(doc.loaded_path),
             { "Piper graphs", "*.piper", "All files", "*" }).result();
+        return save_to(doc, picked);
+    }
+
+    bool MainWindow::save_all()
+    {
+        for (int i = 0; i < int(documents_.size()); ++i)
+        {
+            if (documents_[i]->dirty)
+            {
+                active_doc_idx_ = i;
+                if (not save(*documents_[i]))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    void MainWindow::open_file(Document const& doc)
+    {
+        auto picked = pfd::open_file(
+            "Open Piper file",
+            dialog_start_dir(doc.loaded_path),
+            { "Piper graphs", "*.piper *.json", "All files", "*" }).result();
+        if (not picked.empty())
+        {
+            load_file(picked.front());
+        }
+    }
+
+    void MainWindow::load_node_types(Document const& doc)
+    {
+        auto picked = pfd::open_file(
+            "Load node types JSON",
+            dialog_start_dir(doc.loaded_path),
+            { "Node packs", "*.json", "All files", "*" }).result();
         if (picked.empty())
         {
-            return false;
+            return;
         }
-        return save_to(doc, picked);
+        NodePackLoadResult const r = load_node_pack(picked.front(), registry_);
+        if (r.added > 0)
+        {
+            log(Diagnostic::Severity::Info, "Loaded " + std::to_string(r.added) + " node type(s)");
+            refresh_after_pack_load();
+        }
+        if (r.skipped > 0)
+        {
+            log(Diagnostic::Severity::Warning, std::to_string(r.skipped) + " duplicate type(s) skipped");
+        }
+        for (auto const& w : r.warnings)
+        {
+            log(Diagnostic::Severity::Warning, w);
+        }
+        for (auto const& e : r.errors)
+        {
+            log(Diagnostic::Severity::Error, e);
+        }
     }
 
     bool MainWindow::save_to(Document& doc, std::string const& path)
@@ -2091,6 +2278,8 @@ namespace piper::studio
         log(Diagnostic::Severity::Info, "Saved " + target.filename().string());
         doc.loaded_path = path;
         doc.dirty       = false;
+        doc.probes.prune_dormant();
+        save_probes(doc);
         autosave_remove(doc);
         touch_recent_file(path);
         // Sibling tabs that contributed to the bundle also become clean
@@ -2154,7 +2343,7 @@ namespace piper::studio
         // Append an ImGui-stable id so two tabs with the same filename
         // (siblings in different directories) do not collide.
         title += "###doc";
-        title += std::to_string(idx);
+        title += std::to_string(doc.session_id);
         return title;
     }
 
@@ -2175,8 +2364,8 @@ namespace piper::studio
         }
         if (documents_[idx]->dirty)
         {
-            confirm_close_idx_ = idx;
-            ImGui::OpenPopup("##confirm_close");
+            confirm_close_idx_     = idx;
+            confirm_close_pending_ = true;
             return;
         }
         pending_close_idx_ = idx;
@@ -2192,13 +2381,9 @@ namespace piper::studio
         }
         autosave_remove(*documents_[pending_close_idx_]);
         documents_.erase(documents_.begin() + pending_close_idx_);
-        if (active_doc_idx_ >= int(documents_.size()))
+        if (pending_close_idx_ < active_doc_idx_ or active_doc_idx_ == int(documents_.size()))
         {
-            active_doc_idx_ = int(documents_.size()) - 1;
-        }
-        if (active_doc_idx_ < 0 and not documents_.empty())
-        {
-            active_doc_idx_ = 0;
+            --active_doc_idx_;
         }
         pending_close_idx_ = -1;
     }
@@ -2210,18 +2395,16 @@ namespace piper::studio
             add_untitled_document();
         }
 
+        actions_ = menu_actions(*active());
+        run_shortcuts();
         Document& doc = *active();
 
-        // From the last frame's hover: a popup or a field that takes this Escape still blocked it then.
-        if (doc.scope.hovered and ImGui::IsKeyPressed(ImGuiKey_Escape, false))
-        {
-            doc.scope.capture.reset_view();
-        }
         doc.scope.hovered = false;
 
         poll_theme_reload();
         poll_autosave();
         tick_stage_cycle(doc);
+        refresh_probes(doc);
         for (auto& d : documents_)
         {
             tick_engine_live(*d);
@@ -2258,7 +2441,6 @@ namespace piper::studio
             }
             if (any_dirty)
             {
-                quit_confirming_ = true;
                 ImGui::OpenPopup("##confirm_quit");
             }
             else
@@ -2273,21 +2455,8 @@ namespace piper::studio
         {
             if (ImGui::BeginMenu("File"))
             {
-                if (ImGui::MenuItem("New", "Ctrl+T"))
-                {
-                    add_untitled_document();
-                }
-                if (ImGui::MenuItem("Open..."))
-                {
-                    auto picked = pfd::open_file(
-                        "Open Piper file",
-                        dialog_start_dir(doc.loaded_path),
-                        { "Piper graphs", "*.piper *.json", "All files", "*" }).result();
-                    if (not picked.empty())
-                    {
-                        load_file(picked.front());
-                    }
-                }
+                action_menu_item(actions_, "file.new");
+                action_menu_item(actions_, "file.open");
                 std::string recent_reason;
                 if (recent_files_.empty())
                 {
@@ -2335,160 +2504,73 @@ namespace piper::studio
                         load_file(to_open);
                     }
                 }
-                if (ImGui::MenuItem("Save", "Ctrl+S"))
-                {
-                    save(doc);
-                }
-                if (ImGui::MenuItem("Save As..."))
-                {
-                    auto picked = pfd::save_file(
-                        "Save Piper file as",
-                        dialog_start_dir(doc.loaded_path),
-                        { "Piper graphs", "*.piper", "All files", "*" }).result();
-                    if (not picked.empty())
-                    {
-                        save_to(doc, picked);
-                    }
-                }
+                action_menu_item(actions_, "file.save");
+                action_menu_item(actions_, "file.save_as");
                 ImGui::Separator();
-                if (ImGui::MenuItem("Load node types..."))
-                {
-                    auto picked = pfd::open_file(
-                        "Load node types JSON",
-                        dialog_start_dir(doc.loaded_path),
-                        { "Node packs", "*.json", "All files", "*" }).result();
-                    if (not picked.empty())
-                    {
-                        NodePackLoadResult const r =
-                            load_node_pack(picked.front(), registry_);
-                        if (r.added > 0)
-                        {
-                            log(Diagnostic::Severity::Info,
-                                "Loaded " + std::to_string(r.added)
-                                + " node type(s)");
-                            refresh_after_pack_load();
-                        }
-                        if (r.skipped > 0)
-                        {
-                            log(Diagnostic::Severity::Warning,
-                                std::to_string(r.skipped)
-                                + " duplicate type(s) skipped");
-                        }
-                        for (auto const& w : r.warnings)
-                        {
-                            log(Diagnostic::Severity::Warning, w);
-                        }
-                        for (auto const& e : r.errors)
-                        {
-                            log(Diagnostic::Severity::Error, e);
-                        }
-                    }
-                }
+                action_menu_item(actions_, "file.node_types");
                 ImGui::Separator();
-                if (ImGui::MenuItem("Close tab", "Ctrl+W",
-                                    false, not documents_.empty()))
-                {
-                    request_close(active_doc_idx_);
-                }
+                action_menu_item(actions_, "file.next_tab");
+                action_menu_item(actions_, "file.close");
                 ImGui::Separator();
-                if (ImGui::MenuItem("Quit", "Ctrl+Q"))
-                {
-                    request_quit();
-                }
+                action_menu_item(actions_, "file.quit");
                 ImGui::EndMenu();
             }
             if (ImGui::BeginMenu("Edit"))
             {
-                Document* d = active();
-                std::string const align_reason = arrange_blocker(*d, 2);
+                action_menu_item(actions_, "edit.undo");
+                action_menu_item(actions_, "edit.redo");
+                ImGui::Separator();
+                for (char const* id : { "edit.cut", "edit.copy", "edit.paste", "edit.duplicate", "edit.delete" })
+                {
+                    action_menu_item(actions_, id);
+                }
+                ImGui::Separator();
+                std::string const align_reason = arrange_blocker(doc, 2);
                 bool const align_open = ImGui::BeginMenu("Align", align_reason.empty());
                 ui::reason_tooltip(align_reason);
                 if (align_open)
                 {
-                    if (ImGui::MenuItem("Left"))                { align_selection(*d, AlignMode::Left);    }
-                    if (ImGui::MenuItem("Right"))               { align_selection(*d, AlignMode::Right);   }
-                    if (ImGui::MenuItem("Top"))                 { align_selection(*d, AlignMode::Top);     }
-                    if (ImGui::MenuItem("Bottom"))              { align_selection(*d, AlignMode::Bottom);  }
+                    for (char const* id : { "align.left", "align.right", "align.top", "align.bottom" })
+                    {
+                        action_menu_item(actions_, id);
+                    }
                     ImGui::Separator();
-                    if (ImGui::MenuItem("Center horizontally")) { align_selection(*d, AlignMode::CenterH); }
-                    if (ImGui::MenuItem("Center vertically"))   { align_selection(*d, AlignMode::CenterV); }
+                    action_menu_item(actions_, "align.centre_h");
+                    action_menu_item(actions_, "align.centre_v");
                     ImGui::EndMenu();
                 }
-                std::string const distribute_reason = arrange_blocker(*d, 3);
+                std::string const distribute_reason = arrange_blocker(doc, 3);
                 bool const distribute_open = ImGui::BeginMenu("Distribute", distribute_reason.empty());
                 ui::reason_tooltip(distribute_reason);
                 if (distribute_open)
                 {
-                    if (ImGui::MenuItem("Horizontally")) { distribute_selection(*d, true);  }
-                    if (ImGui::MenuItem("Vertically"))   { distribute_selection(*d, false); }
+                    action_menu_item(actions_, "distribute.h");
+                    action_menu_item(actions_, "distribute.v");
                     ImGui::EndMenu();
                 }
                 ImGui::EndMenu();
             }
             if (ImGui::BeginMenu("View"))
             {
-                if (ImGui::MenuItem("Edit workspace", "F1", workspace_ == Workspace::Edit))
+                for (char const* id : { "workspace.edit", "workspace.run", "workspace.check" })
                 {
-                    set_workspace(Workspace::Edit);
-                }
-                if (ImGui::MenuItem("Run workspace", "F2", workspace_ == Workspace::Run))
-                {
-                    set_workspace(Workspace::Run);
-                }
-                if (ImGui::MenuItem("Check workspace", "F3", workspace_ == Workspace::Check))
-                {
-                    set_workspace(Workspace::Check);
+                    action_menu_item(actions_, id);
                 }
                 ImGui::Separator();
-                std::string const inspector_reason = inspector_blocker();
-                bool inspector_open = false;
-                if (inspector_reason.empty())
+                for (char const* id : { "view.inspector", "view.fit", "view.snap", "view.minimap",
+                                        "view.colour_rate", "view.colour_type", "view.find", "view.palette",
+                                        "view.font" })
                 {
-                    inspector_open = layouts_[std::size_t(workspace_)].inspector_open;
-                }
-                if (ImGui::MenuItem("Inspector", "Ctrl+B", inspector_open, inspector_reason.empty()))
-                {
-                    toggle_inspector();
-                }
-                ui::reason_tooltip(inspector_reason);
-                if (Document* d = active(); d != nullptr)
-                {
-                    if (ImGui::MenuItem("Fit view", "F"))
-                    {
-                        d->editor.zoom_to_fit(d->editor.selection_ids());
-                    }
-                }
-                if (ImGui::MenuItem("Snap to grid", "Ctrl+G",
-                                    canvas_style_.snap_to_grid))
-                {
-                    canvas_style_.snap_to_grid = not canvas_style_.snap_to_grid;
-                    for (auto& d : documents_)
-                    {
-                        d->editor.set_style(canvas_style_);
-                    }
-                }
-                if (ImGui::MenuItem("Mini-map", "M", minimap_visible_))
-                {
-                    minimap_visible_ = not minimap_visible_;
-                }
-                if (ImGui::MenuItem("Colour by rate", nullptr, colour_by_ == ColourBy::rate))
-                {
-                    set_colour_by(ColourBy::rate);
-                }
-                if (ImGui::MenuItem("Colour by type", nullptr, colour_by_ == ColourBy::type))
-                {
-                    set_colour_by(ColourBy::type);
-                }
-                if (ImGui::MenuItem("Font..."))
-                {
-                    font_picker_open_ = true;
+                    action_menu_item(actions_, id);
                 }
                 ImGui::EndMenu();
             }
             if (ImGui::BeginMenu("Help"))
             {
-                if (ImGui::MenuItem("Shortcuts..."))    { shortcuts_open_ = true; }
-                if (ImGui::MenuItem("About Piper...")) { about_open_     = true; }
+                for (char const* id : { "view.palette", "help.shortcuts", "help.about" })
+                {
+                    action_menu_item(actions_, id);
+                }
                 ImGui::EndMenu();
             }
             ImGui::EndMenuBar();
@@ -2501,32 +2583,31 @@ namespace piper::studio
                                           | ImGuiTabBarFlags_TabListPopupButton;
             if (ImGui::BeginTabBar("##doc_tabs", flags))
             {
-                int requested_close = -1;
-                int new_active      = active_doc_idx_;
+                // Changed by anything but a click on a tab: the bar follows, one frame later.
+                bool const pushed = active()->session_id != shown_tab_;
                 for (int i = 0; i < int(documents_.size()); ++i)
                 {
-                    bool open = true;
-                    std::string title = tab_title(*documents_[i], i);
-                    if (ImGui::BeginTabItem(title.c_str(), &open,
-                                            ImGuiTabItemFlags_None))
+                    ImGuiTabItemFlags tab_flags = ImGuiTabItemFlags_None;
+                    if (pushed and i == active_doc_idx_)
                     {
-                        new_active = i;
+                        tab_flags = ImGuiTabItemFlags_SetSelected;
+                    }
+                    bool open = true;
+                    if (ImGui::BeginTabItem(tab_title(*documents_[i], i).c_str(), &open, tab_flags))
+                    {
+                        shown_tab_ = documents_[i]->session_id;
+                        if (not pushed)
+                        {
+                            active_doc_idx_ = i;
+                        }
                         ImGui::EndTabItem();
                     }
                     if (not open)
                     {
-                        requested_close = i;
+                        request_close(i);
                     }
                 }
                 ImGui::EndTabBar();
-                if (new_active != active_doc_idx_)
-                {
-                    active_doc_idx_ = new_active;
-                }
-                if (requested_close >= 0)
-                {
-                    request_close(requested_close);
-                }
             }
 
             // Confirmation popup for quitting with unsaved changes.
@@ -2558,65 +2639,32 @@ namespace piper::studio
                 ImGui::Separator();
                 if (ImGui::Button("Save all and quit"))
                 {
-                    bool all_saved = true;
-                    for (auto const& d : documents_)
-                    {
-                        if (not d->dirty) { continue; }
-                        std::string target = d->loaded_path;
-                        if (target.empty())
-                        {
-                            // Untitled doc: prompt for a path. Activate
-                            // the tab first so the dialog title makes
-                            // sense in context.
-                            for (int k = 0; k < int(documents_.size()); ++k)
-                            {
-                                if (documents_[k].get() == d.get())
-                                {
-                                    active_doc_idx_ = k;
-                                    break;
-                                }
-                            }
-                            auto picked = pfd::save_file(
-                                "Save Piper file as",
-                                dialog_start_dir(d->loaded_path),
-                                { "Piper graphs", "*.piper", "All files", "*" }).result();
-                            if (picked.empty())
-                            {
-                                all_saved = false;
-                                break;   // user cancelled -> abort the whole quit
-                            }
-                            target = picked;
-                        }
-                        if (not save_to(*d, target))
-                        {
-                            all_saved = false;
-                            break;
-                        }
-                    }
-                    if (all_saved)
+                    if (save_all())
                     {
                         running_ = false;
                     }
-                    quit_confirming_ = false;
                     ImGui::CloseCurrentPopup();
                 }
                 ImGui::SameLine();
                 if (ImGui::Button("Discard and quit"))
                 {
-                    running_         = false;
-                    quit_confirming_ = false;
+                    running_ = false;
                     ImGui::CloseCurrentPopup();
                 }
                 ImGui::SameLine();
                 if (ImGui::Button("Cancel"))
                 {
-                    quit_confirming_ = false;
                     ImGui::CloseCurrentPopup();
                 }
                 ImGui::EndPopup();
             }
 
             // Confirmation popup for closing a dirty document.
+            if (confirm_close_pending_)
+            {
+                confirm_close_pending_ = false;
+                ImGui::OpenPopup("##confirm_close");
+            }
             if (ImGui::BeginPopupModal("##confirm_close", nullptr,
                                        ImGuiWindowFlags_AlwaysAutoResize))
             {
@@ -2679,80 +2727,15 @@ namespace piper::studio
 
         ImGui::End();
 
-        // App-level shortcuts. Each is claimed with RouteAlways so
-        // ImGui built-ins (menu nav on Alt, word nav on Ctrl, list
-        // nav on PageUp/Down, ...) cannot fire alongside us.
-        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Q,
-                            ImGuiInputFlags_RouteAlways))
+        if (palette_.open)
         {
-            request_quit();
-        }
-        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_T,
-                            ImGuiInputFlags_RouteAlways))
-        {
-            add_untitled_document();
-        }
-        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_W,
-                            ImGuiInputFlags_RouteAlways))
-        {
-            request_close(active_doc_idx_);
-        }
-        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Tab,
-                            ImGuiInputFlags_RouteAlways))
-        {
-            if (not documents_.empty())
+            std::vector<Action> const actions = palette_actions(adoc);
+            std::function<void()> const run = draw_palette(palette_, actions,
+                [this](Diagnostic::Severity severity, std::string message) { log(severity, std::move(message)); });
+            if (run)
             {
-                active_doc_idx_ = (active_doc_idx_ + 1) % int(documents_.size());
+                run();
             }
-        }
-        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_B,
-                            ImGuiInputFlags_RouteAlways))
-        {
-            toggle_inspector();
-        }
-        if (ImGui::Shortcut(ImGuiKey_F1, ImGuiInputFlags_RouteAlways))
-        {
-            set_workspace(Workspace::Edit);
-        }
-        if (ImGui::Shortcut(ImGuiKey_F2, ImGuiInputFlags_RouteAlways))
-        {
-            set_workspace(Workspace::Run);
-        }
-        if (ImGui::Shortcut(ImGuiKey_F3, ImGuiInputFlags_RouteAlways))
-        {
-            set_workspace(Workspace::Check);
-        }
-        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_G,
-                            ImGuiInputFlags_RouteAlways))
-        {
-            canvas_style_.snap_to_grid = not canvas_style_.snap_to_grid;
-            for (auto& d : documents_)
-            {
-                d->editor.set_style(canvas_style_);
-            }
-        }
-        if (ImGui::Shortcut(ImGuiMod_Alt | ImGuiKey_LeftArrow,
-                            ImGuiInputFlags_RouteAlways))
-        {
-            step_stage(adoc, -1);
-        }
-        if (ImGui::Shortcut(ImGuiMod_Alt | ImGuiKey_RightArrow,
-                            ImGuiInputFlags_RouteAlways))
-        {
-            step_stage(adoc, 1);
-        }
-        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_F,
-                            ImGuiInputFlags_RouteAlways))
-        {
-            find_open_     = true;
-            find_focus_    = true;
-            find_buf_.clear();
-            find_selected_ = 0;
-        }
-        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S,
-                            ImGuiInputFlags_RouteAlways))
-        {
-            save(adoc);
         }
 
         if (font_picker_open_)
@@ -2871,144 +2854,30 @@ namespace piper::studio
         }
         if (ImGui::BeginPopup("##shortcuts"))
         {
-            struct ShortcutRow { char const* keys; char const* desc; };
-            ShortcutRow const file_rows[] = {
-                { "Ctrl+S",        "Save"               },
-                { "Ctrl+T",        "New tab"            },
-                { "Ctrl+W",        "Close tab"          },
-                { "Ctrl+Tab",      "Switch tab"         },
-                { "Ctrl+Q",        "Quit"               },
-            };
-            ShortcutRow const edit_rows[] = {
-                { "Ctrl+Z",        "Undo"               },
-                { "Ctrl+Shift+Z",  "Redo"               },
-                { "Ctrl+C",        "Copy selection"     },
-                { "Ctrl+V",        "Paste"              },
-                { "Ctrl+X",        "Cut selection"      },
-                { "Ctrl+D",        "Duplicate selection"},
-                { "Delete",        "Delete selection"   },
-            };
-            ShortcutRow const view_rows[] = {
-                { "F1 / F2 / F3",  "Edit / Run / Check workspace" },
-                { "F",             "Fit view to selection or all" },
-                { "Ctrl+B",        "Toggle inspector"   },
-                { "Ctrl+G",        "Toggle snap to grid"},
-                { "M",             "Toggle mini-map"    },
-                { "Ctrl+F",        "Find node"          },
-                { "Escape",        "Reset the scope's view (mouse over it)" },
-            };
-            ShortcutRow const stage_rows[] = {
-                { "Alt+Left",      "Previous stage"     },
-                { "Alt+Right",     "Next stage"         },
-            };
-
-            auto render_section = [](char const* title,
-                                     ShortcutRow const* rows,
-                                     std::size_t n)
+            std::string group;
+            for (Action const& action : actions_)
             {
-                ImGui::TextDisabled("%s", title);
-                for (std::size_t i = 0; i < n; ++i)
+                if (action.chords[0] == 0)
                 {
-                    ImGui::Text("  %-14s  %s", rows[i].keys, rows[i].desc);
+                    continue;
                 }
-                ImGui::Spacing();
-            };
-            render_section("File",  file_rows,  sizeof(file_rows)  / sizeof(ShortcutRow));
-            render_section("Edit",  edit_rows,  sizeof(edit_rows)  / sizeof(ShortcutRow));
-            render_section("View",  view_rows,  sizeof(view_rows)  / sizeof(ShortcutRow));
-            render_section("Stage", stage_rows, sizeof(stage_rows) / sizeof(ShortcutRow));
-
+                if (action.group != group)
+                {
+                    group = action.group;
+                    ImGui::Spacing();
+                    ImGui::TextDisabled("%s", group.c_str());
+                }
+                std::string keys = chord_text(action.chords[0]);
+                if (action.chords[1] != 0)
+                {
+                    keys += " / " + chord_text(action.chords[1]);
+                }
+                ImGui::Text("  %-24s  %s", keys.c_str(), action.label.c_str());
+            }
+            ImGui::Spacing();
+            ui::muted("Edit keys, F and M work with the mouse over the canvas, Escape over the scope.");
             ImGui::Separator();
             if (ImGui::Button("Close"))
-            {
-                ImGui::CloseCurrentPopup();
-            }
-            ImGui::EndPopup();
-        }
-
-        if (find_open_)
-        {
-            ImGui::OpenPopup("##find");
-            find_open_ = false;
-        }
-        if (ImGui::BeginPopup("##find"))
-        {
-            ImGui::SetNextItemWidth(360.0f);
-            if (find_focus_)
-            {
-                ImGui::SetKeyboardFocusHere();
-                find_focus_ = false;
-            }
-            bool const enter = ImGui::InputText(
-                "##find_input", &find_buf_,
-                ImGuiInputTextFlags_EnterReturnsTrue);
-
-            std::vector<NodeId> matches;
-            for (auto const& n : adoc.graph.nodes())
-            {
-                if (find_buf_.empty()
-                    or n.name.find(find_buf_) != std::string::npos)
-                {
-                    matches.push_back(n.id);
-                }
-            }
-            if (find_selected_ >= int(matches.size()))
-            {
-                find_selected_ = 0;
-            }
-            if (ImGui::IsKeyPressed(ImGuiKey_DownArrow, true)
-                and not matches.empty())
-            {
-                find_selected_ = (find_selected_ + 1) % int(matches.size());
-            }
-            if (ImGui::IsKeyPressed(ImGuiKey_UpArrow, true)
-                and not matches.empty())
-            {
-                find_selected_ = (find_selected_ - 1 + int(matches.size())) % int(matches.size());
-            }
-
-            ImVec2 const list_size{ 360.0f, 240.0f };
-            if (ImGui::BeginListBox("##find_results", list_size))
-            {
-                for (int i = 0; i < int(matches.size()); ++i)
-                {
-                    Node const* n = adoc.graph.find_node(matches[i]);
-                    if (n == nullptr)
-                    {
-                        continue;
-                    }
-                    ImGui::PushID(i);
-                    bool const sel = (i == find_selected_);
-                    if (ImGui::Selectable(n->name.c_str(), sel,
-                                          ImGuiSelectableFlags_AllowDoubleClick))
-                    {
-                        find_selected_ = i;
-                        if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-                        {
-                            std::array<canvas::NodeId, 1> ids{ canvas::NodeId{ n->id } };
-                            adoc.editor.set_selection(ids);
-                            adoc.editor.scroll_to(canvas::NodeId{ n->id });
-                            ImGui::CloseCurrentPopup();
-                        }
-                    }
-                    ImGui::PopID();
-                }
-                ImGui::EndListBox();
-            }
-            ImGui::TextDisabled("%d match(es)", int(matches.size()));
-
-            if (enter and not matches.empty())
-            {
-                Node const* n = adoc.graph.find_node(matches[find_selected_]);
-                if (n != nullptr)
-                {
-                    std::array<canvas::NodeId, 1> ids{ canvas::NodeId{ n->id } };
-                    adoc.editor.set_selection(ids);
-                    adoc.editor.scroll_to(canvas::NodeId{ n->id });
-                }
-                ImGui::CloseCurrentPopup();
-            }
-            if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
             {
                 ImGui::CloseCurrentPopup();
             }
@@ -3184,10 +3053,7 @@ namespace piper::studio
                 {
                     std::string const final_text = a->text;
                     a->text = p.anno_original_text;
-                    d->command_stack.push(std::make_unique<SetAnnotationTextCommand>(
-                            p.editing_annotation, final_text), d->graph);
-                    d->dirty      = true;
-                    d->lint_dirty = true;
+                    d->edit(std::make_unique<SetAnnotationTextCommand>(p.editing_annotation, final_text));
                 }
                 if (p.annotation_group_open)
                 {
@@ -3205,11 +3071,7 @@ namespace piper::studio
                 piper::Node const* n = d->graph.find_node(p.editing_node);
                 if (n != nullptr and p.node_name_buf != n->name)
                 {
-                    d->command_stack.push(std::make_unique<RenameNodeCommand>(
-                        p.editing_node, p.node_name_buf), d->graph);
-                    d->dirty      = true;
-                    d->lint_dirty = true;
-                    d->adapter.rebuild();
+                    d->edit(std::make_unique<RenameNodeCommand>(p.editing_node, p.node_name_buf));
                 }
                 p.editing_node     = invalid_node_id;
                 p.node_name_buf_id = invalid_node_id;
@@ -3219,11 +3081,7 @@ namespace piper::studio
                 Label const* l = d->graph.find_label(p.editing_label);
                 if (l != nullptr and p.label_name_buf != l->name)
                 {
-                    d->command_stack.push(std::make_unique<SetLabelNameCommand>(
-                        p.editing_label, p.label_name_buf), d->graph);
-                    d->dirty      = true;
-                    d->lint_dirty = true;
-                    d->adapter.rebuild();
+                    d->edit(std::make_unique<SetLabelNameCommand>(p.editing_label, p.label_name_buf));
                 }
                 if (p.label_group_open)
                 {
@@ -3261,10 +3119,7 @@ namespace piper::studio
             if (a->text == adoc.popup.anno_original_text) { return; }
             std::string const final_text = a->text;
             a->text = adoc.popup.anno_original_text;
-            adoc.command_stack.push(std::make_unique<SetAnnotationTextCommand>(
-                            adoc.popup.editing_annotation, final_text), adoc.graph);
-            adoc.dirty      = true;
-            adoc.lint_dirty = true;
+            adoc.edit(std::make_unique<SetAnnotationTextCommand>(adoc.popup.editing_annotation, final_text));
         };
         auto close_annotation_popup = [&]()
         {
@@ -3347,9 +3202,7 @@ namespace piper::studio
                         to_byte(col[2]), to_byte(col[3]));
                     if (new_c != a->color)
                     {
-                        adoc.command_stack.push(std::make_unique<SetAnnotationColorCommand>(
-                            adoc.popup.editing_annotation, new_c), adoc.graph);
-                        adoc.dirty = true;
+                        adoc.edit(std::make_unique<SetAnnotationColorCommand>(adoc.popup.editing_annotation, new_c));
                     }
                 }
 
@@ -3360,9 +3213,7 @@ namespace piper::studio
                     Point const np{ pos[0], pos[1] };
                     if (np != a->pos)
                     {
-                        adoc.command_stack.push(std::make_unique<SetAnnotationPosCommand>(
-                            adoc.popup.editing_annotation, np), adoc.graph);
-                        adoc.dirty = true;
+                        adoc.edit(std::make_unique<SetAnnotationPosCommand>(adoc.popup.editing_annotation, np));
                     }
                 }
 
@@ -3373,9 +3224,7 @@ namespace piper::studio
                     Point const ns{ size[0], size[1] };
                     if (ns != a->size)
                     {
-                        adoc.command_stack.push(std::make_unique<SetAnnotationSizeCommand>(
-                            adoc.popup.editing_annotation, ns), adoc.graph);
-                        adoc.dirty = true;
+                        adoc.edit(std::make_unique<SetAnnotationSizeCommand>(adoc.popup.editing_annotation, ns));
                     }
                 }
 
@@ -3409,11 +3258,7 @@ namespace piper::studio
             piper::Node const* n = adoc.graph.find_node(adoc.popup.editing_node);
             if (n == nullptr) { return; }
             if (adoc.popup.node_name_buf == n->name) { return; }
-            adoc.command_stack.push(std::make_unique<RenameNodeCommand>(
-                            adoc.popup.editing_node, adoc.popup.node_name_buf), adoc.graph);
-            adoc.dirty      = true;
-            adoc.lint_dirty = true;
-            adoc.adapter.rebuild();
+            adoc.edit(std::make_unique<RenameNodeCommand>(adoc.popup.editing_node, adoc.popup.node_name_buf));
         };
         auto close_node_popup = [&]()
         {
@@ -3472,11 +3317,7 @@ namespace piper::studio
             Label const* l = adoc.graph.find_label(adoc.popup.editing_label);
             if (l == nullptr) { return; }
             if (adoc.popup.label_name_buf == l->name) { return; }
-            adoc.command_stack.push(std::make_unique<SetLabelNameCommand>(
-                            adoc.popup.editing_label, adoc.popup.label_name_buf), adoc.graph);
-            adoc.dirty      = true;
-            adoc.lint_dirty = true;
-            adoc.adapter.rebuild();
+            adoc.edit(std::make_unique<SetLabelNameCommand>(adoc.popup.editing_label, adoc.popup.label_name_buf));
         };
         auto close_label_popup = [&]()
         {
@@ -3541,10 +3382,7 @@ namespace piper::studio
                         to_byte(col[2]), to_byte(col[3]));
                     if (new_c != l->color)
                     {
-                        adoc.command_stack.push(std::make_unique<SetLabelColorCommand>(
-                            adoc.popup.editing_label, new_c), adoc.graph);
-                        adoc.dirty = true;
-                        adoc.adapter.rebuild();
+                        adoc.edit(std::make_unique<SetLabelColorCommand>(adoc.popup.editing_label, new_c));
                     }
                 }
 
@@ -3803,28 +3641,6 @@ namespace piper::studio
                         dirty_rebuild  = true;
                     }
                     doc.command_stack.close_group();
-                    break;
-                }
-                case canvas::Event::UndoRequested:
-                {
-                    if (doc.command_stack.can_undo())
-                    {
-                        doc.command_stack.undo(doc.graph);
-                        doc.dirty      = true;
-                        doc.lint_dirty = true;
-                        dirty_rebuild  = true;
-                    }
-                    break;
-                }
-                case canvas::Event::RedoRequested:
-                {
-                    if (doc.command_stack.can_redo())
-                    {
-                        doc.command_stack.redo(doc.graph);
-                        doc.dirty      = true;
-                        doc.lint_dirty = true;
-                        dirty_rebuild  = true;
-                    }
                     break;
                 }
                 case canvas::Event::DoubleClicked:

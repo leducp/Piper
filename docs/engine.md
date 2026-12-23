@@ -139,7 +139,8 @@ publish a timestamp or a sequence number.
 External I/O uses the same storage. `Engine::input<T>(name)` and
 `Engine::output<T>(name)` return a pointer to the step's own field:
 resolve them once after `build()`, then read and write through the
-pointer between ticks.
+pointer between ticks. `Engine::output<T>(node_id, pin)` does the same for
+any output pin, named outside or not.
 
 Every pointer and reference the build hands out is valid until the next
 `build()`, which recreates the steps.

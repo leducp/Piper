@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -19,11 +20,23 @@ namespace piper::studio::scope
     // One `fired` bit per stage: later stages cannot trigger.
     constexpr std::size_t max_trigger_stages = 64;
 
+    // What a channel reads. The id is tagged by kind: an external output named
+    // "gain.out" and a probe on gain.out are two channels with one label.
+    struct Signal
+    {
+        std::string id;
+        std::string label;
+        bool        probe{false};
+    };
+
+    std::string external_id(std::string_view name);
+
     // Base ticks of a run: one sample per tick for every channel. Bit i of
     // `fired` is set when stages[i] ran on that tick.
     struct Samples
     {
-        std::vector<std::string>         names;
+        // Channel ids.
+        std::vector<std::string>         ids;
         std::vector<std::string>         stages;
         std::vector<double>              time;
         std::vector<uint64_t>            fired;
@@ -32,7 +45,7 @@ namespace piper::studio::scope
         std::size_t size() const   { return time.size(); }
         bool        empty() const  { return time.empty(); }
         // -1 when absent.
-        int channel(std::string_view name) const;
+        int channel(std::string_view id) const;
         int stage(std::string_view name) const;
         // First sample at or after t.
         std::size_t lower_bound(double t) const;
@@ -115,7 +128,9 @@ namespace piper::studio::scope
     struct Trigger
     {
         Source      source{Source::channel};
+        // The channel's id or the stage's name, and what messages call it.
         std::string name;
+        std::string label;
         double      level{0.0};
         Edge        edge{Edge::rising};
         // Fraction of the window before the trigger.
@@ -153,9 +168,13 @@ namespace piper::studio::scope
         void restart(std::vector<std::string> channels, std::vector<std::string> stages);
         // values[i] is channels[i]; bit i of fired is stages[i].
         void record(double time, uint64_t fired, std::span<double const> values);
+        // Joins the run with no samples before now; returns its index.
+        std::size_t add_channel(std::string id);
+        // Returns the index the channel had; -1 when absent.
+        int  remove_channel(std::string_view id);
 
         Samples const& history() const { return history_; }
-        std::optional<double> latest(std::string_view channel) const;
+        std::optional<double> latest(std::string_view channel_id) const;
 
         double timebase() const { return timebase_; }
         double span() const     { return timebase_ * horizontal_divisions; }
@@ -172,8 +191,8 @@ namespace piper::studio::scope
         // Restarts the trigger search; a pending Single re-arms, or is cancelled without a source.
         void set_trigger(Trigger trigger);
         // Falls back to the first channel, else the first stage, when the
-        // trigger source is not among these; logs the change.
-        void check_source(std::span<std::string const> channels, std::span<std::string const> stages);
+        // trigger source is not among these; logs the change. Follows its label.
+        void check_source(std::span<Signal const> channels, std::span<std::string const> stages);
 
         // Why the trigger source cannot be armed; empty when it can.
         std::string source_blocker() const;
@@ -246,6 +265,12 @@ namespace piper::studio::scope
 
         std::vector<LogEntry> log_;
     };
+
+    // One reader per capture channel, in the same order.
+    using Readers = std::vector<std::function<double()>>;
+
+    void attach(Capture& capture, Readers& readers, std::string id, std::function<double()> read);
+    void detach(Capture& capture, Readers& readers, std::string_view id);
 
     struct Measurements
     {

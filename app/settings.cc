@@ -25,10 +25,25 @@ namespace piper::studio
         return std::string{};
     }
 
-    Settings load_settings()
+    std::string settings_file_key(std::string const& path)
+    {
+        std::error_code ec;
+        std::filesystem::path const absolute = std::filesystem::absolute(path, ec);
+        if (ec)
+        {
+            return path;
+        }
+        std::filesystem::path const canonical = std::filesystem::weakly_canonical(absolute, ec);
+        if (ec)
+        {
+            return absolute.lexically_normal().string();
+        }
+        return canonical.string();
+    }
+
+    Settings load_settings(std::string const& path)
     {
         Settings out;
-        std::string const path = settings_path();
         if (path.empty())
         {
             return out;
@@ -79,6 +94,32 @@ namespace piper::studio
                 }
                 out.recent_files = std::move(v);
             }
+            if (auto it = doc.find("probes"); it != doc.end() and it->is_object())
+            {
+                std::map<std::string, Settings::PipelineProbes> probes;
+                for (auto const& [file, pipelines] : it->items())
+                {
+                    if (not pipelines.is_object())
+                    {
+                        continue;
+                    }
+                    for (auto const& [pipeline, pins] : pipelines.items())
+                    {
+                        if (not pins.is_array())
+                        {
+                            continue;
+                        }
+                        for (auto const& pin : pins)
+                        {
+                            if (pin.is_string())
+                            {
+                                probes[file][pipeline].push_back(pin.get<std::string>());
+                            }
+                        }
+                    }
+                }
+                out.probes = std::move(probes);
+            }
         }
         catch (std::exception const& e)
         {
@@ -87,9 +128,8 @@ namespace piper::studio
         return out;
     }
 
-    void save_settings(Settings const& s)
+    void save_settings(Settings const& s, std::string const& path)
     {
-        std::string const path = settings_path();
         if (path.empty())
         {
             return;
@@ -110,6 +150,8 @@ namespace piper::studio
         {
             std::ostringstream buf;
             buf << existing.rdbuf();
+            // Windows cannot replace a file that is still open.
+            existing.close();
             try
             {
                 auto parsed = nlohmann::json::parse(buf.str());
@@ -138,6 +180,33 @@ namespace piper::studio
         if (s.recent_files.has_value())
         {
             doc["recent_files"] = *s.recent_files;
+        }
+        if (s.probes.has_value())
+        {
+            if (not doc.contains("probes") or not doc["probes"].is_object())
+            {
+                doc["probes"] = nlohmann::json::object();
+            }
+            for (auto const& [file, pipelines] : *s.probes)
+            {
+                nlohmann::json& saved = doc["probes"][file];
+                if (not saved.is_object())
+                {
+                    saved = nlohmann::json::object();
+                }
+                for (auto const& [pipeline, pins] : pipelines)
+                {
+                    saved[pipeline] = pins;
+                    if (pins.empty())
+                    {
+                        saved.erase(pipeline);
+                    }
+                }
+                if (saved.empty())
+                {
+                    doc["probes"].erase(file);
+                }
+            }
         }
 
         std::string const tmp = path + ".tmp";

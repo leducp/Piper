@@ -38,7 +38,7 @@ namespace piper_scope_test
             io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
             io.Fonts->AddFontDefault();
 
-            sync_channels(scope, { "a" });
+            sync_channels(scope, { { "a", "a" } });
             scope.capture.restart({ "a" }, stages);
             feed(2.0);
             io.AddMousePosEvent(middle.x, middle.y);

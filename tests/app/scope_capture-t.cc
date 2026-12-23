@@ -33,6 +33,7 @@ namespace piper_app_test
         capture.set_timebase(0.1);
         Trigger trigger;
         trigger.name  = "a";
+        trigger.label = "a";
         trigger.level = 0.5;
         trigger.pre   = 0.2;
         trigger.sweep = sweep;
@@ -309,7 +310,7 @@ TEST(ScopeCapture, StopWhileSingleArmedFreezesTheHeldCapture)
 TEST(ScopeCapture, MissingTriggerSourceFallsBackAndLogs)
 {
     Capture capture = triggered_on_a(Sweep::normal);
-    std::vector<std::string> const channels = { "b" };
+    std::vector<Signal> const channels = { { "b", "out b" } };
     std::vector<std::string> const stages   = { "control" };
     capture.check_source(channels, stages);
     EXPECT_EQ(capture.trigger().source, Source::channel);
@@ -318,6 +319,13 @@ TEST(ScopeCapture, MissingTriggerSourceFallsBackAndLogs)
     ASSERT_EQ(log.size(), 1u);
     EXPECT_EQ(log[0].severity, piper::Diagnostic::Severity::Warning);
     EXPECT_NE(log[0].text.find("'a'"), std::string::npos);
+    EXPECT_NE(log[0].text.find("'out b'"), std::string::npos);
+
+    // Same channel under a new label: followed silently.
+    std::vector<Signal> const renamed = { { "b", "speed" } };
+    capture.check_source(renamed, stages);
+    EXPECT_EQ(capture.trigger().label, "speed");
+    EXPECT_TRUE(capture.take_log().empty());
 
     capture.check_source({}, stages);
     EXPECT_EQ(capture.trigger().source, Source::stage);
@@ -366,7 +374,7 @@ TEST(ScopeCapture, FirstSourceIsPickedSilently)
 {
     Capture capture;
     capture.restart({ "a" }, {});
-    std::vector<std::string> const channels = { "a" };
+    std::vector<Signal> const channels = { { "a", "a" } };
     capture.check_source(channels, {});
     EXPECT_EQ(capture.trigger().name, "a");
     EXPECT_TRUE(capture.take_log().empty());
@@ -614,4 +622,45 @@ TEST(ScopeScale, AutoRangeGrowsAtOnceAndShrinksAfterSettling)
     EXPECT_FALSE(range.update(-1.0, 1.0, 3.6));
     EXPECT_TRUE(range.update(-1.0, 1.0, 3.8));
     EXPECT_DOUBLE_EQ(range.scale().per_division, first);
+}
+
+TEST(ScopeCapture, ChannelsJoinAndLeaveDuringARun)
+{
+    Capture capture;
+    capture.restart({ "a" }, { "control" });
+    double const one[] = { 1.0 };
+    capture.record(0.0, 0, one);
+    EXPECT_EQ(capture.add_channel("b"), 1u);
+    double const two[] = { 1.0, 2.0 };
+    capture.record(0.001, 0, two);
+    Samples const& h = capture.history();
+    ASSERT_EQ(h.values.size(), 2u);
+    EXPECT_TRUE(std::isnan(h.values[1][0]));
+    EXPECT_EQ(h.values[1][1], 2.0);
+
+    EXPECT_EQ(capture.remove_channel("a"), 0);
+    EXPECT_EQ(capture.remove_channel("a"), -1);
+    ASSERT_EQ(capture.history().ids.size(), 1u);
+    EXPECT_EQ(capture.history().ids[0], "b");
+    EXPECT_EQ(capture.latest("b"), 2.0);
+}
+
+TEST(ScopeCapture, ReadersLeaveWithTheirChannel)
+{
+    // An external output named "gain.out" next to a probe on gain.out.
+    std::string const external = external_id("gain.out");
+    Capture capture;
+    Readers readers;
+    capture.restart({}, {});
+    attach(capture, readers, external, [] { return 1.0; });
+    attach(capture, readers, "probe:7:out", [] { return 2.0; });
+    detach(capture, readers, "probe:7:out");
+    detach(capture, readers, "probe:7:out");
+    ASSERT_EQ(readers.size(), 1u);
+    EXPECT_EQ(readers[0](), 1.0);
+    EXPECT_EQ(capture.history().ids, std::vector<std::string>{ external });
+
+    readers.clear();
+    detach(capture, readers, external);
+    EXPECT_TRUE(capture.history().ids.empty());
 }

@@ -7,11 +7,16 @@
 
 namespace piper::studio::scope
 {
-    int Samples::channel(std::string_view name) const
+    std::string external_id(std::string_view name)
     {
-        for (std::size_t i = 0; i < names.size(); ++i)
+        return "external:" + std::string{ name };
+    }
+
+    int Samples::channel(std::string_view id) const
+    {
+        for (std::size_t i = 0; i < ids.size(); ++i)
         {
-            if (names[i] == name)
+            if (ids[i] == id)
             {
                 return int(i);
             }
@@ -44,7 +49,7 @@ namespace piper::studio::scope
     Samples Samples::slice(double t0, double t1) const
     {
         Samples out;
-        out.names  = names;
+        out.ids    = ids;
         out.stages = stages;
         std::size_t const i0 = lower_bound(t0);
         std::size_t const i1 = std::max(i0, upper_bound(t1));
@@ -125,15 +130,36 @@ namespace piper::studio::scope
     {
         save_held();
         history_ = Samples{};
-        history_.names  = std::move(channels);
+        history_.ids  = std::move(channels);
         history_.stages = std::move(stages);
-        history_.values.resize(history_.names.size());
+        history_.values.resize(history_.ids.size());
         ++revision_;
         last_time_.reset();
         pending_.reset();
         rearm_at_ = std::numeric_limits<double>::lowest();
         cancel_single("the run restarted");
         resolve_source();
+    }
+
+    std::size_t Capture::add_channel(std::string id)
+    {
+        history_.ids.push_back(std::move(id));
+        history_.values.emplace_back(history_.size(), std::numeric_limits<double>::quiet_NaN());
+        resolve_source();
+        return history_.ids.size() - 1;
+    }
+
+    int Capture::remove_channel(std::string_view id)
+    {
+        int const c = history_.channel(id);
+        if (c < 0)
+        {
+            return -1;
+        }
+        history_.ids.erase(history_.ids.begin() + c);
+        history_.values.erase(history_.values.begin() + c);
+        resolve_source();
+        return c;
     }
 
     void Capture::record(double time, uint64_t fired, std::span<double const> values)
@@ -282,31 +308,42 @@ namespace piper::studio::scope
         single_ = Single::armed;
     }
 
-    void Capture::check_source(std::span<std::string const> channels, std::span<std::string const> stages)
+    void Capture::check_source(std::span<Signal const> channels, std::span<std::string const> stages)
     {
-        std::span<std::string const> pool = channels;
         if (trigger_.source == Source::stage)
         {
-            pool = stages;
+            if (std::find(stages.begin(), stages.end(), trigger_.name) != stages.end())
+            {
+                return;
+            }
         }
-        if (std::find(pool.begin(), pool.end(), trigger_.name) != pool.end())
+        else
         {
-            return;
+            auto const it = std::find_if(channels.begin(), channels.end(),
+                                         [&](Signal const& s) { return s.id == trigger_.name; });
+            if (it != channels.end())
+            {
+                trigger_.label = it->label;
+                return;
+            }
         }
         Trigger next = trigger_;
         if (not channels.empty())
         {
             next.source = Source::channel;
-            next.name   = channels.front();
+            next.name   = channels.front().id;
+            next.label  = channels.front().label;
         }
         else if (not stages.empty())
         {
             next.source = Source::stage;
             next.name   = stages.front();
+            next.label  = stages.front();
         }
         else
         {
             next.name.clear();
+            next.label.clear();
         }
         if (next.source == trigger_.source and next.name == trigger_.name)
         {
@@ -314,18 +351,18 @@ namespace piper::studio::scope
         }
         if (not trigger_.name.empty())
         {
-            std::string text = "Scope: trigger source '" + trigger_.name + "' is gone or switched off; ";
+            std::string text = "Scope: trigger source '" + trigger_.label + "' is gone or switched off; ";
             if (next.name.empty())
             {
                 text += "nothing left to trigger on";
             }
             else if (next.source == Source::stage)
             {
-                text += "triggering on stage '" + next.name + "'";
+                text += "triggering on stage '" + next.label + "'";
             }
             else
             {
-                text += "triggering on '" + next.name + "'";
+                text += "triggering on '" + next.label + "'";
             }
             log_.push_back({ Diagnostic::Severity::Warning, std::move(text) });
         }
@@ -364,9 +401,9 @@ namespace piper::studio::scope
         }
         if (trigger_.source == Source::stage and history_.stage(trigger_.name) >= int(max_trigger_stages))
         {
-            return "Stage '" + trigger_.name + "' cannot trigger: only the first 64 stages can";
+            return "Stage '" + trigger_.label + "' cannot trigger: only the first 64 stages can";
         }
-        return "Trigger source '" + trigger_.name + "' is not in this run";
+        return "Trigger source '" + trigger_.label + "' is not in this run";
     }
 
     void Capture::arm_single()
@@ -679,6 +716,22 @@ namespace piper::studio::scope
             ++e.count;
         }
         return e;
+    }
+
+    void attach(Capture& capture, Readers& readers, std::string id, std::function<double()> read)
+    {
+        capture.add_channel(std::move(id));
+        readers.push_back(std::move(read));
+    }
+
+    void detach(Capture& capture, Readers& readers, std::string_view id)
+    {
+        int const c = capture.remove_channel(id);
+        // Without an engine the capture keeps its channels but has no reader.
+        if (c >= 0 and std::size_t(c) < readers.size())
+        {
+            readers.erase(readers.begin() + c);
+        }
     }
 
     Measurements measure(Samples const& data, int channel, double t0, double t1)

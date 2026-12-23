@@ -16,6 +16,7 @@
 #include "piper/annotation.h"
 #include "piper/app/canvas_adapter.h"
 #include "piper/app/live_timeline.h"
+#include "piper/app/probes.h"
 #include "piper/app/problem_fix.h"
 #include "piper/app/scope.h"
 #include "piper/canvas/editor.h"
@@ -91,6 +92,11 @@ namespace piper::studio
         Document(Document&&)                 = delete;
         Document& operator=(Document&&)      = delete;
 
+        // Pushes the command, then marks the graph edited.
+        void edit(std::unique_ptr<Command> command);
+        // Call after any graph change: marks it dirty and rebuilds the canvas.
+        void edited();
+
         piper::Graph                graph;
         piper::CommandStack         command_stack;
         PiperCanvasGraph            adapter;
@@ -148,6 +154,10 @@ namespace piper::studio
         // Every named external output, sampled each base tick. The canvas
         // shows each one's last sample.
         scope::Scope                               scope;
+        // Output pins probed on the canvas: scope channels after the named outputs.
+        Probes                                     probes;
+        // Command stack revision the probes were last checked against.
+        std::size_t                                probes_revision{0};
         // Input values keyed by external name. Kept across stops and
         // rebuilds, and written to the engine before each frame's ticks.
         std::unordered_map<std::string, LiveInputValue> live_input;

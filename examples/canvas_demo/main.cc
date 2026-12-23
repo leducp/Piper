@@ -687,6 +687,22 @@ int main()
                      ImGuiWindowFlags_NoCollapse);
 
         editor.draw(ImGui::GetContentRegionAvail());
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_C))
+        {
+            editor.request(Event::CopyRequested);
+        }
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_V))
+        {
+            editor.request(Event::PasteRequested);
+        }
+        if (ImGui::Shortcut(ImGuiKey_Delete))
+        {
+            editor.delete_selection();
+        }
+        if (ImGui::Shortcut(ImGuiKey_F))
+        {
+            editor.zoom_to_fit(editor.selection_ids());
+        }
         auto const events = editor.consume_events();
 
         bool any_mutation = false;
@@ -704,34 +720,25 @@ int main()
         }
         for (auto const& ev : events)
         {
-            if (ev.kind == Event::UndoRequested)
+            graph.apply(ev);
+            if (ev.kind == Event::SelectionChanged)
             {
-                if (not graph.undo())
-                {
-                    std::printf("undo: stack empty\n");
-                }
+                std::printf("selection: %zu node(s)\n", ev.selection.size());
             }
-            else if (ev.kind == Event::RedoRequested)
+            else if (ev.kind == Event::LinkCreated)
             {
-                if (not graph.redo())
-                {
-                    std::printf("redo: stack empty\n");
-                }
+                std::printf("link: %llu -> %llu\n",
+                            (unsigned long long)ev.pin_from.v,
+                            (unsigned long long)ev.pin_to.v);
             }
-            else
-            {
-                graph.apply(ev);
-                if (ev.kind == Event::SelectionChanged)
-                {
-                    std::printf("selection: %zu node(s)\n", ev.selection.size());
-                }
-                else if (ev.kind == Event::LinkCreated)
-                {
-                    std::printf("link: %llu -> %llu\n",
-                                (unsigned long long)ev.pin_from.v,
-                                (unsigned long long)ev.pin_to.v);
-                }
-            }
+        }
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Z) and not graph.undo())
+        {
+            std::printf("undo: stack empty\n");
+        }
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z) and not graph.redo())
+        {
+            std::printf("redo: stack empty\n");
         }
 
         ImGui::End();

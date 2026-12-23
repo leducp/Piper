@@ -56,6 +56,8 @@ namespace piper::studio
         // In the active profile, as of the last rebuild(): nodes and labels
         // feeding something observed, disabled nodes, and nodes with no
         // declared stage. Others are idle.
+        // Nodes the studio reads itself count as observed from the next rebuild().
+        void set_probed_nodes(std::vector<NodeId> nodes) { probed_ = std::move(nodes); }
         bool observed(NodeId id) const { return observed_.count(id) > 0; }
         bool disabled(NodeId id) const { return disabled_.count(id) > 0; }
         bool unscheduled(NodeId id) const { return unscheduled_.count(id) > 0; }
@@ -124,6 +126,7 @@ namespace piper::studio
         uint64_t                                              next_pin_id_{1};
         std::string                                           current_stage_;
         std::string                                           active_profile_;
+        std::vector<NodeId>                                   probed_;
         std::unordered_set<NodeId>                            observed_;
         std::unordered_set<NodeId>                            disabled_;
         std::unordered_set<NodeId>                            unscheduled_;

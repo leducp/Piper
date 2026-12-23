@@ -337,6 +337,24 @@ namespace piper::canvas
         return link_bezier(*a, *b, style_.link_bezier_strength * transform_.zoom);
     }
 
+    PinId Editor::dragged_output() const
+    {
+        if (not connecting_ or connect_from_kind_ != PinKind::Output)
+        {
+            return invalid_pin_id;
+        }
+        return connect_from_pin_id_;
+    }
+
+    void Editor::set_links_selectable(bool on)
+    {
+        links_selectable_ = on;
+        if (not on)
+        {
+            selected_link_ = invalid_link_id;
+        }
+    }
+
     LinkId Editor::hit_test_link_at(ImVec2 mouse_screen, float tolerance) const
     {
         LinkId best = invalid_link_id;
@@ -614,6 +632,7 @@ namespace piper::canvas
             ImGuiButtonFlags_MouseButtonRight  |
             ImGuiButtonFlags_MouseButtonMiddle);
         bool const hovered = ImGui::IsItemHovered();
+        hovered_ = hovered;
 
         bool selection_changed = false;
 
@@ -636,6 +655,7 @@ namespace piper::canvas
         }
 
         last_hovered_node_ = NodeId{};
+        last_hovered_link_ = invalid_link_id;
         if (hovered)
         {
             auto const hit = hit_test_node(nodes, cursor_canvas, layout_);
@@ -643,92 +663,9 @@ namespace piper::canvas
             {
                 last_hovered_node_ = *hit;
             }
-            if (ImGui::IsKeyPressed(ImGuiKey_Delete, false)
-                or ImGui::IsKeyPressed(ImGuiKey_Backspace, false))
+            else if (not hit_test_pin(nodes, cursor_canvas, layout_, pin_hit_radius()).has_value())
             {
-                if (selected_link_ != invalid_link_id)
-                {
-                    EventPayload ev{};
-                    ev.kind = Event::LinkDeleted;
-                    ev.link = selected_link_;
-                    pending_events_.push_back(ev);
-                    selected_link_ = invalid_link_id;
-                }
-                else if (not selection_.empty())
-                {
-                    for (NodeId const id : selection_.ids())
-                    {
-                        EventPayload ev{};
-                        ev.kind = Event::NodeDeleted;
-                        ev.node = id;
-                        pending_events_.push_back(ev);
-                    }
-                    if (selection_.clear())
-                    {
-                        selection_changed = true;
-                    }
-                }
-            }
-            if (io.KeyCtrl and ImGui::IsKeyPressed(ImGuiKey_C, false))
-            {
-                EventPayload ev{};
-                ev.kind      = Event::CopyRequested;
-                {
-                    auto const ids = selection_.ids();
-                    ev.selection.assign(ids.begin(), ids.end());
-                }
-                pending_events_.push_back(ev);
-            }
-            if (io.KeyCtrl and ImGui::IsKeyPressed(ImGuiKey_V, false))
-            {
-                EventPayload ev{};
-                ev.kind = Event::PasteRequested;
-                ev.pos  = cursor_canvas;
-                pending_events_.push_back(ev);
-            }
-            if (io.KeyCtrl and ImGui::IsKeyPressed(ImGuiKey_X, false))
-            {
-                EventPayload ev{};
-                ev.kind      = Event::CutRequested;
-                {
-                    auto const ids = selection_.ids();
-                    ev.selection.assign(ids.begin(), ids.end());
-                }
-                pending_events_.push_back(ev);
-            }
-            if (io.KeyCtrl and ImGui::IsKeyPressed(ImGuiKey_D, false))
-            {
-                EventPayload ev{};
-                ev.kind      = Event::DuplicateRequested;
-                {
-                    auto const ids = selection_.ids();
-                    ev.selection.assign(ids.begin(), ids.end());
-                }
-                ev.pos       = cursor_canvas;
-                pending_events_.push_back(ev);
-            }
-            if (not io.KeyCtrl and ImGui::IsKeyPressed(ImGuiKey_F, false))
-            {
-                zoom_to_fit(selection_.ids());
-            }
-            if (io.KeyCtrl and ImGui::IsKeyPressed(ImGuiKey_Z, false))
-            {
-                EventPayload ev{};
-                if (io.KeyShift)
-                {
-                    ev.kind = Event::RedoRequested;
-                }
-                else
-                {
-                    ev.kind = Event::UndoRequested;
-                }
-                pending_events_.push_back(ev);
-            }
-            if (io.KeyCtrl and ImGui::IsKeyPressed(ImGuiKey_Y, false))
-            {
-                EventPayload ev{};
-                ev.kind = Event::RedoRequested;
-                pending_events_.push_back(ev);
+                last_hovered_link_ = hit_test_link_at(io.MousePos, 8.0f);
             }
         }
 
@@ -873,10 +810,13 @@ namespace piper::canvas
                     LinkId const link_hit = hit_test_link_at(io.MousePos, 8.0f);
                     if (link_hit != invalid_link_id)
                     {
-                        selected_link_ = link_hit;
-                        if (selection_.clear())
+                        if (links_selectable_)
                         {
-                            selection_changed = true;
+                            selected_link_ = link_hit;
+                            if (selection_.clear())
+                            {
+                                selection_changed = true;
+                            }
                         }
                     }
                     else if (extra_hit_test_ and extra_hit_test_(cursor_canvas))
@@ -1150,6 +1090,40 @@ namespace piper::canvas
         return drained_events_;
     }
 
+    void Editor::request(Event kind)
+    {
+        EventPayload ev{};
+        ev.kind = kind;
+        ev.selection.assign(selection_.ids().begin(), selection_.ids().end());
+        ImVec2 at{ last_origin_.x + last_size_.x * 0.5f, last_origin_.y + last_size_.y * 0.5f };
+        if (hovered_)
+        {
+            at = ImGui::GetIO().MousePos;
+        }
+        ev.pos = transform_.to_canvas(at, last_origin_);
+        pending_events_.push_back(ev);
+    }
+
+    void Editor::delete_selection()
+    {
+        EventPayload ev{};
+        if (selected_link_ != invalid_link_id)
+        {
+            ev.kind = Event::LinkDeleted;
+            ev.link = selected_link_;
+            pending_events_.push_back(ev);
+            selected_link_ = invalid_link_id;
+            return;
+        }
+        ev.kind = Event::NodeDeleted;
+        for (NodeId const id : selection_.ids())
+        {
+            ev.node = id;
+            pending_events_.push_back(ev);
+        }
+        set_selection({});
+    }
+
     void Editor::request_fit(std::span<NodeId const> ids)
     {
         pending_fit_ = true;
@@ -1265,38 +1239,9 @@ namespace piper::canvas
         }
     }
 
-    void Editor::scroll_to(NodeId id)
-    {
-        // Bring `id` into view if it is currently off-screen; leave
-        // the pan alone otherwise.
-        if (transform_.zoom <= 0.0f or last_size_.x <= 0.0f or last_size_.y <= 0.0f)
-        {
-            return;
-        }
-        for (auto const& n : source_.nodes())
-        {
-            if (n.id != id)
-            {
-                continue;
-            }
-            Aabb const aabb = node_aabb(n, layout_);
-            // Current viewport in canvas space.
-            float const v_min_x = transform_.pan.x;
-            float const v_min_y = transform_.pan.y;
-            float const v_max_x = v_min_x + last_size_.x / transform_.zoom;
-            float const v_max_y = v_min_y + last_size_.y / transform_.zoom;
-            bool const onscreen = aabb.min.x >= v_min_x and aabb.max.x <= v_max_x
-                              and aabb.min.y >= v_min_y and aabb.max.y <= v_max_y;
-            if (not onscreen)
-            {
-                center_on(id);
-            }
-            return;
-        }
-    }
-
     void Editor::set_selection(std::span<NodeId const> ids)
     {
+        selected_link_ = invalid_link_id;
         if (selection_.set(ids))
         {
             EventPayload ev{};

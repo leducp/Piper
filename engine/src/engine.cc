@@ -785,4 +785,19 @@ namespace piper::engine
         }
         return it->second;
     }
+
+    OutputSlot const* Engine::find_output(piper::NodeId id, std::string_view pin) const
+    {
+        auto const block = blocks_.find(id);
+        if (block == blocks_.end())
+        {
+            return nullptr;
+        }
+        auto const slot = block->second.output_slots.find(pin);
+        if (slot == block->second.output_slots.end())
+        {
+            return nullptr;
+        }
+        return &slot->second;
+    }
 }

@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+#include <imgui.h>
+
 #include "piper/app/scope_capture.h"
 #include "piper/diagnostic.h"
 
@@ -34,7 +36,9 @@ namespace piper::studio::scope
 
     struct Channel
     {
-        std::string name;
+        Signal      signal;
+        // Index into the theme's channel colours, kept for the channel's life.
+        std::size_t colour{0};
         bool        on{true};
         Scale       scale;
         // Off once the scale is set by hand or by Auto-set.
@@ -68,23 +72,29 @@ namespace piper::studio::scope
         std::array<double, 2> level_cursors{ 1.0, -1.0 };
         // Capture revision of the stopped picture last ranged.
         uint64_t             ranged{0};
-        // One reader per capture channel, valid until the next engine build.
-        std::vector<std::function<double()>> readers;
-        std::vector<double>                  values;
+        // Id of the channel a middle press started on; it closes on release over the same channel.
+        std::string          middle_press;
+        // Valid until the next engine build.
+        Readers              readers;
+        std::vector<double>  values;
     };
 
     using Log = std::function<void(Diagnostic::Severity, std::string)>;
 
-    // Keeps the channel list in step with the graph's named outputs, settings kept by name.
-    void sync_channels(Scope& scope, std::vector<std::string> const& outputs);
+    // Keeps the channel list in step with these signals; settings are kept by id.
+    void sync_channels(Scope& scope, std::vector<Signal> const& signals);
     // Samples every reader for one base tick.
     void record(Scope& scope, double time, uint64_t fired);
+    ImU32 channel_colour(Channel const& channel);
+    // Lowest colour index none of `taken` uses.
+    std::size_t free_colour(std::vector<Channel> const& taken);
     // Fits every channel's scale once, and the timebase of a live picture. A
     // stopped picture keeps its samples and its time view.
     void auto_set(Scope& scope, Window const& shown, Log const& log);
     // Toolbar, screen and channel list in the current ImGui window; needs an
     // ImPlot context. `acquiring` while the engine runs and feeds record().
-    void draw(Scope& scope, std::vector<std::string> const& stages, bool acquiring, Log const& log);
+    // Returns the id of the channel middle-clicked to close, if any.
+    std::string draw(Scope& scope, std::vector<std::string> const& stages, bool acquiring, Log const& log);
 }
 
 #endif

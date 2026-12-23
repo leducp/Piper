@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <utility>
@@ -100,8 +101,13 @@ namespace piper::canvas
         void   center_on(ImVec2 const& canvas_pos);
         // Zooms by `steps` wheel notches, keeping `canvas_pos` at its screen position.
         void   zoom_around(ImVec2 const& canvas_pos, float steps);
-        void   scroll_to(NodeId id);
         void   set_selection(std::span<NodeId const> ids);
+        // Queues a CopyRequested, CutRequested, DuplicateRequested or PasteRequested
+        // event; a paste lands at the mouse when it is over the canvas, else mid-view.
+        // The canvas reads no key itself: hosts bind these.
+        void   request(Event kind);
+        // Queues the deletion of the selected link, else of the selected nodes.
+        void   delete_selection();
         std::span<NodeId const> selection_ids() const { return selection_.ids(); }
         ImVec2 screen_to_canvas(ImVec2 const& screen) const;
         ImVec2 canvas_to_screen(ImVec2 const& canvas) const;
@@ -131,11 +137,18 @@ namespace piper::canvas
         float  zoom() const               { return transform_.zoom; }
         // Node currently under the cursor (last draw); invalid when none.
         NodeId hovered_node() const       { return last_hovered_node_; }
+        // Link under the cursor when no node or pin is (last draw); invalid when none.
+        LinkId hovered_link() const       { return last_hovered_link_; }
         // Screen position of a pin as of the last draw, drag offset included.
         std::optional<ImVec2> pin_screen_pos(PinId id) const;
         // Screen curve of a link as of the last draw; nullopt when an end is unknown.
         std::optional<BezierPoints> link_curve(Link const& link) const;
+        // Output pin a drag-to-connect started from; invalid when none.
+        PinId  dragged_output() const;
         LinkId selected_link() const      { return selected_link_; }
+        // When off, a click on a link leaves it to the host and
+        // delete_selection() never removes a link. On by default.
+        void   set_links_selectable(bool on);
         // Pin under the cursor when the context menu was opened;
         // invalid when the right-click did not land on a pin. Hosts
         // query it inside their context-menu callback.
@@ -232,13 +245,16 @@ namespace piper::canvas
         bool                pending_fit_{false};
         std::vector<NodeId> pending_fit_ids_;
 
+        bool                hovered_{false};
         // Node under the cursor at the end of the last draw().
         NodeId              last_hovered_node_{};
+        LinkId              last_hovered_link_{};
 
         // Currently selected link, if any. Cleared when the user clicks
-        // on a node, pin, or empty canvas; cleared by Delete after the
-        // LinkDeleted event has been queued.
+        // on a node, pin, or empty canvas; cleared by delete_selection()
+        // after the LinkDeleted event has been queued.
         LinkId              selected_link_{};
+        bool                links_selectable_{true};
     };
 }
 

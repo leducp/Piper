@@ -95,8 +95,9 @@ for (auto const& ev : editor.consume_events())
 | Left-click + drag on empty     | Box-select (shift extends)                |
 | Left-drag on pin               | Drag-to-connect; ghost colored by `Connect`|
 | Right-click                    | `ContextMenuRequested` + popup callback   |
-| `Delete` / `Backspace`         | `NodeDeleted` per selected node           |
-| `Ctrl+C` / `Ctrl+V`            | `CopyRequested` / `PasteRequested`        |
+
+The canvas reads no key: the host binds its own to `Editor::request()`,
+`delete_selection()` and `zoom_to_fit()`.
 
 ## Events
 
@@ -110,8 +111,8 @@ for (auto const& ev : editor.consume_events())
 | `LinkDeleted`          | `link`                                         |
 | `SelectionChanged`     | `selection`                                    |
 | `ContextMenuRequested` | `node` (or `invalid_node_id`), `pos`           |
-| `CopyRequested`        | `selection`                                    |
-| `PasteRequested`       | `pos` (cursor in canvas-space)                 |
+| `CopyRequested`, `CutRequested`, `DuplicateRequested` | `selection`     |
+| `PasteRequested`       | `pos` (canvas-space: the cursor, else mid-view) |
 
 ## Hooks
 

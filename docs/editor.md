@@ -4,8 +4,10 @@ Use the [PID demo](index.md#open-the-pid-demo) for these exercises. Choose
 **File → Save As...** and work in a copy so you can return to the bundled
 example later. Press **F** with the canvas focused to fit the graph. Use the
 toolbar's **stage:** dropdown, or `Alt+Left` / `Alt+Right`, to highlight one
-stage at a time, and select **(all)** to see the whole pipeline. **Cycle every
-2 s** steps through the stages; it only changes the display.
+stage at a time, and select **(all)** to see the whole pipeline. **Cycle
+stages every 2 s** steps through them; it only changes the display. When a
+narrow window has no room for them, profile and stage move to the toolbar's
+**...** menu.
 
 ## Pick a workspace
 
@@ -59,8 +61,8 @@ its outputs hold their last value. You can always set a disabled node back.
 ## See what a profile leaves idle
 
 The canvas follows the active profile. A disabled node carries an `off` tag.
-A node whose output reaches no named external output and no probe node, in
-that profile, carries an `idle` tag: it still runs, but nothing observed
+A node whose output reaches no named external output, probe node or probed
+wire, in that profile, carries an `idle` tag: it still runs, but nothing observed
 depends on it. A node with no declared stage never runs: it is `idle` too, and
 nothing it feeds counts as observed through it. Tagged nodes fade, and wires that
 carry nothing observed turn grey. Zoomed out, only the fading shows.
@@ -83,11 +85,11 @@ so it reads the value of the previous tick; hover the tag to see on which
 stages. A pin set to run on other stages than its
 node shows a chip in those stages' colours; hover it to list them.
 
-The mini-map in the bottom-right corner shows the whole graph with the view
-as a rectangle: click to jump, drag the rectangle to pan, and use the wheel
-over it to zoom. Rings mark the selection and the nodes with problems. It
-fades while the whole graph fits the view; press `M` over the canvas to hide
-or show it.
+The mini-map in the bottom-right corner shows the whole graph with the view as
+a rectangle: click to jump, drag the rectangle to pan, and use the wheel over
+it to zoom. Rings mark the selection and the nodes with problems; a dot marks
+a node on the scope, in its channel's colour. It fades while the whole graph
+fits the view; press `M` over the canvas to hide or show it.
 
 ## Add an output probe
 
@@ -117,26 +119,39 @@ In **Edit**, each error also gets a one-line callout in free space next to
 its node; hover it for the full text. **Fix** works when the fix is
 unambiguous, for example naming an unnamed external output after its node;
 fixes undo with **Ctrl+Z**. Otherwise **Fix** is greyed and its tooltip says
-what to do, such as connecting a wire to an unwired input. `x` dismisses the
-callout until the problem's text changes. Warnings show as a `!` on the node,
-with the text on hover; click it to show the node's problems as callouts.
-Callouts never cover a node, the mini-map or the legend: when there is no
-room, the `!` gets a ring instead, and clicking it opens the full text and its
-fixes. Zoom in or pan to make room. Info appears in **Check** only.
+what to do, such as connecting a wire to an unwired input. The same **Fix**
+sits on the problem's row in **Check**. `x` dismisses the callout until the
+problem's text changes. Warnings show as a `!` on the node, with the text on
+hover; click it to show the node's problems as callouts. Callouts never cover
+a node, the mini-map or the legend: when there is no room, the `!` gets a ring
+instead, and clicking it opens the full text and its fixes. Zoom in or pan to
+make room. Info appears in **Check** only.
 
 **Log**, next to **Problems**, lists the messages of the session: saves,
 loads with every message of the loader, engine build failures. What the
-loader dropped or repaired, such as a duplicate id, is listed there only. The end of the status bar repeats the latest
-warning or error; click it to open the log.
+loader dropped or repaired, such as a duplicate id, is listed there only. The
+end of the status bar repeats the latest warning or error, if there is one;
+click it to open the log.
 
 A control that cannot act is greyed rather than hidden. Hover it to read
 why, for example **Delete** on the default profile or **Align** with a
 single node selected.
 
+## Find any command
+
+Press **Ctrl+K** for the command palette. It lists every action with its
+shortcut: workspaces, run and stop, files, edit and align, view toggles,
+stages, profiles, `Probe pid.out` for every output pin, `go to` every node and
+`add node` for every type. Type to filter, for example `probe pid`; the arrows
+move the highlight and **Enter** in the search field runs it. **Esc** closes
+the palette. **Ctrl+F** opens it on the nodes only. An action that cannot run right now is greyed with its reason,
+as in the menus.
+
 ## Read the scope
 
 In **Run**, the scope under the canvas shows every named external output as
-a channel. It samples every base tick, keeps 20 s of history, and draws each
+a channel. The **Inputs** column beside it resizes with its splitter and
+collapses with its arrow; on a narrow window it sits above the scope. It samples every base tick, keeps 20 s of history, and draws each
 pixel column as the min/max of its samples, so a one-tick spike shows.
 
 1. Start the PID demo and move `command` in **Live**. In **Scan** the trace is
@@ -164,6 +179,16 @@ pixel column as the min/max of its samples, so a one-tick spike shows.
    In **Scan**, Δt is between the times under the cursors, across the sweep.
    The channel list gives min, max, pk-pk, mean, RMS and frequency over the
    screen.
+
+To look at any other signal, probe its wire: in **Run**, hover a wire and
+the cursor becomes a probe tip with the live value, for example
+`pid.out = 0.4213`. Click to add it to the scope as a channel; the wire gets
+a clip with the channel's number and colour. Dragging an output pin onto the
+scope does the same. Probes add nothing to the pipeline: click a clip, or
+middle-click the channel's tag or row in the scope, to remove one. The studio
+remembers the probes of each pipeline file between sessions. A probe pauses
+while its pin is gone: undoing the delete brings it back, saving the file
+drops it.
 
 Each channel has a scale in units per division and an offset in divisions.
 **auto range** follows the signal calmly: it grows at once and shrinks only
@@ -197,20 +222,14 @@ and is not saved in the pipeline file.
 | right-click on node          | per-node menu (Set stage, Set mode)   |
 | right-click on empty canvas  | Add node menu                         |
 | `Escape` over the scope      | reset its view                        |
+| hover / click a wire (Run)   | probe tip and live value / probe it   |
+| drag an output pin to scope  | probe it                              |
+| click a probe clip           | remove the probe                      |
+| middle-click a scope channel | remove that probe (tag or list row)   |
 
-| Chord                       | Action                                    |
-|---                          |---                                        |
-| `Delete` / `Backspace`      | delete selected node(s)                   |
-| `Ctrl+C` / `Ctrl+V`         | copy / paste selection (preserves cluster |
-|                             | shape relative to the cursor)             |
-| `Ctrl+Z` / `Ctrl+Shift+Z`   | undo / redo                               |
-| `Ctrl+S`                    | save (asks for a path if none)            |
-| `Ctrl+Q`                    | quit                                      |
-| `F1` / `F2` / `F3`          | Edit / Run / Check workspace              |
-| `Ctrl+B`                    | toggle the inspector (Edit, Run)          |
-| `Ctrl+G`                    | toggle snap-to-grid                       |
-| `M` (canvas hovered)        | toggle the mini-map                       |
-| `Alt+Left` / `Alt+Right`    | previous / next stage                     |
+**Help → Shortcuts...** lists every key; menus and the command palette show
+them too. The edit keys (undo, copy, paste, delete...), `F` and `M` act while the
+mouse is over the canvas; `Ctrl+V` pastes at the mouse.
 
 When you need an operation beyond the available node types,
 [write a custom step](custom_step.md).

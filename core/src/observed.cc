@@ -41,7 +41,8 @@ namespace piper
     }
 
     std::unordered_set<NodeId> observed_nodes(Graph const& graph, NodeRegistry const& reg,
-                                              Profile const* profile)
+                                              Profile const* profile,
+                                              std::vector<NodeId> const& read)
     {
         std::unordered_map<NodeId, std::vector<NodeId>> sources;
         for (auto const& link : graph.links())
@@ -91,6 +92,10 @@ namespace piper
             {
                 visit(node.id);
             }
+        }
+        for (NodeId id : read)
+        {
+            visit(id);
         }
         while (not pending.empty())
         {
