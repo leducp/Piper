@@ -210,8 +210,8 @@ drawn at random within M ticks of its nominal time, to try a pipeline against
 a jittery producer. `Step::now()` returns the live time, which advances one
 base tick per tick. Changing a stage's timing moves its next run to one new
 period after the last one. When the studio cannot keep up with the base tick,
-the status bar shows the rate it reaches. Stage timing belongs to the studio
-and is not saved in the pipeline file.
+the status bar shows the rate it reaches. Stage timing belongs to the studio,
+which remembers it for each pipeline file; it is not saved in the file.
 
 Steps such as `sin_wave` or `pid` advance by their `dt` member when `dt_in` is
 not wired. A warning says when `dt`, in the active profile, is not the period

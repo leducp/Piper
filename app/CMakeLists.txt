@@ -64,6 +64,7 @@ add_executable(piper_editor
     ${CMAKE_CURRENT_SOURCE_DIR}/canvas_adapter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/canvas_overlay.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/document.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/file_settings.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/live_engine.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/live_timeline.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/load_diagnostics.cc

@@ -69,4 +69,39 @@ namespace piper_settings_test
         EXPECT_EQ(loaded.probes->at("/a").count("p"), 0u);
         EXPECT_EQ(loaded.probes->at("/a").at("q"), Pins{ "2:out" });
     }
+
+    TEST_F(SettingsFile, TimingIsKeptPerFileAndPipeline)
+    {
+        auto const save_timing = [&](std::string const& pipeline, PipelineTiming const& timing)
+        {
+            Settings s;
+            s.timing.emplace();
+            (*s.timing)["/a"][pipeline] = timing;
+            save_settings(s, path);
+        };
+        save("/a", "main", Pins{ "1:out" });
+        save_timing("main", { nanoseconds{ 500'000 }, { { "slow", { 20, 3 } } } });
+        save_timing("other", { LiveTimeline::default_tick, { { "slow", { 7, 0 } } } });
+
+        Settings const loaded = load_settings(path);
+        ASSERT_TRUE(loaded.timing.has_value());
+        PipelineTiming const& main = loaded.timing->at("/a").at("main");
+        EXPECT_EQ(main.tick, nanoseconds{ 500'000 });
+        EXPECT_EQ(main.stages.at("slow"), (StageTiming{ 20, 3 }));
+        EXPECT_EQ(loaded.timing->at("/a").at("other").tick, LiveTimeline::default_tick);
+        EXPECT_EQ(loaded.probes->at("/a").at("main"), Pins{ "1:out" });
+
+        save_timing("main", {});
+        save_timing("other", {});
+        EXPECT_TRUE(load_settings(path).timing->empty());
+    }
+
+    TEST_F(SettingsFile, MalformedTimingLeavesTheRest)
+    {
+        std::filesystem::create_directories(dir);
+        std::ofstream{ path } << R"({"probes": {"/a": {"p": ["1:out"]}}, "timing": {"/a": {"p": {"stages": 3}}}})";
+        Settings const loaded = load_settings(path);
+        EXPECT_FALSE(loaded.timing.has_value());
+        EXPECT_EQ(loaded.probes->at("/a").at("p"), Pins{ "1:out" });
+    }
 }

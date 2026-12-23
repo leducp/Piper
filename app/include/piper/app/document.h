@@ -165,7 +165,7 @@ namespace piper::studio
         // Input values keyed by external name. Kept across stops and
         // rebuilds, and written to the engine before each frame's ticks.
         std::unordered_map<std::string, LiveInputValue> live_input;
-        // Base tick, stage timings (not saved in the file) and the
+        // Base tick, stage timings (kept in the studio settings) and the
         // engine's clock.
         LiveTimeline                               live_timeline;
     };
