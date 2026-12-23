@@ -214,9 +214,10 @@ namespace piper::studio
         void refresh_probes(Document& doc);
         // Recomputes what is observed on the canvas after the probes changed.
         void observe_probes(Document& doc);
-        // Per pipeline file, in the studio settings.
+        // Per pipeline file, in the studio settings (file_settings.cc).
         void save_probes(Document const& doc);
-        void restore_probes(Document& doc);
+        void save_timing(Document const& doc);
+        void restore_file_settings(Document& doc);
         void draw_live_inputs(Document& doc);
         void draw_live_dock(Document& doc, ImVec2 size);
         void draw_scope(Document& doc);

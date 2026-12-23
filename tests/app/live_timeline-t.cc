@@ -260,3 +260,18 @@ TEST(LiveTimeline, PauseHoldsTimeAndStepsOneTick)
     EXPECT_EQ(timeline.due_ticks(20s + 2ms), 1u);
     EXPECT_FALSE(timeline.lagging_hz().has_value());
 }
+
+TEST(LiveTimeline, ListsTheTimingsSetAndClampsTheTick)
+{
+    LiveTimeline timeline{ 1 };
+    timeline.set_timing("slow", StageTiming{ 20, 3 });
+    timeline.set_timing("control", StageTiming{ 5, 0 });
+    timeline.set_timing("control", StageTiming{});
+    std::map<std::string, StageTiming> const expected{ { "slow", StageTiming{ 20, 3 } } };
+    EXPECT_EQ(timeline.timings(), expected);
+
+    timeline.set_tick_period(1ns, 0ns);
+    EXPECT_EQ(timeline.tick_period(), LiveTimeline::min_tick);
+    timeline.set_tick_period(1min, 0ns);
+    EXPECT_EQ(timeline.tick_period(), LiveTimeline::max_tick);
+}

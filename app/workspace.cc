@@ -857,7 +857,7 @@ namespace piper::studio
         ImGui::Separator();
         draw_stage_timing(doc);
         ImGui::Spacing();
-        ui::note("Timing is a studio setting, not saved in the file.");
+        ui::note("Timing is a studio setting: remembered for this file, not saved in it.");
         ImGui::Spacing();
         if (ImGui::CollapsingHeader("Edit stages"))
         {

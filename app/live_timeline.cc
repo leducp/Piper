@@ -21,7 +21,7 @@ namespace piper::studio
 
     void LiveTimeline::set_tick_period(nanoseconds period, nanoseconds wall)
     {
-        period_ = std::max(period, nanoseconds{ 1 });
+        period_ = std::clamp(period, min_tick, max_tick);
         resume(wall);
     }
 
@@ -33,6 +33,19 @@ namespace piper::studio
             return StageTiming{};
         }
         return it->second.timing;
+    }
+
+    std::map<std::string, StageTiming> LiveTimeline::timings() const
+    {
+        std::map<std::string, StageTiming> all;
+        for (auto const& [name, s] : stages_)
+        {
+            if (s.timing != StageTiming{})
+            {
+                all.emplace(name, s.timing);
+            }
+        }
+        return all;
     }
 
     void LiveTimeline::set_timing(std::string_view name, StageTiming timing)

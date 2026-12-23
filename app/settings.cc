@@ -41,6 +41,65 @@ namespace piper::studio
         return canonical.string();
     }
 
+    void to_json(nlohmann::json& json, StageTiming const& timing)
+    {
+        json = { { "period", timing.period }, { "jitter", timing.jitter } };
+    }
+
+    void from_json(nlohmann::json const& json, StageTiming& timing)
+    {
+        json.at("period").get_to(timing.period);
+        json.at("jitter").get_to(timing.jitter);
+    }
+
+    void to_json(nlohmann::json& json, PipelineTiming const& timing)
+    {
+        json = nlohmann::json::object();
+        if (timing.tick != LiveTimeline::default_tick)
+        {
+            json["tick_ns"] = timing.tick.count();
+        }
+        if (not timing.stages.empty())
+        {
+            json["stages"] = timing.stages;
+        }
+    }
+
+    void from_json(nlohmann::json const& json, PipelineTiming& timing)
+    {
+        timing.tick   = nanoseconds{ json.value("tick_ns", timing.tick.count()) };
+        timing.stages = json.value("stages", timing.stages);
+    }
+
+    template<typename T>
+    void merge_pipelines(nlohmann::json& all, PerPipeline<T> const& files)
+    {
+        if (not all.is_object())
+        {
+            all = nlohmann::json::object();
+        }
+        for (auto const& [file, pipelines] : files)
+        {
+            nlohmann::json& saved = all[file];
+            if (not saved.is_object())
+            {
+                saved = nlohmann::json::object();
+            }
+            for (auto const& [pipeline, value] : pipelines)
+            {
+                saved[pipeline] = value;
+                if (saved[pipeline].empty())
+                {
+                    saved.erase(pipeline);
+                }
+            }
+            if (saved.empty())
+            {
+                all.erase(file);
+            }
+        }
+    }
+
     Settings load_settings(std::string const& path)
     {
         Settings out;
@@ -96,7 +155,7 @@ namespace piper::studio
             }
             if (auto it = doc.find("probes"); it != doc.end() and it->is_object())
             {
-                std::map<std::string, Settings::PipelineProbes> probes;
+                PerPipeline<std::vector<std::string>> probes;
                 for (auto const& [file, pipelines] : it->items())
                 {
                     if (not pipelines.is_object())
@@ -119,6 +178,10 @@ namespace piper::studio
                     }
                 }
                 out.probes = std::move(probes);
+            }
+            if (auto it = doc.find("timing"); it != doc.end())
+            {
+                out.timing = it->get<PerPipeline<PipelineTiming>>();
             }
         }
         catch (std::exception const& e)
@@ -183,30 +246,11 @@ namespace piper::studio
         }
         if (s.probes.has_value())
         {
-            if (not doc.contains("probes") or not doc["probes"].is_object())
-            {
-                doc["probes"] = nlohmann::json::object();
-            }
-            for (auto const& [file, pipelines] : *s.probes)
-            {
-                nlohmann::json& saved = doc["probes"][file];
-                if (not saved.is_object())
-                {
-                    saved = nlohmann::json::object();
-                }
-                for (auto const& [pipeline, pins] : pipelines)
-                {
-                    saved[pipeline] = pins;
-                    if (pins.empty())
-                    {
-                        saved.erase(pipeline);
-                    }
-                }
-                if (saved.empty())
-                {
-                    doc["probes"].erase(file);
-                }
-            }
+            merge_pipelines(doc["probes"], *s.probes);
+        }
+        if (s.timing.has_value())
+        {
+            merge_pipelines(doc["timing"], *s.timing);
         }
 
         std::string const tmp = path + ".tmp";

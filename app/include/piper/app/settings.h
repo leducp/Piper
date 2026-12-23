@@ -6,8 +6,22 @@
 #include <string>
 #include <vector>
 
+#include "piper/app/live_timeline.h"
+
 namespace piper::studio
 {
+    // By file (settings_file_key), then by pipeline name. Saving replaces only
+    // the pipelines listed; an empty value removes one.
+    template<typename T>
+    using PerPipeline = std::map<std::string, std::map<std::string, T>>;
+
+    // Default values are not stored.
+    struct PipelineTiming
+    {
+        nanoseconds                        tick{LiveTimeline::default_tick};
+        std::map<std::string, StageTiming> stages;
+    };
+
     struct Settings
     {
         std::optional<std::string>              font_path;
@@ -18,10 +32,9 @@ namespace piper::studio
         std::optional<int>                      window_h;
         // Recent files MRU. Most-recent first; capped at ~10 by callers.
         std::optional<std::vector<std::string>> recent_files;
-        // Probed pins by file (settings_file_key), then by pipeline name.
-        // Saving replaces only the pipelines listed; an empty list removes one.
-        using PipelineProbes = std::map<std::string, std::vector<std::string>>;
-        std::optional<std::map<std::string, PipelineProbes>> probes;
+        // Probed pins.
+        std::optional<PerPipeline<std::vector<std::string>>> probes;
+        std::optional<PerPipeline<PipelineTiming>>           timing;
     };
 
     // One key per file, however its path was written.

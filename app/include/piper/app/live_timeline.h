@@ -36,12 +36,17 @@ namespace piper::studio
         LiveTimeline(uint32_t seed);
 
         static constexpr nanoseconds max_catch_up{ 100'000'000 };
+        static constexpr nanoseconds default_tick{ 1'000'000 };
+        static constexpr nanoseconds min_tick{ 100'000 };
+        static constexpr nanoseconds max_tick{ 100'000'000 };
 
         nanoseconds tick_period() const { return period_; }
-        // Takes effect from `wall` without moving time().
+        // Clamped to [min_tick, max_tick]; takes effect from `wall` without moving time().
         void set_tick_period(nanoseconds period, nanoseconds wall);
 
         StageTiming timing(std::string_view stage) const;
+        // The stages that do not simply run on every tick.
+        std::map<std::string, StageTiming> timings() const;
         // The next run moves to one new period after the last one.
         void set_timing(std::string_view stage, StageTiming timing);
 
@@ -88,7 +93,7 @@ namespace piper::studio
 
         std::map<std::string, Stage, std::less<>> stages_;
         std::mt19937 rng_;
-        nanoseconds  period_{ 1'000'000 };
+        nanoseconds  period_{ default_tick };
         nanoseconds  anchor_wall_{ 0 };
         nanoseconds  anchor_time_{ 0 };
         uint64_t     anchor_tick_{ 0 };

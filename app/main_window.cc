@@ -980,7 +980,7 @@ namespace piper::studio
             target->adapter.set_active_profile(target->active_profile);
             target->adapter.rebuild();
             target->editor.request_fit();
-            restore_probes(*target);
+            restore_file_settings(*target);
 
             std::string source = path;
             if (not target->pipeline_name.empty())
@@ -1472,53 +1472,6 @@ namespace piper::studio
         doc.adapter.rebuild();
     }
 
-    void MainWindow::save_probes(Document const& doc)
-    {
-        if (doc.loaded_path.empty())
-        {
-            return;
-        }
-        std::vector<std::string> pins;
-        for (Probes::Entry const& entry : doc.probes.entries())
-        {
-            pins.push_back(probe_text(entry.probe));
-        }
-        Settings s;
-        s.probes.emplace();
-        (*s.probes)[settings_file_key(doc.loaded_path)][doc.pipeline_name] = std::move(pins);
-        save_settings(s);
-    }
-
-    void MainWindow::restore_probes(Document& doc)
-    {
-        doc.probes = Probes{};
-        observe_probes(doc);
-        Settings const settings = load_settings();
-        if (not settings.probes.has_value())
-        {
-            return;
-        }
-        auto const file = settings.probes->find(settings_file_key(doc.loaded_path));
-        if (file == settings.probes->end())
-        {
-            return;
-        }
-        auto const it = file->second.find(doc.pipeline_name);
-        if (it == file->second.end())
-        {
-            return;
-        }
-        for (std::string const& text : it->second)
-        {
-            std::optional<Probe> const probe = probe_from_text(text);
-            if (not probe.has_value() or not doc.probes.add(doc.graph, *probe))
-            {
-                log(Diagnostic::Severity::Info, "Dropped a saved probe that no longer matches an output: " + text);
-            }
-        }
-        observe_probes(doc);
-    }
-
     void MainWindow::remove_probe(Document& doc, Probe const& probe)
     {
         Probes::Entry const* entry = doc.probes.find(probe);
@@ -1648,13 +1601,15 @@ namespace piper::studio
         ui::row("base tick");
         float period_ms = static_cast<float>(tick_s * 1000.0);
         ImGui::SetNextItemWidth(90.0f * dpi_scale_);
-        if (ImGui::DragFloat("##base_tick", &period_ms, 0.01f, 0.1f, 100.0f, "%.2f ms",
+        if (ImGui::DragFloat("##base_tick", &period_ms, 0.01f, float(to_seconds(LiveTimeline::min_tick) * 1000.0),
+                             float(to_seconds(LiveTimeline::max_tick) * 1000.0), "%.2f ms",
                              ImGuiSliderFlags_AlwaysClamp))
         {
             timeline.set_tick_period(
                 nanoseconds{ std::llround(static_cast<double>(period_ms) * 1.0e6) }, wall_now());
             doc.lint_dirty = true;
         }
+        bool edited = ImGui::IsItemDeactivatedAfterEdit();
         ImGui::SetItemTooltip("Base tick of the live run, paced on the wall clock.\n"
                               "Step::now() advances by one base tick per tick; the dt\n"
                               "member of time-stepped nodes is not tied to it.");
@@ -1687,12 +1642,14 @@ namespace piper::studio
             ui::row("every");
             ImGui::SetNextItemWidth(field_w);
             changed |= ImGui::InputInt("##every", &timing.period, 0, 0);
+            edited |= ImGui::IsItemDeactivatedAfterEdit();
             ImGui::SetItemTooltip("Base ticks between two runs");
             ImGui::SameLine();
             ui::muted("+/-");
             ImGui::SameLine();
             ImGui::SetNextItemWidth(field_w);
             changed |= ImGui::InputInt("##jitter", &timing.jitter, 0, 0);
+            edited |= ImGui::IsItemDeactivatedAfterEdit();
             ImGui::SetItemTooltip("Each run is drawn within this many base ticks of its nominal time");
             if (changed)
             {
@@ -1721,6 +1678,10 @@ namespace piper::studio
         if (doc.graph.stages().empty())
         {
             ui::muted("(no stages)");
+        }
+        if (edited)
+        {
+            save_timing(doc);
         }
     }
 
@@ -2289,6 +2250,7 @@ namespace piper::studio
         doc.dirty       = false;
         doc.probes.prune_dormant();
         save_probes(doc);
+        save_timing(doc);
         autosave_remove(doc);
         touch_recent_file(path);
         // Sibling tabs that contributed to the bundle also become clean
