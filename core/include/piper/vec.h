@@ -10,8 +10,7 @@ namespace piper
     // templates (Add<T>, Subtract<T>, ...) instantiate cleanly when
     // T is one of these. No multiply/divide -- vector multiplication
     // is ambiguous (Hadamard / dot / cross / scalar) and forcing one
-    // here would make the wrong choice for most callers; compose via
-    // split_vec / make_vec if you need it.
+    // here would make the wrong choice for most callers.
     template<typename T>
     struct Vec2
     {

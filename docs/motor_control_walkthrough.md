@@ -1,21 +1,7 @@
 # Motor-control walkthrough
 
-This walkthrough opens `examples/motor_control_dual_jacobian/motor_control_dual_jacobian.piper`
-in the editor and takes you through the moving parts: nodes, links,
-stages, modes, and the per-pin Bus pattern that lets one node span
-multiple stages.
-
-The graph is regenerable from C++:
-
-```
-./build/tests/fixtures/piper_build_motor_dual_jacobian examples/motor_control_dual_jacobian/motor_control_dual_jacobian.piper
-```
-
-For an end-to-end engine run with a CSV/plot tail, see
-`examples/filter_demo/`, `examples/am_radio/`, or
-`examples/pid_demo/` (each has its own runner + plot script).
-
-## Dual-channel with feedback: `motor_control_dual_jacobian.piper`
+This walkthrough reads a graph whose nodes span several stages:
+`examples/motor_control_dual_jacobian/motor_control_dual_jacobian.piper`.
 
 ```
 constant<float>(target_x) ----+
@@ -23,70 +9,60 @@ constant<float>(target_x) ----+
 constant<float>(target_y) ----+                          -> motor(motor_b) -> probe<float>(pose_b)
 ```
 
-Open it:
+Two cartesian-space targets feed a 2x2 jacobian whose two outputs drive two
+motors. Each motor's measured pose comes back as feedback.
+
+It is a graph to look at. `jacobian_2x2`, `motor` and `probe` stand for the
+nodes of a real project and have no step, so **Run** is greyed. To run a
+pipeline, open the [PID demo](index.md#open-the-pid-demo).
 
 ```
 ./build/app/piper-editor examples/motor_control_dual_jacobian/motor_control_dual_jacobian.piper
 ```
 
-The pipeline encodes a small inverse-kinematics-style flow: two
-cartesian-space targets feed a 2x2 jacobian whose two outputs drive
-two motors. Each motor's measured pose comes back as feedback.
+## What to look at
 
-What to look at:
+Pick a stage in the toolbar's **stage:** dropdown, or press `Alt+Right`, to
+highlight it. **Cycle stages every 2 s**, in the same dropdown, steps through
+them.
 
-- **Two stages, two roles**. Setpoint flow lives in `control`;
-  measured pose lives in `feedback`. Switch between them via the
-  toolbar combo or right-click on empty canvas.
-- **The Bus pattern**. The `motor` node sits in the `control` stage
-  by default, but its `measured` output is tagged with a per-pin
-  override of `[feedback]`. Switch the display stage to `feedback`
-  and you'll see most of the motor body dim while the `measured`
-  pin stays bright -- and vice versa for `control`. This is how V2
-  represents a node whose pins live in different stages without
-  duplicating the node.
-- **Per-stage pipeline DAG**. Inside each stage the dataflow is
-  acyclic: `control` is purely setpoint -> jacobian -> command;
-  `feedback` is purely motor.measured -> probe. The cycle (motor's
-  `command` and `measured` belong to the same physical motor) only
-  closes when you read the graph as a whole.
+- **Three stages.** A tick runs `transmission`, then `control`, then
+  `feedback`. The jacobian is on `transmission`, the targets and the motors on
+  `control`, the probes on `feedback`.
+- **The Bus pattern.** A `motor` sits on the `control` stage, but its
+  `measured` pin is staged on `feedback`. Show `feedback`: `command` dims while
+  `measured` stays bright -- and vice versa for `control`. One node represents
+  one device, even though its pins live in different stages.
+- **Dashed wires.** The targets run after the jacobian that reads them, so
+  the jacobian gets their value from the previous tick: these two wires are
+  dashed. All the others carry the value of the current tick. See the
+  [engine execution model](architecture.md#engine-execution-model).
 
-### Try the play button
+## Tweak it
 
-Hit **play** in the toolbar (between `<` and `>`). The display
-stage cycles every 2 seconds, alternating between `control` and
-`feedback`. Useful for visualizing a multi-stage pipeline at a
-glance.
+Choose **File → Save As...** first to keep the example as it is.
 
-### Tweaking the example
+- Click `target_x` and change `value` from `1.0` to `0.5` in the
+  **Inspector**.
+- Rename `motor_a`: edit the Inspector's `name` field and press **Enter**.
+- Add a node: right-click empty canvas, **Add node**, any type. Drag from one of
+  its pins to wire it in. An input takes one wire: dropping a second one
+  on it does nothing.
+- Disable a node: right-click it, **Set mode (default) → disable (not run)**. Its
+  body fades, and the engine would skip it.
 
-Open the file, edit, save:
+## Check it
 
-- Click `target_x`, change `value` from `1.0` to `0.5`. `Ctrl+S`
-  saves over the example.
-- Add a node: right-click empty canvas -> `Add node` -> any type.
-  Drag from a pin to wire it in.
-- Rename `motor_a`. Press Enter in the inspector's `name` field.
-  The header updates immediately.
-- Toggle a node's mode: right-click the node -> `Set mode (default)
-  -> disable`. Body fades; the engine skips the node's `compute()`
-  on tick (its outputs hold their last value). See
-  `docs/architecture.md`'s "Profiles and modes" section.
-- Fan-in is allowed. Drag a second source onto an already-connected
-  input. The editor permits it; whichever producer ran most recently
-  in tick order wins (typically the later-stage one).
-
-### Lints
-
-Press `F3` to open the **Check** workspace. With the bundled example
-loaded cleanly it shows `No problems.`. Add a node and leave it
-disconnected -- the status bar count turns red and Check lists:
+Press `F3` to open the **Check** workspace. The example shows five
+infos, one per node without a step. Show the `feedback` stage, add an
+`abs<float>` node from **arithmetic** and leave it disconnected. The status bar
+count turns red, and Check adds:
 
 ```
-ERRORS
-  input 'NewNode.in' has no source
-WARNINGS
-  node 'NewNode' is disconnected
+1 error
+  input 'abs<float>.in' has no source
+1 warning
+  node 'abs<float>' is disconnected
 ```
 
-Click any problem to select and centre the affected node.
+Click a problem to select and centre its node.

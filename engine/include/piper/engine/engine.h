@@ -81,7 +81,7 @@ namespace piper::engine
         // an exception from it stops the engine until the next build().
         // Nodes whose mode is "disable" in the profile are skipped on
         // subsequent ticks; their outputs hold the value from their last
-        // compute() (zero on a fresh build). An unknown name returns
+        // compute() (their initial value on a fresh build). An unknown name returns
         // EngineError::UnknownProfile and keeps the current profile.
         std::error_code set_profile(std::string_view name);
         HashedString current_profile() const { return current_profile_; }

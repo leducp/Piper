@@ -153,7 +153,7 @@ namespace piper
 
         // Enforces "color follows name" across all same-name label
         // clusters: each cluster adopts the color of its first label
-        // by id. Empty-named labels are treated as singletons. Returns
+        // in labels(). Empty-named labels are treated as singletons. Returns
         // the number of labels whose color changed.
         std::size_t  repair_label_clusters();
 

@@ -11,22 +11,22 @@ core/        (piper)         domain layer: graph data, registry, V2 (de)serializ
                              command stack, diagnostics, theme parsing.
                              Depends on: stdlib + nlohmann_json. No GUI deps.
 
+engine/      (piper::engine) runs a graph: steps, build, tick.
+                             Depends on: piper_core only.
+
 canvas/      (piper::canvas) reusable ImGui node-editor framework.
                              Depends on: imgui only. Domain-agnostic.
                              MUST NOT link piper_core.
 
-app/         (piper-editor)  GUI application. Depends on:
-                             piper_core + piper_canvas + ImGui + GLFW
-                             + portable-file-dialogs.
+app/         (piper::studio) the piper-editor application. Depends on:
+                             piper_core + piper_engine + piper_canvas + ImGui
+                             + ImPlot + GLFW + portable-file-dialogs.
 
-py_bindings/ (piper python)  nanobind module. Depends on: piper_core only.
-                             No GUI, no ImGui.
+py_bindings/ (piper python)  nanobind module. Depends on: piper_core
+                             + piper_engine. No GUI, no ImGui.
 ```
 
-The CMake top level enforces this: only `app/` declares ImGui or GLFW
-dependencies, only `app/` and `examples/canvas_demo/` link
-`piper_canvas`, and `py_bindings/` cannot reach into GUI dependencies
-even by accident.
+With `-DBUILD_APP=OFF`, CMake looks for no GUI dependency.
 
 ## Pull-then-push rendering
 
@@ -49,9 +49,8 @@ Each frame:
    `piper::Graph` mirror into `canvas::Node` / `canvas::Link` spans
    the framework draws.
 2. **Render**: `canvas::Editor::draw()` produces ImGui draw commands
-   for the current viewport; widgets win clicks before
-   `InvisibleButton`s collect drags (PR 2.10's render-then-input
-   pattern).
+   for the current viewport, then reads the mouse: widgets drawn in a
+   node body win clicks over the canvas.
 3. **Events**: the host calls `Editor::consume_events()` and turns
    each event into a `piper::Command` pushed onto the document's
    `CommandStack`. The next frame's `pull` reflects the change.
@@ -74,8 +73,8 @@ they coalesce into one undo entry by wrapping the dispatch in
 
 `MainWindow` owns `vector<unique_ptr<Document>>`. Each `Document`
 carries its own `Graph`, `CommandStack`, `canvas::Editor`,
-`PiperCanvasGraph` adapter, selection, current stage, active profile
-profile, and load/lint diagnostics. A tab bar across the top selects
+`PiperCanvasGraph` adapter, live engine, current stage, active profile,
+and problems. A tab bar across the top selects
 the active document; only the active document's editor draws each
 frame.
 
@@ -84,10 +83,9 @@ colors, `Theme::mode_colors`), the `NodeRegistry`, and the cross-tab
 clipboard. Document addresses are stable (held via `unique_ptr`) so the editor's
 references into per-doc fields stay valid across tab insert/erase.
 
-Save semantics preserve multi-pipeline files: hitting Ctrl+S on one
-tab gathers every other tab whose `loaded_path` matches and writes
-them as one bundle. This means a file that came in as a multi-
-pipeline bundle stays multi-pipeline after a single-tab edit.
+The tabs of one file share a `PipelineFile`: its path and every pipeline as
+last saved. A save writes the open tabs as they are now and the other
+pipelines as last saved.
 
 ## File format
 
@@ -98,27 +96,21 @@ and the bundled palette.
 
 ## Validation boundary
 
-V2 is the *designer*. It owns structural validity:
+Each layer checks what it needs and trusts none of the others:
 
-- Pin type compatibility on link creation (string-tag equality, plus
-  same-node and already-connected guards).
-- Visual highlight of incompatible pins during drag.
-- Re-check link types on graph load (catches drift when a node
-  type's attribute changed since the graph was saved).
-- Schema validity on save / load.
+- **`validate_connection()`**, called by the editor for each new wire: an
+  output to an input of another node, equal type tags, and a free input.
+- **The loader**: the schema of the file, its references and its drift from
+  the registry. It keeps what it can and reports the rest
+  ([diagnostic kinds](v2_format.md#diagnostic-kinds)).
+- **The editor's lints**: what is legal but probably not meant, such as a
+  disconnected node or a `dt` that is not the period the node runs at.
+- **`Engine::build()`**: everything a run needs, including C++ types, required
+  inputs, external names, stages, cycles and profiles
+  ([build diagnostics](engine.md#build-diagnostics)).
 
-It does **not** own semantic validity. The engine consuming V2 JSON
-owns:
-
-- Within-stage execution order (topological sort).
-- Cycle detection / causality / fixed-point convergence.
-- Stage-dependent pin direction resolution (the "bus" pattern).
-- Numerical type promotion (e.g. `int -> float`).
-- Sample-rate / unit consistency.
-
-V2 does not enforce engine-level rules -- doing so would reject valid
-graphs. The engine does not enforce structural rules -- doing so
-would duplicate the editor.
+Nothing converts a value on a link or knows its unit: types that differ need a
+`cast` node.
 
 ## Engine execution model
 
@@ -300,7 +292,7 @@ from a node's mode list with a `SchemaError`.
 The engine reserves exactly one mode, `"disable"` -- nodes whose mode
 is `"disable"` in the active profile are skipped at tick time (their
 `compute()` is not called and their outputs hold their last-written
-value, zero on a fresh build). Every other mode is opaque to the
+value, or their initial value on a fresh build). Every other mode is opaque to the
 engine, which does not check declarations; the step reads
 it via `Step::current_mode()` and decides what to do. So a step that
 exposes several "computational slots" can dispatch on its mode inside
@@ -332,14 +324,14 @@ current stage as one.
 
 ## Extending Piper
 
-- **Adding a node type**: declare it in `core/src/builtin_nodes.cc`
-  (or a downstream registry). Walkthrough:
-  [Adding a node type](type_system.md#adding-a-node-type).
+- **Adding a node type**: declare it in `core/src/builtin_nodes.cc` and
+  its step in `engine/src/builtin_steps.cc`, or both in your own program:
+  [Write a custom step](custom_step.md).
 - **Adding a command**: subclass `piper::Command`, implement `apply`
-  and `revert`, expose a constructor. The pattern is consistent
-  across the existing commands in `core/include/piper/commands.h`.
-- **Adding a diagnostic**: extend `DiagnosticKind` in
-  `core/include/piper/diagnostic.h`; the loader and the editor's
-  Problems panel pick it up automatically.
+  and `revert`, expose a constructor. A command that sets one field is an
+  alias of `SetFieldCommand`; see `core/include/piper/commands/`.
+- **Adding a diagnostic**: extend `Diagnostic::Kind` in
+  `core/include/piper/diagnostic.h` and give it a severity in
+  `Diagnostic::severity()`; the editor's Problems panel then shows it.
 - **Replacing the canvas framework**: `canvas/` is reusable -- swap
   the adapter and the host can keep its `Graph` model unchanged.

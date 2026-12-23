@@ -10,8 +10,7 @@
 namespace piper::canvas
 {
     // Order-preserving set of NodeId. ids() returns a span valid until
-    // the next mutation; the framework relies on that to put a stable
-    // span into Event::selection.
+    // the next mutation.
     class Selection
     {
     public:
