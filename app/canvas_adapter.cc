@@ -1,10 +1,11 @@
-#include <algorithm>
 #include <functional>
 
 #include <imgui.h>
 
 #include "piper/app/canvas_adapter.h"
 
+#include "piper/app/load_diagnostics.h"
+#include "piper/app/profile_summary.h"
 #include "piper/app/theme_loader.h"
 #include "piper/attribute.h"
 #include "piper/canvas/cull.h"
@@ -62,6 +63,18 @@ namespace piper::studio
         active_profile_ = name;
     }
 
+    Annotation const* annotation_at(piper::Graph const& graph, ImVec2 at)
+    {
+        for (Annotation const& a : graph.annotations())
+        {
+            if (at.x >= a.pos.x and at.x < a.pos.x + a.size.x and at.y >= a.pos.y and at.y < a.pos.y + a.size.y)
+            {
+                return &a;
+            }
+        }
+        return nullptr;
+    }
+
     ImU32 darken(ImU32 color, float scale)
     {
         if (scale < 0.0f) { scale = 0.0f; }
@@ -101,14 +114,7 @@ namespace piper::studio
                 return *c;
             }
         }
-        std::string data_type = link.data_type;
-        if (piper::Node const* from = graph.find_node(link.from.node); from != nullptr)
-        {
-            if (piper::Attribute const* attr = from->find_attr(link.from.attr); attr != nullptr)
-            {
-                data_type = attr->data_type;
-            }
-        }
+        std::string const data_type = wire_type(graph, link);
         if (data_type.empty() or data_type == "any")
         {
             return rgba::from_components(0xC0, 0xC0, 0xC0, 0xFF);
@@ -237,19 +243,6 @@ namespace piper::studio
 
                 bool  const active   = attr_active_in_stage(n, a, current_stage_);
 
-                bool optional = false;
-                if (spec != nullptr and a.role == AttributeSpec::Role::Input)
-                {
-                    for (auto const& s : spec->attributes)
-                    {
-                        if (s.name == a.name and s.is_optional)
-                        {
-                            optional = true;
-                            break;
-                        }
-                    }
-                }
-
                 ImU32 pin_rgb = to_imu32(pin_colour(graph_, theme_, n, a, colour_by_, current_stage_));
                 if (not active)
                 {
@@ -262,7 +255,7 @@ namespace piper::studio
                 pin.label    = a.name;
                 pin.color    = pin_rgb;
                 pin.type_tag = type_tag_of(a.data_type);
-                pin.optional = optional;
+                pin.optional = is_optional_input(spec, a);
                 pin.flip_side = a.flip_side;
                 if (staged_elsewhere(n, a))
                 {
@@ -308,11 +301,7 @@ namespace piper::studio
             std::string mode;
             if (active_profile != nullptr)
             {
-                auto const it = active_profile->per_node.find(n.id);
-                if (it != active_profile->per_node.end())
-                {
-                    mode = it->second;
-                }
+                mode = mode_in(*active_profile, n.id);
             }
             if (mode == "disable")
             {
@@ -343,26 +332,8 @@ namespace piper::studio
             bands.clear();
             for (auto const& gs : graph_.stages())
             {
-                bool used = (n.stage == gs.name);
-                if (not used and colour_by_ == ColourBy::type)
-                {
-                    for (auto const& a : n.attrs)
-                    {
-                        if (not piper::is_pin(a.role))
-                        {
-                            continue;
-                        }
-                        for (auto const& s : a.stages)
-                        {
-                            if (s == gs.name)
-                            {
-                                used = true;
-                                break;
-                            }
-                        }
-                        if (used) { break; }
-                    }
-                }
+                bool const used = n.stage == gs.name
+                               or (colour_by_ == ColourBy::type and node_active_in_stage(n, gs.name));
                 if (not used)
                 {
                     continue;
@@ -385,7 +356,6 @@ namespace piper::studio
             cn.header_bands  = bands;
             cn.body_color    = body_c;
             cn.body_alpha    = body_a;
-            cn.body_min_size = ImVec2{ 0.0f, 0.0f };
             // Reserve one row per external output, even when stopped,
             // so starting the engine does not change the node's size.
             float probe_lines = 0.0f;
@@ -464,13 +434,9 @@ namespace piper::studio
             if (observed_.count(l.from.node) > 0 and observed_.count(l.to.node) > 0)
             {
                 color = to_imu32(wire_colour(graph_, theme_, l, colour_by_, current_stage_));
-                piper::Node const* consumer = graph_.find_node(l.to.node);
-                piper::Attribute const* attr = nullptr;
-                if (consumer != nullptr)
-                {
-                    attr = consumer->find_attr(l.to.attr);
-                }
-                if (attr != nullptr and not attr_active_in_stage(*consumer, *attr, current_stage_))
+                PinEnd const consumer = find_pin(graph_, l.to);
+                if (consumer.attr != nullptr
+                    and not attr_active_in_stage(*consumer.node, *consumer.attr, current_stage_))
                 {
                     color = darken(color, 0.5f);
                 }

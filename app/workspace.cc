@@ -288,9 +288,9 @@ namespace piper::studio
     void MainWindow::draw_inspector(Document& doc)
     {
         NodeId selected = invalid_node_id;
-        if (not doc.selection.empty())
+        if (not doc.editor.selection_ids().empty())
         {
-            selected = doc.selection.front();
+            selected = doc.editor.selection_ids().front().v;
         }
         // Node ids repeat across tabs: a field must not stay active in the next one.
         ImGui::PushID(&doc);

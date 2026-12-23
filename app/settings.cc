@@ -1,8 +1,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
-#include <sstream>
 
 #include <nlohmann/json.hpp>
 
@@ -11,19 +9,24 @@
 
 namespace piper::studio
 {
-    std::string settings_path()
+    std::string user_path(char const* variable, char const* under_home, char const* name)
     {
-        char const* xdg = std::getenv("XDG_CONFIG_HOME");
-        if (xdg != nullptr and *xdg != '\0')
+        char const* folder = std::getenv(variable);
+        if (folder != nullptr and *folder != '\0')
         {
-            return std::string(xdg) + "/piper/settings.json";
+            return std::string(folder) + "/piper/" + name;
         }
         char const* home = std::getenv("HOME");
         if (home != nullptr and *home != '\0')
         {
-            return std::string(home) + "/.config/piper/settings.json";
+            return std::string(home) + under_home + "/piper/" + name;
         }
-        return std::string{};
+        return {};
+    }
+
+    std::string settings_path()
+    {
+        return user_path("XDG_CONFIG_HOME", "/.config", "settings.json");
     }
 
     std::string settings_file_key(std::string const& path)
@@ -104,20 +107,21 @@ namespace piper::studio
     Settings load_settings(std::string const& path)
     {
         Settings out;
-        if (path.empty())
+        result<std::string> const text = read_file(path);
+        if (not text)
         {
             return out;
         }
-        std::ifstream in{path};
-        if (not in.is_open())
-        {
-            return out;
-        }
-        std::ostringstream buf;
-        buf << in.rdbuf();
         try
         {
-            auto const doc = nlohmann::json::parse(buf.str());
+            auto const doc = nlohmann::json::parse(*text);
+            auto const read_int = [&](char const* key, std::optional<int>& value)
+            {
+                if (auto it = doc.find(key); it != doc.end() and it->is_number_integer())
+                {
+                    value = it->get<int>();
+                }
+            };
             if (auto it = doc.find("font_path"); it != doc.end() and it->is_string())
             {
                 out.font_path = it->get<std::string>();
@@ -126,22 +130,10 @@ namespace piper::studio
             {
                 out.font_size = it->get<float>();
             }
-            if (auto it = doc.find("window_x"); it != doc.end() and it->is_number_integer())
-            {
-                out.window_x = it->get<int>();
-            }
-            if (auto it = doc.find("window_y"); it != doc.end() and it->is_number_integer())
-            {
-                out.window_y = it->get<int>();
-            }
-            if (auto it = doc.find("window_w"); it != doc.end() and it->is_number_integer())
-            {
-                out.window_w = it->get<int>();
-            }
-            if (auto it = doc.find("window_h"); it != doc.end() and it->is_number_integer())
-            {
-                out.window_h = it->get<int>();
-            }
+            read_int("window_x", out.window_x);
+            read_int("window_y", out.window_y);
+            read_int("window_w", out.window_w);
+            read_int("window_h", out.window_h);
             if (auto it = doc.find("recent_files"); it != doc.end() and it->is_array())
             {
                 std::vector<std::string> v;
@@ -208,16 +200,11 @@ namespace piper::studio
 
         nlohmann::json doc = nlohmann::json::object();
         // Read-modify-write so partial saves don't clobber other keys.
-        std::ifstream existing{path};
-        if (existing.is_open())
+        if (result<std::string> const existing = read_file(path))
         {
-            std::ostringstream buf;
-            buf << existing.rdbuf();
-            // Windows cannot replace a file that is still open.
-            existing.close();
             try
             {
-                auto parsed = nlohmann::json::parse(buf.str());
+                auto parsed = nlohmann::json::parse(*existing);
                 if (parsed.is_object())
                 {
                     doc = std::move(parsed);

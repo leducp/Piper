@@ -96,6 +96,8 @@ namespace piper::studio::ui
     void severity_glyph(ImDrawList* drawing, ImVec2 centre, float size, Diagnostic::Severity severity);
     // Text on a filled box centred at `centre`.
     void tag(ImDrawList* drawing, ImVec2 centre, char const* text, ImU32 fill);
+    // ColorEdit4 on a graph colour; true when it changed.
+    bool colour_edit(char const* label, rgba& colour, ImGuiColorEditFlags flags = 0);
     void muted(char const* text);
     void note(char const* text);
     void section(char const* title, char const* aside = nullptr);

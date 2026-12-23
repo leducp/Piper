@@ -51,22 +51,6 @@ namespace piper::canvas
         };
     }
 
-    std::vector<std::size_t> nodes_in_box(std::span<Node const>  nodes,
-                                          Aabb const&            box,
-                                          LayoutMetrics const&   metrics)
-    {
-        std::vector<std::size_t> result;
-        result.reserve(nodes.size());
-        for (std::size_t i = 0; i < nodes.size(); ++i)
-        {
-            if (node_aabb(nodes[i], metrics).intersects(box))
-            {
-                result.push_back(i);
-            }
-        }
-        return result;
-    }
-
     result<PinHit> hit_test_pin(std::span<Node const>  nodes,
                                 ImVec2 const&          point,
                                 LayoutMetrics const&   metrics,
@@ -76,24 +60,18 @@ namespace piper::canvas
         for (std::size_t i = nodes.size(); i > 0; --i)
         {
             Node const& n = nodes[i - 1];
-            for (std::size_t j = 0; j < n.outputs.size(); ++j)
+            for (PinKind const kind : { PinKind::Output, PinKind::Input })
             {
-                ImVec2 const c  = pin_center_in_node(n, PinKind::Output, j, metrics);
-                float const dx = point.x - c.x;
-                float const dy = point.y - c.y;
-                if (dx * dx + dy * dy <= r_sq)
+                std::span<Pin const> const pins = pins_of(n, kind);
+                for (std::size_t j = 0; j < pins.size(); ++j)
                 {
-                    return PinHit{ n.id, &n.outputs[j], PinKind::Output, c };
-                }
-            }
-            for (std::size_t j = 0; j < n.inputs.size(); ++j)
-            {
-                ImVec2 const c  = pin_center_in_node(n, PinKind::Input, j, metrics);
-                float const dx = point.x - c.x;
-                float const dy = point.y - c.y;
-                if (dx * dx + dy * dy <= r_sq)
-                {
-                    return PinHit{ n.id, &n.inputs[j], PinKind::Input, c };
+                    ImVec2 const c = pin_center_in_node(n, kind, j, metrics);
+                    float const dx = point.x - c.x;
+                    float const dy = point.y - c.y;
+                    if (dx * dx + dy * dy <= r_sq)
+                    {
+                        return PinHit{ n.id, &pins[j], kind, c };
+                    }
                 }
             }
         }

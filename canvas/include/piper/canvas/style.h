@@ -19,8 +19,6 @@ namespace piper::canvas
         // so the drag visual already reflects the snap.
         bool   snap_to_grid{false};
 
-        ImU32  node_default_header{IM_COL32(0x3A, 0x3A, 0x3A, 0xFF)};
-        ImU32  node_default_body{IM_COL32(0x2A, 0x2A, 0x2A, 0xFF)};
         // Drawn on every other pin-row band over the body bg to make
         // rows visually distinct.
         ImU32  node_row_alt{IM_COL32(0xFF, 0xFF, 0xFF, 0x10)};

@@ -1,4 +1,5 @@
 #include <functional>
+#include <unordered_map>
 
 #include "piper/app/theme_loader.h"
 
@@ -14,8 +15,6 @@ namespace piper::studio
         canvas_style.canvas_bg            = to_imu32(theme.canvas_bg);
         canvas_style.grid_line            = to_imu32(theme.grid_line);
         canvas_style.grid_spacing         = theme.grid_spacing;
-        canvas_style.node_default_header  = to_imu32(theme.node_default_header);
-        canvas_style.node_default_body    = to_imu32(theme.node_default_body);
         canvas_style.node_rounding        = theme.node_rounding;
         canvas_style.link_thickness       = theme.link_thickness;
         canvas_style.link_bezier_strength = theme.link_bezier_strength;
@@ -23,10 +22,10 @@ namespace piper::studio
         ui::apply(theme.ui, scale, imgui_style);
     }
 
-    rgba color_for_type(piper::Theme const& theme, std::string const& data_type)
+    rgba named_or_pastel(std::unordered_map<std::string, rgba> const& colors, std::string const& name)
     {
-        auto const it = theme.type_colors.find(data_type);
-        if (it != theme.type_colors.end())
+        auto const it = colors.find(name);
+        if (it != colors.end())
         {
             return it->second;
         }
@@ -36,18 +35,22 @@ namespace piper::studio
         // purpose -- it costs nothing and keeps a handful of custom
         // tags from landing on one another the way a 32-slot space
         // did (int16_t, int32_t and uint8_t all hashed to one slot).
-        std::size_t const h = std::hash<std::string>{}(data_type);
+        std::size_t const h = std::hash<std::string>{}(name);
         return pastel_from_hue_index(int(h % 4096u));
+    }
+
+    rgba color_for_type(piper::Theme const& theme, std::string const& data_type)
+    {
+        return named_or_pastel(theme.type_colors, data_type);
     }
 
     rgba color_for_mode(piper::Theme const& theme, std::string const& mode)
     {
-        auto const it = theme.mode_colors.find(mode);
-        if (it != theme.mode_colors.end())
-        {
-            return it->second;
-        }
-        std::size_t const h = std::hash<std::string>{}(mode);
-        return pastel_from_hue_index(int(h % 4096u));
+        return named_or_pastel(theme.mode_colors, mode);
+    }
+
+    ImU32 to_imu32(rgba c)
+    {
+        return IM_COL32(c.r(), c.g(), c.b(), c.a());
     }
 }

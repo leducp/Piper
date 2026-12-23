@@ -1,47 +1,32 @@
 #ifndef PIPER_APP_MAP_VIEW_H
 #define PIPER_APP_MAP_VIEW_H
 
-#include "piper/node.h"
+#include "piper/canvas/aabb.h"
 
 namespace piper::studio
 {
-    struct Box
-    {
-        Point min;
-        Point max;
-
-        float width() const  { return max.x - min.x; }
-        float height() const { return max.y - min.y; }
-        Point centre() const { return Point{ (min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f }; }
-        bool  contains(Point p) const
-        {
-            return p.x >= min.x and p.x <= max.x and p.y >= min.y and p.y <= max.y;
-        }
-    };
-
-    Box merge(Box const& a, Box const& b);
     // Empty box when they do not overlap.
-    Box intersect(Box const& a, Box const& b);
+    canvas::Aabb intersect(canvas::Aabb const& a, canvas::Aabb const& b);
 
     // Point of `box` closest to `p`.
-    Point nearest(Box const& box, Point p);
+    ImVec2 nearest(canvas::Aabb const& box, ImVec2 p);
 
     // Canvas to mini-map: map = offset + canvas * scale.
     struct MapTransform
     {
-        float scale{1.0f};
-        Point offset;
+        float  scale{1.0f};
+        ImVec2 offset;
 
-        Point to_map(Point canvas) const;
-        Point to_canvas(Point map) const;
-        Box   to_map(Box const& canvas) const;
+        ImVec2 to_map(ImVec2 canvas) const;
+        ImVec2 to_canvas(ImVec2 map) const;
+        canvas::Aabb to_map(canvas::Aabb const& canvas) const;
     };
 
     // Fits `content` centred in `map`, `inset` from each side.
-    MapTransform fit_map(Box const& content, Box const& map, float inset);
+    MapTransform fit_map(canvas::Aabb const& content, canvas::Aabb const& map, float inset);
 
     // The view already shows all of `graph`: the mini-map adds nothing.
-    bool shows_all(Box const& view, Box const& graph);
+    bool shows_all(canvas::Aabb const& view, canvas::Aabb const& graph);
 }
 
 #endif

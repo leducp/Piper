@@ -19,7 +19,6 @@ Headers in `include/piper/canvas/`. Group by concern:
 | Math                 | `aabb.h`, `transform.h`, `cull.h`             |
 | Hit-testing          | `hit_test.h`                                  |
 | Selection            | `selection.h`                                 |
-| Logging hook         | `log.h`                                       |
 
 ## Layering
 
@@ -94,7 +93,7 @@ for (auto const& ev : editor.consume_events())
 | Left-drag on selected node     | Move selection (emits `NodeMoved`)        |
 | Left-click + drag on empty     | Box-select (shift extends)                |
 | Left-drag on pin               | Drag-to-connect; ghost colored by `Connect`|
-| Right-click                    | `ContextMenuRequested` + popup callback   |
+| Right-click                    | Popup callback                            |
 
 The canvas reads no key: the host binds its own to `Editor::request()`,
 `delete_selection()` and `zoom_to_fit()`.
@@ -110,7 +109,6 @@ The canvas reads no key: the host binds its own to `Editor::request()`,
 | `LinkCreated`          | `pin_from` (output), `pin_to` (input)          |
 | `LinkDeleted`          | `link`                                         |
 | `SelectionChanged`     | `selection`                                    |
-| `ContextMenuRequested` | `node` (or `invalid_node_id`), `pos`           |
 | `CopyRequested`, `CutRequested`, `DuplicateRequested` | `selection`     |
 | `PasteRequested`       | `pos` (canvas-space: the cursor, else mid-view) |
 
@@ -121,8 +119,6 @@ The canvas reads no key: the host binds its own to `Editor::request()`,
   drawn but before pins.
 - `Editor::set_context_menu` -- invoked inside an active ImGui popup
   on right-click. Host adds `MenuItem`/`Selectable` calls.
-- `set_log_sink` (`log.h`) -- receives `(LogLevel, std::string_view)`
-  for diagnostic messages. Default sink is no-op.
 
 ## Demo
 

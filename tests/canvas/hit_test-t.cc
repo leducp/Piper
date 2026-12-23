@@ -56,7 +56,7 @@ TEST(NodesInBox, EmptyInputProducesEmpty)
     std::vector<Node> nodes;
     Aabb const box{ { 0.0f, 0.0f }, { 100.0f, 100.0f } };
 
-    auto const r = nodes_in_box(nodes, box, m);
+    auto const r = cull_visible(nodes, box, m);
     EXPECT_TRUE(r.empty());
 }
 
@@ -70,7 +70,7 @@ TEST(NodesInBox, ReturnsIntersectingIndices)
     };
     Aabb const box{ { -10.0f, -10.0f }, { 200.0f, 200.0f } };
 
-    auto const r = nodes_in_box(nodes, box, m);
+    auto const r = cull_visible(nodes, box, m);
     ASSERT_EQ(r.size(), 2u);
     EXPECT_EQ(r[0], 0u);
     EXPECT_EQ(r[1], 2u);

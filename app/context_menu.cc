@@ -143,15 +143,7 @@ namespace piper::studio
             {
                 if (ImGui::MenuItem("Flip pin side"))
                 {
-                    bool cur = false;
-                    if (Node const* n = doc.graph.find_node(ref->node); n != nullptr)
-                    {
-                        if (Attribute const* a = n->find_attr(ref->attr); a != nullptr)
-                        {
-                            cur = a->flip_side;
-                        }
-                    }
-                    doc.edit(std::make_unique<SetPinFlipSideCommand>(ref->node, ref->attr, not cur));
+                    flip_pin(doc, *ref);
                 }
                 ImGui::Separator();
             }
@@ -159,33 +151,20 @@ namespace piper::studio
 
         if (hovered == canvas::invalid_node_id)
         {
-            AnnotationId hovered_anno = invalid_annotation_id;
-            for (auto const& a : doc.graph.annotations())
+            if (Annotation const* a = annotation_at(doc.graph, canvas_pos))
             {
-                if (canvas_pos.x >= a.pos.x and canvas_pos.x < a.pos.x + a.size.x
-                    and canvas_pos.y >= a.pos.y and canvas_pos.y < a.pos.y + a.size.y)
+                AnnotationId const id = a->id;
+                ImGui::Text("Annotation");
+                ImGui::Separator();
+                if (ImGui::MenuItem("Edit..."))
                 {
-                    hovered_anno = a.id;
-                    break;
+                    open_edit_popup(doc, PopupState::Item::annotation, id);
                 }
-            }
-            if (hovered_anno != invalid_annotation_id)
-            {
-                Annotation const* a = doc.graph.find_annotation(hovered_anno);
-                if (a != nullptr)
+                if (ImGui::MenuItem("Delete annotation"))
                 {
-                    ImGui::Text("Annotation");
-                    ImGui::Separator();
-                    if (ImGui::MenuItem("Edit..."))
-                    {
-                        doc.popup.editing_annotation = hovered_anno;
-                    }
-                    if (ImGui::MenuItem("Delete annotation"))
-                    {
-                        doc.edit(std::make_unique<DeleteAnnotationCommand>(hovered_anno));
-                    }
-                    return;
+                    doc.edit(std::make_unique<DeleteAnnotationCommand>(id));
                 }
+                return;
             }
 
             if (ImGui::MenuItem("Add annotation"))

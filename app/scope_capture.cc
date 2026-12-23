@@ -271,10 +271,8 @@ namespace piper::studio::scope
         {
             cancel_single("the sweep mode changed");
         }
-        mode_     = mode;
-        stopped_  = false;
-        browsing_ = false;
-        pinned_  = Samples{};
+        mode_ = mode;
+        go_live();
         pending_.reset();
         held_ = Samples{};
         held_trigger_.reset();
@@ -361,13 +359,18 @@ namespace piper::studio::scope
         set_trigger(std::move(next));
     }
 
-    void Capture::run()
+    void Capture::go_live()
     {
-        cancel_single("acquisition restarted");
         stopped_  = false;
         browsing_ = false;
         pinned_   = Samples{};
         pinned_trigger_.reset();
+    }
+
+    void Capture::run()
+    {
+        cancel_single("acquisition restarted");
+        go_live();
     }
 
     void Capture::stop()
@@ -410,10 +413,7 @@ namespace piper::studio::scope
         {
             set_mode(Mode::triggered);
         }
-        stopped_  = false;
-        browsing_ = false;
-        pinned_   = Samples{};
-        pinned_trigger_.reset();
+        go_live();
         pending_.reset();
         single_ = Single::armed;
     }
@@ -734,30 +734,24 @@ namespace piper::studio::scope
         std::vector<double> const& v = data.values[channel];
         std::size_t const i0 = data.lower_bound(t0);
         std::size_t const i1 = std::max(i0, data.upper_bound(t1));
+        Extent const e = extent(data, channel, t0, t1);
+        if (e.count == 0)
+        {
+            return m;
+        }
         double sum     = 0.0;
         double squares = 0.0;
         for (std::size_t i = i0; i < i1; ++i)
         {
-            double const x = v[i];
-            if (std::isnan(x))
+            if (not std::isnan(v[i]))
             {
-                continue;
+                sum     += v[i];
+                squares += v[i] * v[i];
             }
-            if (m.count == 0)
-            {
-                m.min = x;
-                m.max = x;
-            }
-            m.min = std::min(m.min, x);
-            m.max = std::max(m.max, x);
-            sum     += x;
-            squares += x * x;
-            ++m.count;
         }
-        if (m.count == 0)
-        {
-            return m;
-        }
+        m.count        = e.count;
+        m.min          = e.min;
+        m.max          = e.max;
         m.mean         = sum / double(m.count);
         m.rms          = std::sqrt(squares / double(m.count));
         m.peak_to_peak = m.max - m.min;

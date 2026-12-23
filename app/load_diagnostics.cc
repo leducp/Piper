@@ -1,5 +1,7 @@
 #include "piper/app/load_diagnostics.h"
 
+#include "piper/app/rate_view.h"
+
 namespace piper::studio
 {
     bool describes_graph(Diagnostic::Kind kind)
@@ -55,6 +57,16 @@ namespace piper::studio
         return nullptr;
     }
 
+    bool is_optional_input(NodeType const* type, Attribute const& attr)
+    {
+        if (type == nullptr or attr.role != AttributeSpec::Role::Input)
+        {
+            return false;
+        }
+        AttributeSpec const* spec = find_attribute_spec(*type, attr.name);
+        return spec != nullptr and spec->is_optional;
+    }
+
     // Mirrors the loader's check of the same kind.
     bool still_holds(Diagnostic const& d, Graph const& graph, NodeRegistry const& registry)
     {
@@ -98,14 +110,8 @@ namespace piper::studio
                 {
                     return false;
                 }
-                Node const* from = graph.find_node(link->from.node);
-                Node const* to   = graph.find_node(link->to.node);
-                if (from == nullptr or to == nullptr)
-                {
-                    return false;
-                }
-                Attribute const* out = from->find_attr(link->from.attr);
-                Attribute const* in  = to->find_attr(link->to.attr);
+                Attribute const* out = find_pin(graph, link->from).attr;
+                Attribute const* in  = find_pin(graph, link->to).attr;
                 if (out == nullptr or in == nullptr)
                 {
                     return false;

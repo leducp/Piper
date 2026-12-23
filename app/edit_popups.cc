@@ -1,401 +1,195 @@
-#include <cstddef>
 #include <memory>
-#include <stdint.h>
 #include <string>
+#include <utility>
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
 #include "piper/app/main_window.h"
+#include "piper/app/ui.h"
 #include "piper/commands.h"
 
 namespace piper::studio
 {
+    void MainWindow::open_edit_popup(Document& doc, PopupState::Item item, uint64_t id)
+    {
+        close_edit_popup(doc, true);
+        doc.popup.editing = item;
+        doc.popup.id      = id;
+        doc.popup.opening = true;
+    }
+
+    void MainWindow::close_edit_popup(Document& doc, bool keep_name)
+    {
+        PopupState& p = doc.popup;
+        PopupState::Item const item  = std::exchange(p.editing, PopupState::Item::none);
+        bool const             drawn = not std::exchange(p.opening, false);
+        if (item == PopupState::Item::none or not drawn)
+        {
+            return;
+        }
+        if (item == PopupState::Item::annotation)
+        {
+            // The canvas shows the text as it is typed: the command goes from the original to the final one.
+            if (Annotation* a = doc.graph.find_annotation_mut(p.id); a != nullptr and a->text != p.original)
+            {
+                std::string const typed = std::exchange(a->text, p.original);
+                doc.edit(std::make_unique<SetAnnotationTextCommand>(p.id, typed));
+            }
+        }
+        else if (keep_name and p.text != p.original)
+        {
+            if (doc.graph.find_label(p.id) != nullptr)
+            {
+                doc.edit(std::make_unique<SetLabelNameCommand>(p.id, p.text));
+            }
+            else if (doc.graph.find_node(p.id) != nullptr)
+            {
+                doc.edit(std::make_unique<RenameNodeCommand>(p.id, p.text));
+            }
+        }
+        doc.command_stack.close_group();
+    }
+
     void MainWindow::settle_hidden_popups(Document const& shown)
     {
-        // Sweep popups left open on docs that are no longer active.
-        // Switching tabs (or closing one) would otherwise leave a doc
-        // with editing/dragging state that, on next visit, opens
-        // popups against stale ids -- or worse, lets a frame in the
-        // outgoing tab corrupt the incoming doc through ImGui's
-        // global popup state. This pass coalesces any pending text
-        // edit, reverts any abandoned drag, and clears the flags.
-        // Iterate by index against a captured size so a future
-        // doc-add inside the loop body doesn't invalidate references.
-        std::size_t const sweep_count = documents_.size();
-        for (std::size_t doc_i = 0; doc_i < sweep_count; ++doc_i)
+        for (auto const& d : documents_)
         {
-            std::unique_ptr<Document>& d = documents_[doc_i];
-            if (d.get() == &shown) { continue; }
+            if (d.get() == &shown)
+            {
+                continue;
+            }
+            close_edit_popup(*d, true);
             PopupState& p = d->popup;
-            if (p.editing_annotation != invalid_annotation_id)
+            if (Annotation* a = d->graph.find_annotation_mut(p.dragging_annotation))
             {
-                Annotation* a = d->graph.find_annotation_mut(p.editing_annotation);
-                if (a != nullptr and a->text != p.anno_original_text)
-                {
-                    std::string const final_text = a->text;
-                    a->text = p.anno_original_text;
-                    d->edit(std::make_unique<SetAnnotationTextCommand>(p.editing_annotation, final_text));
-                }
-                if (p.annotation_group_open)
-                {
-                    d->command_stack.close_group();
-                    p.annotation_group_open = false;
-                }
-                p.editing_annotation = invalid_annotation_id;
-                p.annotation_buf_id  = invalid_annotation_id;
+                a->pos = p.annotation_drag_start_pos;
             }
-            if (p.editing_node != invalid_node_id)
-            {
-                // Symmetric with the active-doc click-outside path:
-                // commit any typed name before clearing the popup so
-                // tab-switching doesn't silently drop user input.
-                piper::Node const* n = d->graph.find_node(p.editing_node);
-                if (n != nullptr and p.node_name_buf != n->name)
-                {
-                    d->edit(std::make_unique<RenameNodeCommand>(p.editing_node, p.node_name_buf));
-                }
-                p.editing_node     = invalid_node_id;
-                p.node_name_buf_id = invalid_node_id;
-            }
-            if (p.editing_label != invalid_label_id)
-            {
-                Label const* l = d->graph.find_label(p.editing_label);
-                if (l != nullptr and p.label_name_buf != l->name)
-                {
-                    d->edit(std::make_unique<SetLabelNameCommand>(p.editing_label, p.label_name_buf));
-                }
-                if (p.label_group_open)
-                {
-                    d->command_stack.close_group();
-                    p.label_group_open = false;
-                }
-                p.editing_label     = invalid_label_id;
-                p.label_name_buf_id = invalid_label_id;
-            }
-            if (p.dragging_annotation != invalid_annotation_id)
-            {
-                // Drag abandoned mid-flight (no live mouse on this
-                // doc); revert to start position and clear.
-                Annotation* a = d->graph.find_annotation_mut(p.dragging_annotation);
-                if (a != nullptr) { a->pos = p.annotation_drag_start_pos; }
-                p.dragging_annotation = invalid_annotation_id;
-            }
+            p.dragging_annotation = invalid_annotation_id;
         }
     }
 
-    void MainWindow::draw_annotation_popup(Document& doc)
+    void draw_annotation_fields(Document& doc, Annotation& a, bool escape)
     {
-        // Live-edit popup: every keystroke writes Annotation::text
-        // directly so the canvas updates per stroke. On close we
-        // restore the captured original and push ONE command
-        // (original -> final) so the editing session collapses to a
-        // single undo step.
-        char const* const anno_popup_id = "##edit_annotation";
-        if (doc.popup.editing_annotation != invalid_annotation_id
-            and doc.popup.annotation_buf_id != doc.popup.editing_annotation)
+        PopupState& p = doc.popup;
+        ImGui::TextUnformatted("Edit annotation  (Esc to close)");
+        ImGui::Separator();
+        ImGui::InputTextMultiline("##anno_text", &p.text, ImVec2{ 360.0f, ImGui::GetTextLineHeight() * 5.0f });
+        // On Escape the field reverts to its initial text.
+        if (not escape and p.text != a.text)
         {
-            ImGui::OpenPopup(anno_popup_id);
+            a.text    = p.text;
+            doc.dirty = true;
         }
-        auto coalesce_annotation_text = [&]()
+
+        ImGui::SetNextItemWidth(360.0f);
+        if (rgba colour = a.color; ui::colour_edit("color", colour))
         {
-            Annotation* a = doc.graph.find_annotation_mut(doc.popup.editing_annotation);
-            if (a == nullptr) { return; }
-            if (a->text == doc.popup.anno_original_text) { return; }
-            std::string const final_text = a->text;
-            a->text = doc.popup.anno_original_text;
-            doc.edit(std::make_unique<SetAnnotationTextCommand>(doc.popup.editing_annotation, final_text));
-        };
-        auto close_annotation_popup = [&]()
-        {
-            // Close the per-popup undo group. CommandStack folds the
-            // accumulated text/color/pos/size mutations into a single
-            // CompositeCommand so the popup undoes in one step. Each
-            // command kind also merges within itself (try_merge), so
-            // a slider drag of N frames stays one entry.
-            if (doc.popup.annotation_group_open)
-            {
-                doc.command_stack.close_group();
-                doc.popup.annotation_group_open = false;
-            }
-            doc.popup.editing_annotation = invalid_annotation_id;
-            doc.popup.annotation_buf_id  = invalid_annotation_id;
-            ImGui::CloseCurrentPopup();
-        };
-        if (ImGui::BeginPopup(anno_popup_id))
-        {
-            Annotation* a = doc.graph.find_annotation_mut(doc.popup.editing_annotation);
-            if (a == nullptr)
-            {
-                close_annotation_popup();
-            }
-            else
-            {
-                ImGui::TextUnformatted("Edit annotation  (Esc to close)");
-                ImGui::Separator();
-
-                if (doc.popup.annotation_buf_id != doc.popup.editing_annotation)
-                {
-                    doc.popup.annotation_buf_id   = doc.popup.editing_annotation;
-                    doc.popup.anno_original_text  = a->text;
-                    doc.popup.annotation_text_buf = a->text;
-                    ImGui::SetKeyboardFocusHere();
-                    if (not doc.popup.annotation_group_open)
-                    {
-                        doc.command_stack.open_group();
-                        doc.popup.annotation_group_open = true;
-                    }
-                }
-
-                // ImGui's InputText reverts its buffer to the initial
-                // value when the user presses Escape. Sample the key
-                // BEFORE drawing the input so we know whether to skip
-                // the buffer->text mirror this frame; otherwise we'd
-                // overwrite the user's typed-up state with the revert.
-                bool const esc_now =
-                    ImGui::IsKeyPressed(ImGuiKey_Escape, false);
-
-                ImVec2 const text_size{ 360.0f, ImGui::GetTextLineHeight() * 5.0f };
-                ImGui::InputTextMultiline("##anno_text",
-                                           &doc.popup.annotation_text_buf,
-                                           text_size);
-                // Mirror the buffer into the live Annotation each
-                // frame so the canvas reflects typing immediately.
-                if (not esc_now and doc.popup.annotation_text_buf != a->text)
-                {
-                    a->text    = doc.popup.annotation_text_buf;
-                    doc.dirty = true;
-                }
-
-                float col[4] = {
-                    float(a->color.r()) / 255.0f,
-                    float(a->color.g()) / 255.0f,
-                    float(a->color.b()) / 255.0f,
-                    float(a->color.a()) / 255.0f,
-                };
-                ImGui::SetNextItemWidth(360.0f);
-                if (ImGui::ColorEdit4("color", col))
-                {
-                    auto to_byte = [](float x) -> uint8_t
-                    {
-                        if (x <= 0.0f) { return 0; }
-                        if (x >= 1.0f) { return 255; }
-                        return uint8_t(x * 255.0f + 0.5f);
-                    };
-                    rgba const new_c = rgba::from_components(
-                        to_byte(col[0]), to_byte(col[1]),
-                        to_byte(col[2]), to_byte(col[3]));
-                    if (new_c != a->color)
-                    {
-                        doc.edit(std::make_unique<SetAnnotationColorCommand>(doc.popup.editing_annotation, new_c));
-                    }
-                }
-
-                float pos[2] = { a->pos.x, a->pos.y };
-                ImGui::SetNextItemWidth(360.0f);
-                if (ImGui::DragFloat2("pos", pos, 1.0f))
-                {
-                    Point const np{ pos[0], pos[1] };
-                    if (np != a->pos)
-                    {
-                        doc.edit(std::make_unique<SetAnnotationPosCommand>(doc.popup.editing_annotation, np));
-                    }
-                }
-
-                float size[2] = { a->size.x, a->size.y };
-                ImGui::SetNextItemWidth(360.0f);
-                if (ImGui::DragFloat2("size", size, 1.0f, 8.0f, 4096.0f))
-                {
-                    Point const ns{ size[0], size[1] };
-                    if (ns != a->size)
-                    {
-                        doc.edit(std::make_unique<SetAnnotationSizeCommand>(doc.popup.editing_annotation, ns));
-                    }
-                }
-
-                if (esc_now)
-                {
-                    coalesce_annotation_text();
-                    close_annotation_popup();
-                }
-            }
-            ImGui::EndPopup();
+            doc.edit(std::make_unique<SetAnnotationColorCommand>(p.id, colour));
         }
-        else if (doc.popup.editing_annotation != invalid_annotation_id)
+
+        float pos[2] = { a.pos.x, a.pos.y };
+        ImGui::SetNextItemWidth(360.0f);
+        if (ImGui::DragFloat2("pos", pos, 1.0f) and Point{ pos[0], pos[1] } != a.pos)
         {
-            // Popup got dismissed externally (click-outside). ImGui
-            // already closed the popup, so close_annotation_popup's
-            // CloseCurrentPopup is a no-op; the helper still runs the
-            // group close + flag clear consistently with all other
-            // close paths.
-            coalesce_annotation_text();
-            close_annotation_popup();
+            doc.edit(std::make_unique<SetAnnotationPosCommand>(p.id, Point{ pos[0], pos[1] }));
+        }
+
+        float size[2] = { a.size.x, a.size.y };
+        ImGui::SetNextItemWidth(360.0f);
+        if (ImGui::DragFloat2("size", size, 1.0f, 8.0f, 4096.0f) and Point{ size[0], size[1] } != a.size)
+        {
+            doc.edit(std::make_unique<SetAnnotationSizeCommand>(p.id, Point{ size[0], size[1] }));
         }
     }
 
-    void MainWindow::draw_node_popup(Document& doc)
+    // `label` is null for a node. Returns true when Enter commits the name.
+    bool draw_name_fields(Document& doc, Label const* label)
     {
-        char const* const node_popup_id = "##rename_node";
-        if (doc.popup.editing_node != invalid_node_id
-            and doc.popup.node_name_buf_id != doc.popup.editing_node)
+        PopupState& p = doc.popup;
+        char const* title = "Rename node";
+        if (label != nullptr)
         {
-            ImGui::OpenPopup(node_popup_id);
+            title = "Edit label  (Enter saves, Esc cancels)";
         }
-        auto commit_node_rename = [&]()
+        ImGui::TextUnformatted(title);
+        ImGui::Separator();
+        if (label != nullptr)
         {
-            piper::Node const* n = doc.graph.find_node(doc.popup.editing_node);
-            if (n == nullptr) { return; }
-            if (doc.popup.node_name_buf == n->name) { return; }
-            doc.edit(std::make_unique<RenameNodeCommand>(doc.popup.editing_node, doc.popup.node_name_buf));
-        };
-        auto close_node_popup = [&]()
+            ImGui::TextUnformatted("Name");
+            ImGui::SameLine(80.0f);
+        }
+        ImGui::SetNextItemWidth(280.0f);
+        bool const entered = ImGui::InputText("##name", &p.text, ImGuiInputTextFlags_EnterReturnsTrue);
+        if (label != nullptr)
         {
-            doc.popup.editing_node     = invalid_node_id;
-            doc.popup.node_name_buf_id = invalid_node_id;
-            ImGui::CloseCurrentPopup();
-        };
-        if (ImGui::BeginPopup(node_popup_id))
-        {
-            piper::Node const* n = doc.graph.find_node(doc.popup.editing_node);
-            if (n == nullptr)
+            ImGui::TextUnformatted("Color");
+            ImGui::SameLine(80.0f);
+            ImGui::SetNextItemWidth(280.0f);
+            if (rgba colour = label->color; ui::colour_edit("##color", colour, ImGuiColorEditFlags_AlphaBar))
             {
-                close_node_popup();
+                doc.edit(std::make_unique<SetLabelColorCommand>(p.id, colour));
             }
-            else
-            {
-                if (doc.popup.node_name_buf_id != doc.popup.editing_node)
-                {
-                    doc.popup.node_name_buf_id = doc.popup.editing_node;
-                    doc.popup.node_name_buf    = n->name;
-                    ImGui::SetKeyboardFocusHere();
-                }
-                ImGui::TextUnformatted("Rename node");
-                ImGui::Separator();
-                ImGui::SetNextItemWidth(280.0f);
-                bool const submit = ImGui::InputText(
-                    "##node_name", &doc.popup.node_name_buf,
-                    ImGuiInputTextFlags_EnterReturnsTrue);
-                if (submit)
-                {
-                    commit_node_rename();
-                    close_node_popup();
-                }
-                else if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
-                {
-                    close_node_popup();
-                }
-            }
-            ImGui::EndPopup();
         }
-        else if (doc.popup.editing_node != invalid_node_id)
-        {
-            // Click-outside dismiss: persist the typed name.
-            commit_node_rename();
-            close_node_popup();
-        }
+        return entered;
     }
 
-    void MainWindow::draw_label_popup(Document& doc)
+    void MainWindow::draw_edit_popup(Document& doc)
     {
-        char const* const label_popup_id = "##rename_label";
-        if (doc.popup.editing_label != invalid_label_id
-            and doc.popup.label_name_buf_id != doc.popup.editing_label)
+        PopupState& p = doc.popup;
+        Annotation*  annotation = nullptr;
+        Label const* label      = nullptr;
+        Node const*  node       = nullptr;
+        if (p.editing == PopupState::Item::annotation)
         {
-            ImGui::OpenPopup(label_popup_id);
+            annotation = doc.graph.find_annotation_mut(p.id);
         }
-        auto commit_label_rename = [&]()
+        else if (p.editing == PopupState::Item::name)
         {
-            Label const* l = doc.graph.find_label(doc.popup.editing_label);
-            if (l == nullptr) { return; }
-            if (doc.popup.label_name_buf == l->name) { return; }
-            doc.edit(std::make_unique<SetLabelNameCommand>(doc.popup.editing_label, doc.popup.label_name_buf));
-        };
-        auto close_label_popup = [&]()
+            label = doc.graph.find_label(p.id);
+            node  = doc.graph.find_node(p.id);
+        }
+
+        char const* const popup_id = "##edit_item";
+        bool const opening = std::exchange(p.opening, false);
+        if (opening)
         {
-            if (doc.popup.label_group_open)
-            {
-                doc.command_stack.close_group();
-                doc.popup.label_group_open = false;
-            }
-            doc.popup.editing_label     = invalid_label_id;
-            doc.popup.label_name_buf_id = invalid_label_id;
+            if (annotation != nullptr) { p.text = annotation->text; }
+            if (label != nullptr)      { p.text = label->name; }
+            if (node != nullptr)       { p.text = node->name; }
+            p.original = p.text;
+            doc.command_stack.open_group();
+            ImGui::OpenPopup(popup_id);
+        }
+        if (not ImGui::BeginPopup(popup_id))
+        {
+            // Dismissed by a click outside.
+            close_edit_popup(doc, true);
+            return;
+        }
+        if (opening)
+        {
+            ImGui::SetKeyboardFocusHere();
+        }
+        bool const escape = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+        bool done = escape;
+        if (annotation != nullptr)
+        {
+            draw_annotation_fields(doc, *annotation, escape);
+        }
+        else if (label != nullptr or node != nullptr)
+        {
+            done = draw_name_fields(doc, label) or escape;
+        }
+        else
+        {
+            done = true;
+        }
+        if (done)
+        {
+            close_edit_popup(doc, not escape);
             ImGui::CloseCurrentPopup();
-        };
-        if (ImGui::BeginPopup(label_popup_id))
-        {
-            Label const* l = doc.graph.find_label(doc.popup.editing_label);
-            if (l == nullptr)
-            {
-                close_label_popup();
-            }
-            else
-            {
-                if (doc.popup.label_name_buf_id != doc.popup.editing_label)
-                {
-                    doc.popup.label_name_buf_id = doc.popup.editing_label;
-                    doc.popup.label_name_buf    = l->name;
-                    ImGui::SetKeyboardFocusHere();
-                    if (not doc.popup.label_group_open)
-                    {
-                        doc.command_stack.open_group();
-                        doc.popup.label_group_open = true;
-                    }
-                }
-                ImGui::TextUnformatted("Edit label  (Enter saves, Esc cancels)");
-                ImGui::Separator();
-                ImGui::TextUnformatted("Name");
-                ImGui::SameLine(80.0f);
-                ImGui::SetNextItemWidth(280.0f);
-                bool const submit = ImGui::InputText(
-                    "##label_name", &doc.popup.label_name_buf,
-                    ImGuiInputTextFlags_EnterReturnsTrue);
-
-                float col[4] = {
-                    float(l->color.r()) / 255.0f,
-                    float(l->color.g()) / 255.0f,
-                    float(l->color.b()) / 255.0f,
-                    float(l->color.a()) / 255.0f,
-                };
-                ImGui::TextUnformatted("Color");
-                ImGui::SameLine(80.0f);
-                ImGui::SetNextItemWidth(280.0f);
-                if (ImGui::ColorEdit4("##label_color", col,
-                                       ImGuiColorEditFlags_AlphaBar))
-                {
-                    auto to_byte = [](float x) -> uint8_t
-                    {
-                        if (x <= 0.0f) { return 0; }
-                        if (x >= 1.0f) { return 255; }
-                        return uint8_t(x * 255.0f + 0.5f);
-                    };
-                    rgba const new_c = rgba::from_components(
-                        to_byte(col[0]), to_byte(col[1]),
-                        to_byte(col[2]), to_byte(col[3]));
-                    if (new_c != l->color)
-                    {
-                        doc.edit(std::make_unique<SetLabelColorCommand>(doc.popup.editing_label, new_c));
-                    }
-                }
-
-                // Submit only fires on the name field's Enter; Esc
-                // closes regardless of which widget has focus.
-                if (submit)
-                {
-                    commit_label_rename();
-                    close_label_popup();
-                }
-                else if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
-                {
-                    close_label_popup();
-                }
-            }
-            ImGui::EndPopup();
         }
-        else if (doc.popup.editing_label != invalid_label_id)
-        {
-            // Click-outside dismiss: persist the typed name.
-            commit_label_rename();
-            close_label_popup();
-        }
+        ImGui::EndPopup();
     }
 }

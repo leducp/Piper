@@ -41,6 +41,30 @@ namespace piper::studio
         return {};
     }
 
+    // Picks a stage of the graph, or none under the name `none`; true when the choice changed.
+    bool stage_combo(char const* label, std::string const& preview, char const* none,
+                     piper::Graph const& graph, std::string& stage)
+    {
+        if (not ImGui::BeginCombo(label, preview.c_str()))
+        {
+            return false;
+        }
+        std::string const current = stage;
+        if (ImGui::Selectable(none, current.empty()))
+        {
+            stage.clear();
+        }
+        for (auto const& s : graph.stages())
+        {
+            if (ImGui::Selectable(s.name.c_str(), s.name == current))
+            {
+                stage = s.name;
+            }
+        }
+        ImGui::EndCombo();
+        return stage != current;
+    }
+
     bool InspectorPanel::draw(piper::Graph&              graph,
                               piper::NodeRegistry const& registry,
                               piper::CommandStack&       stack,
@@ -79,31 +103,13 @@ namespace piper::studio
             // Cluster color: SetLabelColorCommand fans out to all
             // labels sharing this name so a Source and its Sinks
             // stay visually grouped.
-            float col[4] = {
-                float(lbl->color.r()) / 255.0f,
-                float(lbl->color.g()) / 255.0f,
-                float(lbl->color.b()) / 255.0f,
-                float(lbl->color.a()) / 255.0f,
-            };
-            bool const colour_changed = ImGui::ColorEdit4("color", col, ImGuiColorEditFlags_AlphaBar);
+            rgba colour = lbl->color;
+            bool const colour_changed = ui::colour_edit("color", colour, ImGuiColorEditFlags_AlphaBar);
             held.follow_last_item();
             if (colour_changed)
             {
-                auto to_byte = [](float x) -> uint8_t
-                {
-                    if (x <= 0.0f) { return 0; }
-                    if (x >= 1.0f) { return 255; }
-                    return uint8_t(x * 255.0f + 0.5f);
-                };
-                rgba const new_c = rgba::from_components(
-                    to_byte(col[0]), to_byte(col[1]),
-                    to_byte(col[2]), to_byte(col[3]));
-                if (new_c != lbl->color)
-                {
-                    stack.push(std::make_unique<SetLabelColorCommand>(selected, new_c),
-                               graph);
-                    dirty = true;
-                }
+                stack.push(std::make_unique<SetLabelColorCommand>(selected, colour), graph);
+                dirty = true;
             }
             ImGui::PopID();
             return dirty;
@@ -150,33 +156,16 @@ namespace piper::studio
         ImGui::TextUnformatted("Stage");
 
         {
-            char const* preview = "(unset)";
+            std::string preview = "(unset)";
             if (not node->stage.empty())
             {
-                preview = node->stage.c_str();
+                preview = node->stage;
             }
-            if (ImGui::BeginCombo("primary", preview))
+            std::string stage = node->stage;
+            if (stage_combo("primary", preview, "(unset)", graph, stage))
             {
-                bool const unset_sel = node->stage.empty();
-                if (ImGui::Selectable("(unset)", unset_sel) and not unset_sel)
-                {
-                    stack.push(std::make_unique<SetNodeStageCommand>(
-                                   selected, std::string{}),
-                               graph);
-                    dirty = true;
-                }
-                for (auto const& s : graph.stages())
-                {
-                    bool const sel = (s.name == node->stage);
-                    if (ImGui::Selectable(s.name.c_str(), sel) and not sel)
-                    {
-                        stack.push(std::make_unique<SetNodeStageCommand>(
-                                       selected, s.name),
-                                   graph);
-                        dirty = true;
-                    }
-                }
-                ImGui::EndCombo();
+                stack.push(std::make_unique<SetNodeStageCommand>(selected, stage), graph);
+                dirty = true;
             }
         }
 
@@ -218,29 +207,15 @@ namespace piper::studio
                 {
                     preview = current;
                 }
-                if (ImGui::BeginCombo(a.name.c_str(), preview.c_str()))
+                if (stage_combo(a.name.c_str(), preview, "(inherit)", graph, current))
                 {
-                    bool const inherit_sel = current.empty();
-                    if (ImGui::Selectable("(inherit)", inherit_sel) and not inherit_sel)
+                    std::vector<std::string> stages;
+                    if (not current.empty())
                     {
-                        stack.push(std::make_unique<SetAttributeStagesCommand>(
-                                       selected, a.name, std::vector<std::string>{}),
-                                   graph);
-                        dirty = true;
+                        stages.push_back(current);
                     }
-                    for (auto const& s : graph.stages())
-                    {
-                        bool const sel = (s.name == current);
-                        if (ImGui::Selectable(s.name.c_str(), sel) and not sel)
-                        {
-                            stack.push(std::make_unique<SetAttributeStagesCommand>(
-                                           selected, a.name,
-                                           std::vector<std::string>{ s.name }),
-                                       graph);
-                            dirty = true;
-                        }
-                    }
-                    ImGui::EndCombo();
+                    stack.push(std::make_unique<SetAttributeStagesCommand>(selected, a.name, stages), graph);
+                    dirty = true;
                 }
             }
             ImGui::PopID();
@@ -260,16 +235,7 @@ namespace piper::studio
 
         // External I/O attributes store the names used by the host.
         // One table row per attribute: name | direction | attribute | type.
-        bool any_external = false;
-        for (auto const& attr_const : node->attrs)
-        {
-            if (piper::is_external(attr_const.role))
-            {
-                any_external = true;
-                break;
-            }
-        }
-        if (any_external)
+        if (std::ranges::any_of(node->attrs, &piper::is_external, &Attribute::role))
         {
             ImGui::Separator();
             ImGui::TextUnformatted("External I/O");
@@ -487,11 +453,8 @@ namespace piper::studio
 
         std::vector<std::string> modes = modes_of(node, registry);
         modes.pop_back();
-        bool any_member = false;
-        for (auto const& a : node.attrs)
-        {
-            any_member = any_member or a.role == AttributeSpec::Role::Member;
-        }
+        bool const any_member = std::ranges::find(node.attrs, AttributeSpec::Role::Member, &Attribute::role)
+                             != node.attrs.end();
         if (any_member and modes.size() > 1)
         {
             ImGuiTableFlags const flags = ImGuiTableFlags_BordersInner | ImGuiTableFlags_SizingStretchSame;

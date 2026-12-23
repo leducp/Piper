@@ -30,27 +30,6 @@ namespace piper::canvas
         return true;
     }
 
-    bool Selection::add(NodeId id)
-    {
-        if (contains(id))
-        {
-            return false;
-        }
-        ids_.push_back(id);
-        return true;
-    }
-
-    bool Selection::remove(NodeId id)
-    {
-        auto const it = std::find(ids_.begin(), ids_.end(), id);
-        if (it == ids_.end())
-        {
-            return false;
-        }
-        ids_.erase(it);
-        return true;
-    }
-
     bool Selection::toggle(NodeId id)
     {
         auto const it = std::find(ids_.begin(), ids_.end(), id);

@@ -41,6 +41,9 @@ namespace piper::studio
     // One key per file, however its path was written.
     std::string settings_file_key(std::string const& path);
 
+    // `$variable/piper/name`, else `$HOME<under_home>/piper/name`; empty when neither is set.
+    std::string user_path(char const* variable, char const* under_home, char const* name);
+
     // Path of the user-settings JSON file (XDG-aware). Empty if neither
     // $XDG_CONFIG_HOME nor $HOME is set.
     std::string settings_path();

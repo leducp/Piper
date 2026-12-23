@@ -32,31 +32,18 @@ add_custom_command(
     VERBATIM
 )
 
-set(PIPER_PROJECT_LICENSE      "${PROJECT_SOURCE_DIR}/LICENCE")
-set(PIPER_PROJECT_LICENSE_CC   "${CMAKE_CURRENT_BINARY_DIR}/project_license.cc")
-add_custom_command(
-    OUTPUT  "${PIPER_PROJECT_LICENSE_CC}"
-    COMMAND ${CMAKE_COMMAND}
-            -DOUTPUT=${PIPER_PROJECT_LICENSE_CC}
-            -DSOURCE=${PIPER_PROJECT_LICENSE}
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_project_license.cmake"
-    DEPENDS ${PIPER_PROJECT_LICENSE}
-            "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_project_license.cmake"
-    VERBATIM
-)
-
-set(PIPER_BUNDLED_THEME    "${PROJECT_SOURCE_DIR}/data/theme.json")
-set(PIPER_BUNDLED_THEME_CC "${CMAKE_CURRENT_BINARY_DIR}/bundled_theme.cc")
-add_custom_command(
-    OUTPUT  "${PIPER_BUNDLED_THEME_CC}"
-    COMMAND ${CMAKE_COMMAND}
-            -DOUTPUT=${PIPER_BUNDLED_THEME_CC}
-            -DSOURCE=${PIPER_BUNDLED_THEME}
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_theme.cmake"
-    DEPENDS ${PIPER_BUNDLED_THEME}
-            "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_theme.cmake"
-    VERBATIM
-)
+function(embed_text source name)
+    set(output "${CMAKE_CURRENT_BINARY_DIR}/${name}.cc")
+    set(script "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_text.cmake")
+    add_custom_command(
+        OUTPUT  "${output}"
+        COMMAND ${CMAKE_COMMAND} -DOUTPUT=${output} -DSOURCE=${source} -DNAME=${name} -P "${script}"
+        DEPENDS ${source} "${script}"
+        VERBATIM
+    )
+endfunction()
+embed_text("${PROJECT_SOURCE_DIR}/LICENCE" project_license)
+embed_text("${PROJECT_SOURCE_DIR}/data/theme.json" bundled_theme)
 
 # Everything but main(), for the editor and its tests.
 add_library(piper_studio STATIC
@@ -110,8 +97,8 @@ add_library(piper_studio STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/workspace.cc
     ${PIPER_BUNDLED_FONTS_CC}
     ${PIPER_BUNDLED_LICENSES_CC}
-    ${PIPER_PROJECT_LICENSE_CC}
-    ${PIPER_BUNDLED_THEME_CC}
+    ${CMAKE_CURRENT_BINARY_DIR}/project_license.cc
+    ${CMAKE_CURRENT_BINARY_DIR}/bundled_theme.cc
 )
 target_include_directories(piper_studio PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(piper_studio PUBLIC

@@ -4,6 +4,7 @@ add_executable(piper_app_test
     canvas_edit-t.cc
     canvas_input-t.cc
     document_files-t.cc
+    edit_popups-t.cc
     inspector-t.cc
     live_engine-t.cc
     live_timeline-t.cc
@@ -19,6 +20,7 @@ add_executable(piper_app_test
     scope_csv-t.cc
     session_log-t.cc
     settings-t.cc
+    stages_panel-t.cc
     window_test.cc
 )
 target_link_libraries(piper_app_test PRIVATE

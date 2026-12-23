@@ -4,8 +4,6 @@
 #include <cmath>
 #include <map>
 #include <optional>
-#include <span>
-#include <unordered_map>
 #include <vector>
 
 #include <imgui.h>
@@ -68,14 +66,7 @@ namespace piper::studio
             std::map<std::string, ImU32> types;
             for (auto const& l : doc.graph.links())
             {
-                std::string type = l.data_type;
-                if (Node const* from = doc.graph.find_node(l.from.node); from != nullptr)
-                {
-                    if (Attribute const* a = from->find_attr(l.from.attr); a != nullptr)
-                    {
-                        type = a->data_type;
-                    }
-                }
+                std::string const type = wire_type(doc.graph, l);
                 if (not type.empty() and type != "any")
                 {
                     types[type] = to_imu32(color_for_type(theme, type));

@@ -12,14 +12,8 @@ namespace piper::studio
         {
             return true;
         }
-        for (std::string_view s : pin_stages(node, attr))
-        {
-            if (s == displayed)
-            {
-                return true;
-            }
-        }
-        return false;
+        std::vector<std::string_view> const stages = pin_stages(node, attr);
+        return std::ranges::find(stages, displayed) != stages.end();
     }
 
     bool node_active_in_stage(Node const& node, std::string_view displayed)
@@ -28,51 +22,28 @@ namespace piper::studio
         {
             return true;
         }
-        for (auto const& a : node.attrs)
+        return std::ranges::any_of(node.attrs, [&](Attribute const& a)
         {
-            if (not is_pin(a.role))
-            {
-                continue;
-            }
-            for (auto const& s : a.stages)
-            {
-                if (s == displayed)
-                {
-                    return true;
-                }
-            }
-        }
-        return false;
+            return is_pin(a.role) and std::ranges::find(a.stages, displayed) != a.stages.end();
+        });
     }
 
     std::vector<std::string_view> pin_stages(Node const& node, Attribute const& attr)
     {
-        std::vector<std::string_view> stages;
-        if (attr.stages.empty())
+        if (not attr.stages.empty())
         {
-            if (not node.stage.empty())
-            {
-                stages.push_back(node.stage);
-            }
-            return stages;
+            return { attr.stages.begin(), attr.stages.end() };
         }
-        for (auto const& s : attr.stages)
+        if (node.stage.empty())
         {
-            stages.push_back(s);
+            return {};
         }
-        return stages;
+        return { node.stage };
     }
 
     bool staged_elsewhere(Node const& node, Attribute const& attr)
     {
-        for (auto const& s : attr.stages)
-        {
-            if (s != node.stage)
-            {
-                return true;
-            }
-        }
-        return false;
+        return std::ranges::any_of(attr.stages, [&](std::string const& stage) { return stage != node.stage; });
     }
 
     std::string_view pin_stage(Node const& node, Attribute const& attr, std::string_view displayed)
@@ -99,12 +70,6 @@ namespace piper::studio
         return found->color;
     }
 
-    struct PinEnd
-    {
-        Node const*      node{nullptr};
-        Attribute const* attr{nullptr};
-    };
-
     PinEnd find_pin(Graph const& graph, PinRef const& ref)
     {
         PinEnd end;
@@ -118,6 +83,15 @@ namespace piper::studio
             end.node = nullptr;
         }
         return end;
+    }
+
+    std::string wire_type(Graph const& graph, Link const& link)
+    {
+        if (Attribute const* attr = find_pin(graph, link.from).attr)
+        {
+            return attr->data_type;
+        }
+        return link.data_type;
     }
 
     // Through a label_out, the output feeding its cluster.

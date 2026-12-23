@@ -402,7 +402,7 @@ namespace piper::studio
         for (OverlayNode const& n : nodes)
         {
             // The canvas moves dragged nodes by an offset it keeps to itself.
-            if (dragging and std::find(doc.selection.begin(), doc.selection.end(), n.id) != doc.selection.end())
+            if (dragging and doc.editor.selected(canvas::NodeId{ n.id }))
             {
                 continue;
             }

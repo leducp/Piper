@@ -81,10 +81,7 @@ namespace piper::studio
                     "Saved font '" + theme_.font_path
                     + "' not found, using default");
                 theme_.font_path.clear();
-                Settings cleared;
-                cleared.font_path = theme_.font_path;
-                cleared.font_size = theme_.font_size;
-                store_settings(cleared);
+                save_font();
             }
         }
 
@@ -107,6 +104,14 @@ namespace piper::studio
         {
             theme_.font_size = *settings.font_size;
         }
+    }
+
+    void MainWindow::save_font()
+    {
+        Settings settings;
+        settings.font_path = theme_.font_path;
+        settings.font_size = theme_.font_size;
+        store_settings(settings);
     }
 
     Document* MainWindow::active()
@@ -400,9 +405,7 @@ namespace piper::studio
         draw_autosave_recovery();
 
         settle_hidden_popups(adoc);
-        draw_annotation_popup(adoc);
-        draw_node_popup(adoc);
-        draw_label_popup(adoc);
+        draw_edit_popup(adoc);
         for (auto& d : documents_)
         {
             d->held_edit.end_frame();

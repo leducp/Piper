@@ -15,33 +15,6 @@ TEST(Selection, DefaultIsEmpty)
     EXPECT_FALSE(s.contains(NodeId{1}));
 }
 
-TEST(Selection, AddInsertsAndReportsChange)
-{
-    Selection s;
-    EXPECT_TRUE(s.add(NodeId{1}));
-    EXPECT_TRUE(s.contains(NodeId{1}));
-    EXPECT_EQ(s.size(), 1u);
-
-    EXPECT_FALSE(s.add(NodeId{1}));   // duplicate -- no change
-    EXPECT_EQ(s.size(), 1u);
-
-    EXPECT_TRUE(s.add(NodeId{2}));
-    EXPECT_EQ(s.size(), 2u);
-}
-
-TEST(Selection, RemoveErasesAndReportsChange)
-{
-    Selection s;
-    s.add(NodeId{1});
-    s.add(NodeId{2});
-
-    EXPECT_TRUE(s.remove(NodeId{1}));
-    EXPECT_FALSE(s.contains(NodeId{1}));
-    EXPECT_TRUE(s.contains(NodeId{2}));
-
-    EXPECT_FALSE(s.remove(NodeId{99}));   // not present -- no change
-}
-
 TEST(Selection, ToggleAddsThenRemoves)
 {
     Selection s;
@@ -57,7 +30,7 @@ TEST(Selection, ClearOnlyChangesIfNonEmpty)
     Selection s;
     EXPECT_FALSE(s.clear());          // already empty
 
-    s.add(NodeId{1});
+    s.toggle(NodeId{1});
     EXPECT_TRUE(s.clear());
     EXPECT_TRUE(s.empty());
 }
@@ -83,8 +56,8 @@ TEST(Selection, SetReplacesContentsAndReportsChangeSemantics)
 TEST(Selection, IdsSpanReflectsCurrentContents)
 {
     Selection s;
-    s.add(NodeId{10});
-    s.add(NodeId{20});
+    s.toggle(NodeId{10});
+    s.toggle(NodeId{20});
     auto const ids = s.ids();
     ASSERT_EQ(ids.size(), 2u);
     EXPECT_EQ(ids[0], NodeId{10});

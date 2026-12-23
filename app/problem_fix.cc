@@ -63,8 +63,7 @@ namespace piper::studio
         std::vector<std::string> profiles;
         for (auto const& profile : graph.profiles())
         {
-            auto const it = profile.per_node.find(node.id);
-            if (it == profile.per_node.end() or it->second.empty())
+            if (mode_in(profile, node.id).empty())
             {
                 profiles.push_back(profile.name);
             }

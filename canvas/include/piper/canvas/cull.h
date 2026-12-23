@@ -31,6 +31,8 @@ namespace piper::canvas
     // output on the right unless its flip_side is set, which swaps it.
     bool pin_on_left(PinKind kind, bool flip_side);
 
+    std::span<Pin const> pins_of(Node const& node, PinKind kind);
+
     // Number of pins rendered on one edge (left = true). The taller of
     // the two columns drives node height and the pin-row band.
     std::size_t pins_on_side(Node const& node, bool left);

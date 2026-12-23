@@ -157,3 +157,44 @@ TEST_F(MainWindowTest, LeavingRunDuringAStageColourDragEndsItsUndoStep)
     add_node("sin_wave<float>", "later", Point{ 0.0f, 0.0f });
     EXPECT_EQ(undo_size(), before + 2);
 }
+
+TEST_F(MainWindowTest, TheInspectorSetsTheStageOfANodeAndOfAPin)
+{
+    Stage stage;
+    stage.name = "fast";
+    doc().edit(std::make_unique<AddStageCommand>(stage));
+    NodeId const id = add_node("low_pass<float>", "one", Point{ 0.0f, 0.0f });
+    select({ id });
+    auto const pick = [&](std::initializer_list<char const*> combo, char const* choice)
+    {
+        ImGuiWindow* pane   = find_pane("inspector_pane");
+        int const    number = int(id);
+        ImGuiID item = ImHashData(&number, sizeof(number), pane->GetID(&doc()));
+        for (char const* part : combo)
+        {
+            item = ImHashStr(part, 0, item);
+        }
+        ImGui::ActivateItemByID(item);
+        frames(3);
+        ImGuiWindow* popup = find_pane("Combo");
+        ASSERT_NE(popup, nullptr);
+        ImGui::ActivateItemByID(popup->GetID(choice));
+        frames(3);
+        EXPECT_EQ(find_pane("Combo"), nullptr);
+    };
+    std::size_t const before = undo_size();
+    auto const node = [&]() -> Node const& { return *doc().graph.find_node(id); };
+    pick({ "primary" }, "(unset)");
+    EXPECT_EQ(undo_size(), before);
+    pick({ "primary" }, "fast");
+    EXPECT_EQ(node().stage, "fast");
+    pick({ "in", "in" }, "fast");
+    EXPECT_EQ(node().find_attr("in")->stages, std::vector<std::string>{ "fast" });
+    pick({ "in", "in" }, "fast");
+    EXPECT_EQ(undo_size(), before + 2);
+    pick({ "in", "in" }, "(inherit)");
+    EXPECT_TRUE(node().find_attr("in")->stages.empty());
+    pick({ "primary" }, "(unset)");
+    EXPECT_EQ(node().stage, "");
+    EXPECT_EQ(undo_size(), before + 4);
+}

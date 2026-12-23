@@ -225,6 +225,8 @@ namespace piper::studio::scope
         bool   hit(std::size_t index);
         double post() const { return (1.0 - trigger_.pre) * span(); }
         void   resolve_source();
+        // Drops the pinned picture.
+        void   go_live();
         void   trim();
         // Copies the held capture out of the history before its samples go.
         void   save_held();
