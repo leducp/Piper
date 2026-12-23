@@ -266,6 +266,8 @@ void bind_engine(nb::module_ m)
         .def("on_mode_change", &eng::Step::on_mode_change, "new_mode"_a)
         .def("now", [](eng::Step const& s) { return s.now().count(); },
              "Tick time in integer nanoseconds on the engine's clock.")
+        .def("pin_active", &eng::Step::pin_active, "name"_a, "stage"_a,
+             "True if the pin is active on the given stage.")
         .def("current_mode",
              [](eng::Step const& s) { return std::string{ s.current_mode().name }; })
         .def("supported_modes",
@@ -331,7 +333,7 @@ void bind_engine(nb::module_ m)
              "nanoseconds. The engine keeps a reference: a callable that reaches "
              "the engine is never collected, use a ManualClock for simulated time.")
         .def("now", [](eng::Engine const& self) { return self.now().count(); },
-             "Time of the latest tick, in integer nanoseconds.")
+             "Time of the latest build or tick, in integer nanoseconds.")
         .def("tick",
              [](eng::Engine& self, std::string_view stage) {
                  eng::HashedString const s{stage};   // hashes once per call

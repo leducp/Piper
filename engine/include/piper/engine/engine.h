@@ -61,11 +61,11 @@ namespace piper::engine
         // hashing. The clock is read once for the whole pass.
         void play();
 
-        // Source of Step::now(), read once at the start of each tick() and
-        // play(). Defaults to monotonic_now; survives build().
+        // Source of Step::now(), read once at the start of each build(),
+        // tick() and play(). Defaults to monotonic_now; survives build().
         void set_clock(Clock clock) { clock_ = std::move(clock); }
 
-        // Time read at the start of the latest tick() or play().
+        // Time read at the start of the latest build(), tick() or play().
         nanoseconds now() const { return now_; }
 
         // Switch the active profile by name. Each node whose mode changes
