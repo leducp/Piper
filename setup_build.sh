@@ -1,6 +1,7 @@
 #!/bin/bash
+set -e
 
-SOURCE_DIR=$(dirname "$(realpath $0)")
+SOURCE_DIR=$(dirname "$(realpath "$0")")
 
 usage() {
     cat <<EOF
@@ -159,12 +160,12 @@ CROSS_EOF
     echo "=== Build profile (native) ==="
     cat "$OUTPUT_BUILD_PROFILE"
 
-    CONAN_PROFILE_ARGS="-pr:h $OUTPUT_CONAN_PROFILE -pr:b $OUTPUT_BUILD_PROFILE"
+    CONAN_PROFILE_ARGS=(-pr:h "$OUTPUT_CONAN_PROFILE" -pr:b "$OUTPUT_BUILD_PROFILE")
 
 else
     source "$SOURCE_DIR/tools/setup/detect_compiler.sh"
 
-    conan profile detect --force > /dev/null 2>&1
+    conan profile detect --force -verror > /dev/null
     ARCH_NAME=$(conan profile show -cx host | grep "arch=" | cut -d'=' -f2)
 
     echo "Architecture for Conan: $ARCH_NAME"
@@ -209,10 +210,10 @@ else
     fi
     cat "$OUTPUT_CONAN_PROFILE"
 
-    CONAN_PROFILE_ARGS="-pr $OUTPUT_CONAN_PROFILE -pr:b $OUTPUT_CONAN_PROFILE"
+    CONAN_PROFILE_ARGS=(-pr "$OUTPUT_CONAN_PROFILE" -pr:b "$OUTPUT_CONAN_PROFILE")
 fi
 
 if [[ "${CIBUILDWHEEL:-}" != "1" ]]; then
-    conan install "$SOURCE_DIR/conan/conanfile.txt" -of="$build_dir" $CONAN_PROFILE_ARGS --build=missing -s build_type=Debug
+    conan install "$SOURCE_DIR/conan/conanfile.txt" -of="$build_dir" "${CONAN_PROFILE_ARGS[@]}" --build=missing -s build_type=Debug
 fi
-conan install "$SOURCE_DIR/conan/conanfile.txt" -of="$build_dir" $CONAN_PROFILE_ARGS --build=missing -s build_type=Release
+conan install "$SOURCE_DIR/conan/conanfile.txt" -of="$build_dir" "${CONAN_PROFILE_ARGS[@]}" --build=missing -s build_type=Release

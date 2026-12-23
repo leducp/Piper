@@ -23,7 +23,7 @@ add_executable(piper_engine_test
     single_stage_tick-t.cc
     step_errors-t.cc
     unbuilt_step-t.cc
-    ${CMAKE_SOURCE_DIR}/tests/fixtures/alloc_counter.cc
+    ${PROJECT_SOURCE_DIR}/tests/fixtures/alloc_counter.cc
 )
 target_link_libraries(piper_engine_test PRIVATE
     piper_core
@@ -33,7 +33,7 @@ target_link_libraries(piper_engine_test PRIVATE
     GTest::gtest_main
 )
 target_compile_definitions(piper_engine_test PRIVATE
-    PIPER_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+    PIPER_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
 )
 
 gtest_discover_tests(piper_engine_test

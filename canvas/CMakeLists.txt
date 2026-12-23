@@ -11,6 +11,7 @@ set(PIPER_CANVAS_SRCS
 )
 
 add_library(piper_canvas STATIC ${PIPER_CANVAS_SRCS})
+target_compile_features(piper_canvas PUBLIC cxx_std_23)
 target_include_directories(piper_canvas PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 # Layering rule: piper_canvas links ONLY imgui. It must NOT link

@@ -32,7 +32,7 @@ add_custom_command(
     VERBATIM
 )
 
-set(PIPER_PROJECT_LICENSE      "${CMAKE_SOURCE_DIR}/LICENCE")
+set(PIPER_PROJECT_LICENSE      "${PROJECT_SOURCE_DIR}/LICENCE")
 set(PIPER_PROJECT_LICENSE_CC   "${CMAKE_CURRENT_BINARY_DIR}/project_license.cc")
 add_custom_command(
     OUTPUT  "${PIPER_PROJECT_LICENSE_CC}"
@@ -45,7 +45,7 @@ add_custom_command(
     VERBATIM
 )
 
-set(PIPER_BUNDLED_THEME    "${CMAKE_SOURCE_DIR}/data/theme.json")
+set(PIPER_BUNDLED_THEME    "${PROJECT_SOURCE_DIR}/data/theme.json")
 set(PIPER_BUNDLED_THEME_CC "${CMAKE_CURRENT_BINARY_DIR}/bundled_theme.cc")
 add_custom_command(
     OUTPUT  "${PIPER_BUNDLED_THEME_CC}"

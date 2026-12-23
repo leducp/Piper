@@ -15,7 +15,7 @@ if [[ "$OS" == "Linux" ]]; then
 
     for gcc_bin in $GCC_LIST; do
         if command -v "$gcc_bin" &>/dev/null; then
-            version=$("$gcc_bin" -dumpfullversion -dumpversion 2>/dev/null)
+            version=$("$gcc_bin" -dumpfullversion -dumpversion 2>/dev/null) || true
             if [[ -z "$version" ]]; then
                 version=$("$gcc_bin" --version | head -n1 | awk '{print $3}')
             fi

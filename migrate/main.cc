@@ -60,7 +60,7 @@ namespace
 
 int main(int argc, char* argv[])
 {
-    argparse::ArgumentParser cli("piper-migrate", "0.1.0");
+    argparse::ArgumentParser cli("piper-migrate", PIPER_VERSION);
     cli.add_description("Convert V1 Piper JSON to the current "
                         ".piper file format.");
 
