@@ -31,13 +31,14 @@ namespace piper_engine_test
         static constexpr auto READ  = hash_name("read");
         static constexpr auto WRITE = hash_name("write");
 
-        void declare_io() override
+        std::error_code declare_io() override
         {
             declare_output<double>("position", position_);
             declare_input<double>("torque_cmd");
+            return {};
         }
 
-        void compute(piper::engine::HashedString current) override
+        std::error_code compute(piper::engine::HashedString current) override
         {
             if (current.id == READ)
             {
@@ -45,8 +46,9 @@ namespace piper_engine_test
             }
             else if (current.id == WRITE)
             {
-                applied_ = input<double>("torque_cmd");
+                applied_ = *input<double>("torque_cmd");
             }
+            return {};
         }
 
         double applied() const { return applied_; }
@@ -66,22 +68,24 @@ namespace piper_engine_test
         static constexpr auto READ    = hash_name("read");
         static constexpr auto CONTROL = hash_name("control");
 
-        void declare_io() override
+        std::error_code declare_io() override
         {
             declare_input<double>("position_in");
             declare_output<double>("torque_out", torque_);
+            return {};
         }
 
-        void compute(piper::engine::HashedString current) override
+        std::error_code compute(piper::engine::HashedString current) override
         {
             if (current.id == READ)
             {
-                seen_at_read_ = input<double>("position_in");
+                seen_at_read_ = *input<double>("position_in");
             }
             else if (current.id == CONTROL)
             {
                 torque_ = seen_at_read_ * 2.0;
             }
+            return {};
         }
 
         double seen_at_read() const { return seen_at_read_; }

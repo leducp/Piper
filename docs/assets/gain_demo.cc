@@ -2,8 +2,10 @@
 #include <iostream>
 #include <iterator>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 
 #include <piper/builtin_nodes.h>
 #include <piper/graph.h>
@@ -37,34 +39,40 @@ piper::NodeType gain_type()
 class Gain final : public piper::engine::Step
 {
 public:
-    void declare_io() override
+    std::error_code declare_io() override
     {
         // Match the node type's pin names and let Piper read out of result_.
-        declare_input<float>("in");
-        declare_output<float>("out", result_);
+        return piper::first_error({ declare_input<float>("in"),
+                                    declare_output("out", result_) });
     }
 
-    void on_mode_change(piper::engine::HashedString mode) override
+    std::error_code on_mode_change(piper::engine::HashedString mode) override
     {
         // Piper has already picked the default or the override for this mode.
-        auto const& value = member("factor");
-        std::size_t parsed = 0;
-        float const factor = std::stof(value, &parsed);
-        if (parsed != value.size())
+        auto const value = member("factor");
+        if (not value)
         {
-            throw std::invalid_argument("factor must be a float");
+            return value.error();
         }
-        factor_ = factor;
+        std::istringstream text(*value);
+        // An error here fails the build and names this node.
+        if (not (text >> factor_) or not text.eof())
+        {
+            return std::make_error_code(std::errc::invalid_argument);
+        }
         if (mode == "passthrough")
         {
             // A factor of one sends the input straight through.
             factor_ = 1.0f;
         }
+        return {};
     }
 
-    void compute(piper::engine::HashedString) override
+    std::error_code compute(piper::engine::HashedString) override
     {
-        result_ = input<float>("in") * factor_;
+        // The engine refuses to run a graph that leaves `in` unwired.
+        result_ = *input<float>("in") * factor_;
+        return {};
     }
 
 private:
@@ -166,23 +174,22 @@ try
         return 1;
     }
 
-    auto* signal = engine.input<float>("signal");
-    auto const* result = engine.output<float>("result");
-    if (signal == nullptr || result == nullptr)
+    auto const signal = engine.input<float>("signal");
+    auto const result = engine.output<float>("result");
+    if (not signal or not result)
     {
         throw std::runtime_error("Expected float ports named signal and result");
     }
 
     // Keep the input fixed so the three outputs show what the profile changes.
-    *signal = 3.0f;
+    **signal = 3.0f;
     for (auto const& profile : loaded.graph.profiles())
     {
-        if (engine.set_profile(profile.name))
+        if (auto const error = piper::first_error({ engine.set_profile(profile.name), engine.play() }))
         {
-            throw std::runtime_error("Unknown profile " + profile.name);
+            throw std::system_error(error, profile.name);
         }
-        engine.play();
-        std::cout << profile.name << " -> " << *result << '\n';
+        std::cout << profile.name << " -> " << **result << '\n';
     }
 }
 catch (std::exception const& error)

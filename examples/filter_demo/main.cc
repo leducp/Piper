@@ -2,6 +2,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <system_error>
 #include <utility>
 
 #include "piper/builtin_nodes.h"
@@ -64,8 +65,8 @@ int main(int argc, char** argv)
     }
 
     // Probe names come from the external output attributes in the .piper file.
-    auto const* probe_raw      = engine.output<float>("probe_raw");
-    auto const* probe_filtered = engine.output<float>("probe_filtered");
+    auto const probe_raw      = engine.output<float>("probe_raw");
+    auto const probe_filtered = engine.output<float>("probe_filtered");
     if (not (probe_raw and probe_filtered))
     {
         std::fprintf(stderr, "filter_demo: missing probe_raw or probe_filtered "
@@ -75,8 +76,8 @@ int main(int argc, char** argv)
 
     using Probe = std::pair<char const*, float const*>;
     Probe const probes[] = {
-        { "probe_raw",      probe_raw      },
-        { "probe_filtered", probe_filtered },
+        { "probe_raw",      *probe_raw      },
+        { "probe_filtered", *probe_filtered },
     };
 
     std::ofstream csv(csv_path);
@@ -97,7 +98,11 @@ int main(int argc, char** argv)
 
     for (int i = 0; i < tick_count; ++i)
     {
-        engine.play();
+        if (std::error_code const error = engine.play())
+        {
+            std::fprintf(stderr, "filter_demo: tick %d failed: %s\n", i, error.message().c_str());
+            return 1;
+        }
         csv << i << ',' << (static_cast<double>(i) * tick_period);
         for (auto const& [_, p] : probes)
         {

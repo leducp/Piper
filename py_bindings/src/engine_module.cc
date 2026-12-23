@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <unordered_map>
 #include <utility>
 
@@ -27,26 +28,69 @@ namespace nb     = nanobind;
 namespace eng    = piper::engine;
 using namespace nb::literals;
 
+// A Python method fails by raising; what it returns is ignored.
+template<>
+struct nanobind::detail::type_caster<std::error_code>
+{
+    NB_TYPE_CASTER(std::error_code, const_name("None"))
+
+    bool from_python(handle, uint32_t, cleanup_list*) noexcept { return true; }
+};
+
 // Dispatch virtual calls to Python Step subclasses.
 struct PyStep : eng::Step
 {
     NB_TRAMPOLINE(eng::Step, 3);
 
-    void compute(eng::HashedString current) override
-    {
-        NB_OVERRIDE_PURE(compute, current);
-    }
-
-    void declare_io() override
-    {
-        NB_OVERRIDE(declare_io);
-    }
-
-    void on_mode_change(eng::HashedString new_mode) override
-    {
-        NB_OVERRIDE(on_mode_change, new_mode);
-    }
+    std::error_code compute(eng::HashedString current) override { NB_OVERRIDE_PURE(compute, current); }
+    std::error_code declare_io() override { NB_OVERRIDE(declare_io); }
+    std::error_code on_mode_change(eng::HashedString new_mode) override { NB_OVERRIDE(on_mode_change, new_mode); }
 };
+
+// IndexError for something missing, RuntimeError for the rest.
+void raise_on(std::error_code error, std::string_view what)
+{
+    if (not error)
+    {
+        return;
+    }
+    std::string const message = std::string{ what } + ": " + error.message();
+    if (error == std::errc::no_such_file_or_directory)
+    {
+        throw std::out_of_range(message);
+    }
+    throw std::runtime_error(message);
+}
+
+template<typename T>
+T value_or_raise(piper::result<T> const& value, std::string_view what)
+{
+    raise_on(value.error_or(std::error_code{}), what);
+    return *value;
+}
+
+// Runs without the GIL; an unknown stage is a ValueError, like an unknown profile.
+template<typename Run>
+void run_engine(eng::Engine const& engine, Run&& run)
+{
+    std::error_code error;
+    {
+        nb::gil_scoped_release rel;
+        error = run();
+    }
+    if (error == eng::EngineError::UnknownStage)
+    {
+        throw nb::value_error(error.message().c_str());
+    }
+    if (error == eng::EngineError::NotBuilt)
+    {
+        throw std::runtime_error(error.message());
+    }
+    if (error)
+    {
+        throw std::runtime_error("node " + std::to_string(engine.failed_node()) + ": " + error.message());
+    }
+}
 
 // Simulated time for Python hosts. The engine shares the value, not a
 // Python object: a stored lambda that reaches the engine through module
@@ -86,20 +130,20 @@ void bind_step_accessors(nb::class_<eng::Step, PyStep>& c)
 {
     std::string const s = py_suffix<T>();
     c.def(("declare_input_" + s).c_str(),
-          [](eng::Step& st, std::string_view name) { st.declare_input<T>(name); },
+          [](eng::Step& st, std::string_view name) { raise_on(st.declare_input<T>(name), name); },
           "name"_a)
      .def(("read_input_" + s).c_str(),
-          [](eng::Step const& st, std::string_view name) { return st.input<T>(name); },
+          [](eng::Step const& st, std::string_view name) -> T { return value_or_raise(st.input<T>(name), name); },
           "name"_a)
      .def(("read_output_" + s).c_str(),
-          [](eng::Step const& st, std::string_view name) { return st.output<T>(name); },
+          [](eng::Step const& st, std::string_view name) -> T { return value_or_raise(st.output<T>(name), name); },
           "name"_a)
      .def(("declare_output_" + s).c_str(),
-          [](eng::Step& st, std::string_view name) { st.declare_output<T>(name); },
+          [](eng::Step& st, std::string_view name) { raise_on(st.declare_output<T>(name), name); },
           "name"_a)
      .def(("set_output_" + s).c_str(),
           [](eng::Step& st, std::string_view name, T value) {
-              st.set_output<T>(name, value);
+              raise_on(st.set_output<T>(name, value), name);
           },
           "name"_a, "value"_a);
 }
@@ -149,23 +193,23 @@ void bind_external_io_classes_for(nb::module_& m, piper::TypeList<Ts...>)
 template<typename T>
 nb::object py_engine_input(eng::Engine& self, std::string_view name)
 {
-    T* p = self.input<T>(name);
-    if (p == nullptr)
+    auto const slot = self.input<T>(name);
+    if (not slot)
     {
         return nb::none();
     }
-    return nb::cast(PyExternalInput<T>{ p });
+    return nb::cast(PyExternalInput<T>{ *slot });
 }
 
 template<typename T>
 nb::object py_engine_output(eng::Engine const& self, std::string_view name)
 {
-    T const* p = self.output<T>(name);
-    if (p == nullptr)
+    auto const slot = self.output<T>(name);
+    if (not slot)
     {
         return nb::none();
     }
-    return nb::cast(PyExternalOutput<T>{ p });
+    return nb::cast(PyExternalOutput<T>{ *slot });
 }
 
 template<typename T>
@@ -260,21 +304,28 @@ void bind_engine(nb::module_ m)
         .def(nb::init<>())
         .def("read_member",
              [](eng::Step const& s, std::string_view name) -> std::string {
-                 return s.member(name);
+                 return value_or_raise(s.member(name), name);
              },
              "name"_a)
-        .def("on_mode_change", &eng::Step::on_mode_change, "new_mode"_a)
-        .def("now", [](eng::Step const& s) { return s.now().count(); },
+        .def("on_mode_change",
+             [](eng::Step& s, eng::HashedString mode) { raise_on(s.on_mode_change(mode), "on_mode_change"); },
+             "new_mode"_a)
+        .def("now", [](eng::Step const& s) { return value_or_raise(s.now(), "now").count(); },
              "Tick time in integer nanoseconds on the engine's clock.")
-        .def("pin_active", &eng::Step::pin_active, "name"_a, "stage"_a,
+        .def("pin_active",
+             [](eng::Step const& s, std::string_view name, eng::HashedString stage)
+             {
+                 return value_or_raise(s.pin_active(name, stage), name);
+             },
+             "name"_a, "stage"_a,
              "True if the pin is active on the given stage.")
         .def("current_mode",
-             [](eng::Step const& s) { return std::string{ s.current_mode().name }; })
+             [](eng::Step const& s) { return std::string{ value_or_raise(s.current_mode(), "current_mode").name }; })
         .def("supported_modes",
              [](eng::Step const& s)
              {
                  std::vector<std::string> names;
-                 for (auto const& mode : s.supported_modes())
+                 for (auto const& mode : value_or_raise(s.supported_modes(), "supported_modes"))
                  {
                      names.emplace_back(mode.name);
                  }
@@ -286,20 +337,26 @@ void bind_engine(nb::module_ m)
     // Pre-width spellings, kept so existing Python steps keep working.
     step_class
         .def("declare_input_int",
-             [](eng::Step& s, std::string_view name) { s.declare_input<int32_t>(name); },
+             [](eng::Step& s, std::string_view name) { raise_on(s.declare_input<int32_t>(name), name); },
              "name"_a)
         .def("read_input_int",
-             [](eng::Step const& s, std::string_view name) { return s.input<int32_t>(name); },
+             [](eng::Step const& s, std::string_view name) -> int32_t
+             {
+                 return value_or_raise(s.input<int32_t>(name), name);
+             },
              "name"_a)
         .def("read_output_int",
-             [](eng::Step const& s, std::string_view name) { return s.output<int32_t>(name); },
+             [](eng::Step const& s, std::string_view name) -> int32_t
+             {
+                 return value_or_raise(s.output<int32_t>(name), name);
+             },
              "name"_a)
         .def("declare_output_int",
-             [](eng::Step& s, std::string_view name) { s.declare_output<int32_t>(name); },
+             [](eng::Step& s, std::string_view name) { raise_on(s.declare_output<int32_t>(name), name); },
              "name"_a)
         .def("set_output_int",
              [](eng::Step& s, std::string_view name, int32_t value) {
-                 s.set_output<int32_t>(name, value);
+                 raise_on(s.set_output<int32_t>(name, value), name);
              },
              "name"_a, "value"_a);
 
@@ -347,15 +404,11 @@ void bind_engine(nb::module_ m)
         .def("tick",
              [](eng::Engine& self, std::string_view stage) {
                  eng::HashedString const s{stage};   // hashes once per call
-                 nb::gil_scoped_release rel;
-                 self.tick(s);
+                 run_engine(self, [&] { return self.tick(s); });
              },
-             "stage"_a)
+             "stage"_a, "Raises ValueError for an unknown stage, RuntimeError when a step fails.")
         .def("play",
-             [](eng::Engine& self) {
-                 nb::gil_scoped_release rel;
-                 self.play();
-             })
+             [](eng::Engine& self) { run_engine(self, [&] { return self.play(); }); })
         .def("step_for",
              [](eng::Engine& self, piper::NodeId id) -> eng::Step* {
                  return self.step_for(id);

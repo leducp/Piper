@@ -56,7 +56,7 @@ TEST(EngineTick, ConstantPropagatesThroughLowPass)
         e.tick("control");
     }
 
-    auto const* probe = e.output<float>("probe");
+    auto const* probe = e.output<float>("probe").value_or(nullptr);
     ASSERT_NE(probe, nullptr);
     // Steady-state: low-pass with constant input converges to the input.
     EXPECT_NEAR(*probe, 1.0f, 1e-3f);
@@ -92,7 +92,7 @@ TEST(EngineTick, LabelClusterRoutesValueFromInToOut)
 
     e.tick("control");
 
-    auto const* probe = e.output<float>("probe");
+    auto const* probe = e.output<float>("probe").value_or(nullptr);
     ASSERT_NE(probe, nullptr);
     EXPECT_FLOAT_EQ(*probe, 7.0f);
 }
@@ -273,7 +273,7 @@ TEST(EngineTick, Vec2ConstantsAddComponentWise)
 
     auto* sum_step = e.step_for(sum);
     ASSERT_NE(sum_step, nullptr);
-    Vec2<float> const v = sum_step->output<Vec2<float>>("out");
+    Vec2<float> const v = *sum_step->output<Vec2<float>>("out");
     EXPECT_FLOAT_EQ(v.x, 11.0f);
     EXPECT_FLOAT_EQ(v.y, 22.0f);
 }

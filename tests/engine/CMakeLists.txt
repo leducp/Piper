@@ -20,6 +20,7 @@ add_executable(piper_engine_test
     shared_step-t.cc
     signal_nodes-t.cc
     single_stage_tick-t.cc
+    step_errors-t.cc
     unbuilt_step-t.cc
     ${CMAKE_SOURCE_DIR}/tests/fixtures/alloc_counter.cc
 )

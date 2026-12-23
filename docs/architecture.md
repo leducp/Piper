@@ -163,7 +163,7 @@ Add a stage when:
 
 ### Time and multi-rate steps
 
-`Step::now()` returns the engine's time as `std::chrono::nanoseconds`,
+`Step::now()` gives the engine's time as `std::chrono::nanoseconds`,
 read once from its clock at the start of each `build()`, `tick()` and
 `play()`, so every step of a tick sees the same instant. The clock is
 `monotonic_now()` unless the host installs another with
@@ -184,6 +184,19 @@ stage lets one step reset on each sample and resample in between, with
 no stage name written in the step: the built-in `alpha_beta` does so in
 `examples/multi_rate_demo/`.
 
+### Errors
+
+A call that can fail says so in its return type: `piper::result<T>` (a
+`std::expected<T, std::error_code>`) when it has a value to give,
+`std::error_code` when it has none. It reports and nothing else; whether
+the error matters is up to the caller. A step falls back when an optional
+input is `EngineError::UnwiredInput`, and passes on from `compute()` what
+it cannot handle. The host gets that error from `tick()` or `play()`, which
+stop at the failing step, and `Engine::failed_node()` names its node.
+
+`GraphError` and `EngineError` codes compare equal to the matching
+`std::errc` and keep a message of their own.
+
 ### External I/O
 
 Host-facing I/O is part of the attribute contract, not a node-type
@@ -196,16 +209,17 @@ one with a field it owns, mirroring `declare_output`:
 |---               |---                                         |---                                   |
 | `Input`          | `declare_input<T>(name)`                   | --                                   |
 | `Output`         | `declare_output<T>(name, slot)`            | --                                   |
-| `ExternalInput`  | `declare_external_input<T>(name, slot)`    | `T* Engine::input<T>(external_name)`        |
-| `ExternalOutput` | `declare_external_output<T>(name, slot)`   | `T const* Engine::output<T>(external_name)` |
+| `ExternalInput`  | `declare_external_input<T>(name, slot)`    | `result<T*> Engine::input<T>(external_name)`        |
+| `ExternalOutput` | `declare_external_output<T>(name, slot)`   | `result<T const*> Engine::output<T>(external_name)` |
 
 `Engine::build()` loops over every external attribute of every node
 and indexes the step's slot under the attribute's value. The host
 pointer *is* the step's field, so there is no copy and no lookup on
 the hot path: resolve once after `build()`, then read/write through
 the pointer. The pointer is invalidated by the next `build()`; a
-lookup at the wrong `T` returns `nullptr` (checked with `std::any`,
-not with type-name strings).
+lookup at the wrong `T` is `EngineError::WrongType` (checked with
+`std::any`, not with type-name strings), and an unknown name is
+`EngineError::UnknownExternal`.
 
 Build errors (`BuildDiagnostic::Kind::ExternalIoConflict`):
 
@@ -264,9 +278,7 @@ The host switches the whole pipeline with
 `Engine::set_profile("name")`, which returns
 `EngineError::UnknownProfile` and keeps the current profile for a name
 the graph does not have. Graph edits that can fail return a
-`std::error_code` (`GraphError`) naming the reason. Both kinds compare
-equal to the matching `std::errc`, e.g. an unknown name to
-`std::errc::no_such_file_or_directory`. `build()` applies the
+`std::error_code` (`GraphError`) naming the reason. `build()` applies the
 graph's default profile and fails with `InvalidProfile` when the default
 profile is missing or a node has no mode in some profile, so a built
 engine always runs in a real profile with a mode for every step.
@@ -278,9 +290,9 @@ new mode's value. The engine calls it on each node whose mode changes
 to validate every value, and reports a failure as `ModeChangeFailed`.
 `Step::supported_modes()` lists the node's modes. Only `build()` (for
 the default profile) and `set_profile()` change modes; `tick()` and
-`play()` never do. An exception from `on_mode_change()` in
-`set_profile()` propagates and stops the engine until the next
-`build()`. A step instance shared by several engines (a factory
+`play()` never do. When `on_mode_change()` fails in `set_profile()`, the
+host gets its error (or its exception) and the engine stops until the
+next `build()`. A step instance shared by several engines (a factory
 returning the same instance) keeps the values of the last engine that
 switched its mode.
 
@@ -308,12 +320,13 @@ Comparison with a string literal folds the literal hash at -O1+, so
 the hot path is a single uint64 compare with no string work:
 
 ```cpp
-void compute(HashedString) override
+std::error_code compute(HashedString) override
 {
     if (current_mode() == "loose")
     {
         ...
     }
+    return {};
 }
 ```
 

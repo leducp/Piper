@@ -99,8 +99,8 @@ TEST(EngineProfile, DefaultProfileAppliesOnBuildAndDisablesNodes)
     EXPECT_EQ(e.current_profile(), HashedString{"default"});
 
     e.tick("control");
-    auto const* pa = e.output<float>("pa");
-    auto const* pb = e.output<float>("pb");
+    auto const* pa = e.output<float>("pa").value_or(nullptr);
+    auto const* pb = e.output<float>("pb").value_or(nullptr);
     ASSERT_NE(pa, nullptr);
     ASSERT_NE(pb, nullptr);
     EXPECT_NEAR(*pa, 1.0f, 1e-5f);
@@ -126,7 +126,7 @@ TEST(EngineProfile, SetProfileUngatesPreviouslyDisabledNode)
     ASSERT_TRUE(e.build(t.g, sr).ok);
 
     e.tick("control");
-    auto const* pb = e.output<float>("pb");
+    auto const* pb = e.output<float>("pb").value_or(nullptr);
     ASSERT_NE(pb, nullptr);
     EXPECT_NEAR(*pb, 0.0f, 1e-5f);
 
@@ -153,12 +153,12 @@ TEST(EngineProfile, MovedEngineKeepsItsDisabledNodes)
     source.reset();
 
     moved.tick("control");
-    EXPECT_NEAR(*moved.output<float>("pa"), 1.0f, 1e-5f);
-    EXPECT_NEAR(*moved.output<float>("pb"), 0.0f, 1e-5f);
+    EXPECT_NEAR(**moved.output<float>("pa"), 1.0f, 1e-5f);
+    EXPECT_NEAR(**moved.output<float>("pb"), 0.0f, 1e-5f);
 
     EXPECT_EQ(moved.set_profile("loud"), std::error_code{});
     moved.tick("control");
-    EXPECT_NEAR(*moved.output<float>("pb"), 1.0f, 1e-5f);
+    EXPECT_NEAR(**moved.output<float>("pb"), 1.0f, 1e-5f);
 }
 
 TEST(EngineProfile, UnknownProfileIsRefused)
@@ -179,7 +179,7 @@ TEST(EngineProfile, UnknownProfileIsRefused)
     EXPECT_EQ(e.set_profile(""), std::errc::no_such_file_or_directory);
     EXPECT_EQ(e.current_profile(), HashedString{"default"});
     e.tick("control");
-    auto const* pb = e.output<float>("pb");
+    auto const* pb = e.output<float>("pb").value_or(nullptr);
     ASSERT_NE(pb, nullptr);
     EXPECT_NEAR(*pb, 0.0f, 1e-5f);
 }
@@ -198,8 +198,8 @@ TEST(EngineProfile, GraphWithoutExplicitProfileRunsInItsDefaultProfile)
     EXPECT_EQ(e.current_profile(), HashedString{"default"});
 
     e.tick("control");
-    auto const* pa = e.output<float>("pa");
-    auto const* pb = e.output<float>("pb");
+    auto const* pa = e.output<float>("pa").value_or(nullptr);
+    auto const* pb = e.output<float>("pb").value_or(nullptr);
     ASSERT_NE(pa, nullptr);
     ASSERT_NE(pb, nullptr);
     EXPECT_NEAR(*pa, 1.0f, 1e-5f);
@@ -255,9 +255,9 @@ TEST(EngineProfile, ProfileAndModeHandlesCarryHashOfTheirName)
     ASSERT_NE(a, nullptr);
     ASSERT_NE(b, nullptr);
 
-    EXPECT_EQ(a->current_profile().id, piper::engine::hash_name("loose"));
-    EXPECT_EQ(a->current_mode().id,    piper::engine::hash_name("passthrough"));
-    EXPECT_EQ(b->current_mode().id,    piper::engine::hash_name("enable"));
+    EXPECT_EQ(a->current_profile()->id, piper::engine::hash_name("loose"));
+    EXPECT_EQ(a->current_mode()->id,    piper::engine::hash_name("passthrough"));
+    EXPECT_EQ(b->current_mode()->id,    piper::engine::hash_name("enable"));
 }
 
 TEST(EngineProfile, StepModeIsReadableAndChangesAcrossProfiles)
@@ -342,7 +342,7 @@ TEST(EngineProfile, MemberOverloadsFollowTheNodeMode)
 
     Engine e;
     ASSERT_TRUE(e.build(g, sr).ok);
-    auto const* probe = e.output<float>("probe");
+    auto const* probe = e.output<float>("probe").value_or(nullptr);
     ASSERT_NE(probe, nullptr);
 
     e.tick("control");
@@ -363,14 +363,15 @@ namespace piper_profile_test
     class ModeProbe final : public piper::engine::Step
     {
     public:
-        void declare_io() override { declare_output<double>("out", out_); }
-        void on_mode_change(HashedString mode) override
+        std::error_code declare_io() override { declare_output<double>("out", out_); return {}; }
+        std::error_code on_mode_change(HashedString mode) override
         {
             ++calls;
             last_mode = std::string{ mode.name };
-            out_      = std::stod(member("k"));
+            out_      = std::stod(*member("k"));
+            return {};
         }
-        void compute(HashedString) override {}
+        std::error_code compute(HashedString) override { return {}; }
 
         int         calls{0};
         std::string last_mode;
@@ -437,10 +438,10 @@ TEST(EngineProfile, OnModeChangeRunsOnlyForNodesWhoseModeChanged)
     EXPECT_EQ(a->calls, a_after_build + 1);
     EXPECT_EQ(a->last_mode, "fast");
     EXPECT_EQ(b->calls, b_after_build);
-    EXPECT_DOUBLE_EQ(a->output<double>("out"), 5.0);
+    EXPECT_DOUBLE_EQ(*a->output<double>("out"), 5.0);
 
     e.set_profile("one");
-    EXPECT_DOUBLE_EQ(a->output<double>("out"), 1.0);
+    EXPECT_DOUBLE_EQ(*a->output<double>("out"), 1.0);
 }
 
 TEST(EngineProfile, BadOverloadValueFailsBuild)
@@ -477,15 +478,16 @@ namespace piper_profile_test
     class FlakyStep final : public piper::engine::Step
     {
     public:
-        void declare_io() override { declare_output<double>("out", out_); }
-        void on_mode_change(HashedString) override
+        std::error_code declare_io() override { declare_output<double>("out", out_); return {}; }
+        std::error_code on_mode_change(HashedString) override
         {
             if (armed)
             {
                 throw std::runtime_error("boom");
             }
+            return {};
         }
-        void compute(HashedString) override { ++ticks; }
+        std::error_code compute(HashedString) override { ++ticks; return {}; }
 
         bool armed{false};
         int  ticks{0};

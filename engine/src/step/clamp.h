@@ -4,8 +4,7 @@
 #include <string>
 
 #include "piper/engine/step.h"
-
-#include "step/constant.h"  // parse_member_to<T>
+#include "step/member.h"
 
 namespace piper::engine::step
 {
@@ -16,21 +15,21 @@ namespace piper::engine::step
     public:
         static std::string type_name() { return std::string("clamp") + type_suffix<T>(); }
 
-        void declare_io() override
+        std::error_code declare_io() override
         {
-            in_ = declare_input<T>("in");
-            declare_output<T>("out", out_);
+            return first_error({ declare_input("in", in_),
+                                 declare_output("out", out_) });
         }
 
-        void on_mode_change(HashedString) override
+        std::error_code on_mode_change(HashedString) override
         {
-            min_ = parse_member_to<T>(member("min"));
-            max_ = parse_member_to<T>(member("max"));
+            return first_error({ load_member(*this, "min", min_),
+                                 load_member(*this, "max", max_) });
         }
 
-        void compute(HashedString) override
+        std::error_code compute(HashedString) override
         {
-            T const v = input(in_);
+            T const v = input(in_)->get();
             if (v < min_)
             {
                 out_ = min_;
@@ -43,6 +42,7 @@ namespace piper::engine::step
             {
                 out_ = v;
             }
+            return {};
         }
 
     private:

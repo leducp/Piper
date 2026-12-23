@@ -2,6 +2,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <system_error>
 #include <utility>
 
 #include "piper/builtin_nodes.h"
@@ -64,12 +65,12 @@ int main(int argc, char** argv)
     }
 
     // Probe names come from the external output attributes in the .piper file.
-    auto const* probe_envelope    = engine.output<float>("probe_envelope");
-    auto const* probe_carrier     = engine.output<float>("probe_carrier");
-    auto const* probe_modulated   = engine.output<float>("probe_modulated");
-    auto const* probe_transmitted = engine.output<float>("probe_transmitted");
-    auto const* probe_rectified   = engine.output<float>("probe_rectified");
-    auto const* probe_recovered   = engine.output<float>("probe_recovered");
+    auto const probe_envelope    = engine.output<float>("probe_envelope");
+    auto const probe_carrier     = engine.output<float>("probe_carrier");
+    auto const probe_modulated   = engine.output<float>("probe_modulated");
+    auto const probe_transmitted = engine.output<float>("probe_transmitted");
+    auto const probe_rectified   = engine.output<float>("probe_rectified");
+    auto const probe_recovered   = engine.output<float>("probe_recovered");
     if (not (probe_envelope and probe_carrier and probe_modulated
              and probe_transmitted and probe_rectified and probe_recovered))
     {
@@ -80,12 +81,12 @@ int main(int argc, char** argv)
 
     using Probe = std::pair<char const*, float const*>;
     Probe const probes[] = {
-        { "probe_envelope",    probe_envelope    },
-        { "probe_carrier",     probe_carrier     },
-        { "probe_modulated",   probe_modulated   },
-        { "probe_transmitted", probe_transmitted },
-        { "probe_rectified",   probe_rectified   },
-        { "probe_recovered",   probe_recovered   },
+        { "probe_envelope",    *probe_envelope    },
+        { "probe_carrier",     *probe_carrier     },
+        { "probe_modulated",   *probe_modulated   },
+        { "probe_transmitted", *probe_transmitted },
+        { "probe_rectified",   *probe_rectified   },
+        { "probe_recovered",   *probe_recovered   },
     };
 
     std::ofstream csv(csv_path);
@@ -106,7 +107,11 @@ int main(int argc, char** argv)
 
     for (int i = 0; i < tick_count; ++i)
     {
-        engine.play();
+        if (std::error_code const error = engine.play())
+        {
+            std::fprintf(stderr, "am_radio: tick %d failed: %s\n", i, error.message().c_str());
+            return 1;
+        }
         csv << i << ',' << (static_cast<double>(i) * tick_period);
         for (auto const& [_, p] : probes)
         {

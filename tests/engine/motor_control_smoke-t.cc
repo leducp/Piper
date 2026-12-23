@@ -62,7 +62,7 @@ TEST(EngineSmoke, FilterDemoRunsToFiniteOutput)
         e.play();
     }
 
-    auto const* probe = e.output<float>("probe_filtered");
+    auto const* probe = e.output<float>("probe_filtered").value_or(nullptr);
     ASSERT_NE(probe, nullptr);
     EXPECT_TRUE(std::isfinite(*probe));
     // sin_wave at 1 Hz, amplitude 1.0, low-passed at 10 Hz cutoff —

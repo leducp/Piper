@@ -2,6 +2,7 @@
 #define PIPER_ERRORS_H
 
 #include <expected>
+#include <initializer_list>
 #include <system_error>
 #include <type_traits>
 
@@ -13,6 +14,9 @@ namespace piper
 
     // std::errc::no_such_file_or_directory, for a result with nothing to give.
     std::unexpected<std::error_code> not_found();
+
+    // The first failure of several calls made in order; no error when all worked.
+    std::error_code first_error(std::initializer_list<std::error_code> errors);
 
     enum class GraphError
     {

@@ -5,6 +5,7 @@
 #include <string>
 
 #include "piper/engine/step.h"
+#include "step/member.h"
 
 namespace piper::engine::step
 {
@@ -15,26 +16,27 @@ namespace piper::engine::step
     public:
         static std::string type_name() { return std::string("quantize") + type_suffix<T>(); }
 
-        void declare_io() override
+        std::error_code declare_io() override
         {
-            in_ = declare_input<T>("in");
-            declare_output<T>("out", out_);
+            return first_error({ declare_input("in", in_),
+                                 declare_output("out", out_) });
         }
 
-        void on_mode_change(HashedString) override
+        std::error_code on_mode_change(HashedString) override
         {
-            step_ = std::stod(member("step"));
+            return load_member(*this, "step", step_);
         }
 
-        void compute(HashedString) override
+        std::error_code compute(HashedString) override
         {
-            double const in = static_cast<double>(input(in_));
+            double const in = static_cast<double>(input(in_)->get());
             if (step_ <= 0.0)
             {
                 out_ = static_cast<T>(in);
-                return;
+                return {};
             }
             out_ = static_cast<T>(step_ * std::round(in / step_));
+            return {};
         }
 
     private:

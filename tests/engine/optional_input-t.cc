@@ -26,22 +26,24 @@ namespace piper_engine_test
     class OptionalCommandStep final : public Step
     {
     public:
-        void declare_io() override
+        std::error_code declare_io() override
         {
             declare_output<double>("out", out_);
             declare_input<double>("command", /*optional=*/true);
+            return {};
         }
 
-        void compute(piper::engine::HashedString) override
+        std::error_code compute(piper::engine::HashedString) override
         {
-            if (has_input("command"))
+            if (input<double>("command"))
             {
-                out_ = input<double>("command");
+                out_ = *input<double>("command");
             }
             else
             {
                 out_ = fallback_;
             }
+            return {};
         }
 
         double out() const { return out_; }
@@ -54,15 +56,17 @@ namespace piper_engine_test
     class RequiredCommandStep final : public Step
     {
     public:
-        void declare_io() override
+        std::error_code declare_io() override
         {
             declare_output<double>("out", out_);
             declare_input<double>("command");
+            return {};
         }
 
-        void compute(piper::engine::HashedString) override
+        std::error_code compute(piper::engine::HashedString) override
         {
-            out_ = input<double>("command");
+            out_ = *input<double>("command");
+            return {};
         }
 
     private:

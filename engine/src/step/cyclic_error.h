@@ -4,10 +4,10 @@
 #include <array>
 #include <cmath>
 #include <numbers>
-#include <stdexcept>
 #include <string>
 
 #include "piper/engine/step.h"
+#include "step/member.h"
 
 namespace piper::engine::step
 {
@@ -21,33 +21,45 @@ namespace piper::engine::step
     public:
         static std::string type_name() { return std::string("cyclic_error") + type_suffix<T>(); }
 
-        void declare_io() override
+        std::error_code declare_io() override
         {
-            dt_in_ = declare_input<T>("dt_in", /*optional=*/true);
-            declare_output<T>("out", out_);
+            return first_error({ declare_input("dt_in", dt_in_, /*optional=*/true),
+                                 declare_output("out", out_) });
         }
 
-        void on_mode_change(HashedString) override
+        std::error_code on_mode_change(HashedString) override
         {
-            speed_ = std::stod(member("speed"));
-            ratio_ = std::stod(member("ratio"));
-            if (ratio_ == 0.0)
-            {
-                throw std::invalid_argument("cyclic_error: ratio must not be 0");
-            }
             for (std::size_t i = 0; i < harmonics_.size(); ++i)
             {
                 std::string const n = std::to_string(i + 1);
-                harmonics_[i].order     = std::stod(member("order_" + n));
-                harmonics_[i].amplitude = std::stod(member("amplitude_" + n));
-                harmonics_[i].phase     = std::stod(member("phase_" + n));
+                if (std::error_code const error = first_error({
+                        load_member(*this, "order_" + n, harmonics_[i].order),
+                        load_member(*this, "amplitude_" + n, harmonics_[i].amplitude),
+                        load_member(*this, "phase_" + n, harmonics_[i].phase) }))
+                {
+                    return error;
+                }
             }
-            std::string const& wrap = member("wrap");
-            wrap_ = (wrap == "true" or wrap == "1");
-            dt_member_ = std::stod(member("dt"));
+            auto const wrap = member("wrap");
+            if (not wrap)
+            {
+                return wrap.error();
+            }
+            wrap_ = (wrap->get() == "true" or wrap->get() == "1");
+            if (std::error_code const error = first_error({ load_member(*this, "speed", speed_),
+                                                            load_member(*this, "ratio", ratio_),
+                                                            load_member(*this, "dt", dt_member_) }))
+            {
+                return error;
+            }
+            if (ratio_ == 0.0)
+            {
+                return EngineError::InvalidMember;
+            }
+            return {};
         }
 
-        void compute(HashedString) override
+        std::error_code compute(HashedString) override
         {
             constexpr double two_pi = 2.0 * std::numbers::pi_v<double>;
             double const dt    = resolve_dt(dt_in_, dt_member_);
@@ -63,6 +75,7 @@ namespace piper::engine::step
             }
             out_ = static_cast<T>(position);
             t_ += dt;
+            return {};
         }
 
     private:

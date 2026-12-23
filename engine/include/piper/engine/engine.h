@@ -48,17 +48,24 @@ namespace piper::engine
         BuildResult build(piper::Graph const& graph,
                           StepRegistry const& step_reg);
 
-        // Exceptions thrown from a Step's compute() propagate out of
-        // tick(). No-op if build() did not succeed or `stage` is not
-        // one of the graph's stages. Comparison is by HashedString::id, so
-        // hashing happens once on the caller side (or when the
-        // HashedString is constructed from a string_view).
-        void tick(HashedString stage);
+        // Runs the steps of one stage and stops at the first that fails,
+        // with its error; failed_node() tells which. NotBuilt when build()
+        // did not succeed, UnknownStage when `stage` is not one of the
+        // graph's. An exception from a Step's compute() propagates.
+        // Comparison is by HashedString::id, so hashing happens once on the
+        // caller side (or when the HashedString is constructed from a
+        // string_view).
+        std::error_code tick(HashedString stage);
 
         // Calls tick() once for each stage, in graph order. Iterates
         // pre-resolved indices internally -- no per-stage scan or
-        // hashing. The clock is read once for the whole pass.
-        void play();
+        // hashing. The clock is read once for the whole pass. Stops at the
+        // first step that fails, like tick().
+        std::error_code play();
+
+        // Node of the last step that returned an error, from compute() or
+        // on_mode_change(); invalid_node_id when none did since build().
+        piper::NodeId failed_node() const { return failed_node_; }
 
         // Source of Step::now(), read once at the start of each build(),
         // tick() and play(). Defaults to monotonic_now; survives build().
@@ -68,8 +75,8 @@ namespace piper::engine
         nanoseconds now() const { return now_; }
 
         // Switch the active profile by name. Each node whose mode changes
-        // gets that mode's member values and on_mode_change(); an exception
-        // from it propagates and stops the engine until the next build().
+        // gets that mode's member values and on_mode_change(); an error or
+        // an exception from it stops the engine until the next build().
         // Nodes whose mode is "disable" in the profile are skipped on
         // subsequent ticks; their outputs hold the value from their last
         // compute() (zero on a fresh build). An unknown name returns
@@ -79,56 +86,27 @@ namespace piper::engine
 
         // Look up step storage by the external attribute's value.
         // The returned pointer is non-owning and valid until the next build().
-        // Returns nullptr if the name is missing or its C++ type differs from T.
+        // UnknownExternal if the name is missing, WrongType if its C++ type
+        // differs from T.
         template<typename T>
-        T* input(std::string_view name)
+        result<T*> input(std::string_view name)
         {
-            auto const* slot = find_external(external_inputs_, name);
-            if (slot == nullptr)
-            {
-                return nullptr;
-            }
-            auto const* ref = std::any_cast<std::reference_wrapper<T>>(&slot->ref_any);
-            if (ref == nullptr)
-            {
-                return nullptr;
-            }
-            return &ref->get();
+            return slot_data<T>(find_external(external_inputs_, name), EngineError::UnknownExternal);
         }
 
         template<typename T>
-        T const* output(std::string_view name) const
+        result<T const*> output(std::string_view name) const
         {
-            auto const* slot = find_external(external_outputs_, name);
-            if (slot == nullptr)
-            {
-                return nullptr;
-            }
-            auto const* ref = std::any_cast<std::reference_wrapper<T const>>(&slot->ref_any);
-            if (ref == nullptr)
-            {
-                return nullptr;
-            }
-            return &ref->get();
+            return slot_data<T const>(find_external(external_outputs_, name), EngineError::UnknownExternal);
         }
 
         // Any declared output pin, by node and pin name, through this engine's
         // own I/O block: right for a step shared with another engine too.
-        // Same lifetime and nullptr cases as above.
+        // Same lifetime as above; UnknownPin when there is none.
         template<typename T>
-        T const* output(piper::NodeId id, std::string_view pin) const
+        result<T const*> output(piper::NodeId id, std::string_view pin) const
         {
-            auto const* slot = find_output(id, pin);
-            if (slot == nullptr)
-            {
-                return nullptr;
-            }
-            auto const* ref = std::any_cast<std::reference_wrapper<T const>>(&slot->ref_any);
-            if (ref == nullptr)
-            {
-                return nullptr;
-            }
-            return &ref->get();
+            return slot_data<T const>(find_output(id, pin), EngineError::UnknownPin);
         }
 
         // Pointer invalidated by build(). Returns nullptr for unknown ids.
@@ -161,14 +139,30 @@ namespace piper::engine
         // IoBlocks point to now_; its address is stable like current_profile_.
         nanoseconds                                                   now_{0};
         bool                                                          ok_{false};
+        piper::NodeId                                                 failed_node_{piper::invalid_node_id};
         // Every member above must be moved in operator=(Engine&&).
 
         // Internal direct-dispatch tick. Bypasses the hash compare
         // since play() already knows the index.
-        void tick_at(std::size_t idx);
+        std::error_code tick_at(std::size_t idx);
 
         // Loads block.mode_buf's member values and calls on_mode_change().
-        static void apply_mode(IoBlock& block);
+        std::error_code apply_mode(IoBlock& block);
+
+        template<typename T, typename SlotT>
+        static result<T*> slot_data(SlotT const* slot, EngineError missing)
+        {
+            if (slot == nullptr)
+            {
+                return std::unexpected(missing);
+            }
+            auto const* ref = std::any_cast<std::reference_wrapper<T>>(&slot->ref_any);
+            if (ref == nullptr)
+            {
+                return std::unexpected(EngineError::WrongType);
+            }
+            return &ref->get();
+        }
 
         static ExternalSlot const* find_external(ExternalTable const& table,
                                                  std::string_view name);

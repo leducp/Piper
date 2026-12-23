@@ -24,17 +24,27 @@ namespace piper_app_test
     class ModeTrapStep final : public piper::engine::Step
     {
     public:
-        void declare_io() override { declare_output<double>("out", out_); }
-        void on_mode_change(HashedString mode) override
+        std::error_code declare_io() override { declare_output<double>("out", out_); return {}; }
+        std::error_code on_mode_change(HashedString mode) override
         {
             if (armed and mode == "other")
             {
                 throw std::runtime_error("boom");
             }
+            return {};
         }
-        void compute(HashedString) override { ++ticks; }
+        std::error_code compute(HashedString) override
+        {
+            if (broken)
+            {
+                return std::make_error_code(std::errc::broken_pipe);
+            }
+            ++ticks;
+            return {};
+        }
 
         bool armed{false};
+        bool broken{false};
         int  ticks{0};
 
     private:
@@ -103,6 +113,25 @@ TEST(LiveEngine, ThrowingModeChangeIsCaughtAndReported)
     EXPECT_NE(failure.find("boom"), std::string::npos) << failure;
     p.engine.tick("control");
     EXPECT_EQ(p.step->ticks, 1);
+}
+
+TEST(LiveEngine, AFailingStepStopsTheBaseTickAndIsAProblem)
+{
+    TrapPipeline p;
+    ASSERT_TRUE(p.engine.build(p.graph, p.steps).ok);
+    piper::studio::LiveTimeline timeline;
+    piper::studio::scope::Scope scope;
+    scope.capture.restart({}, { "control" });
+    EXPECT_FALSE(piper::studio::run_base_tick(p.engine, timeline, scope));
+    ASSERT_EQ(scope.capture.history().size(), 1u);
+
+    p.step->broken = true;
+    std::error_code const error = piper::studio::run_base_tick(p.engine, timeline, scope);
+    EXPECT_EQ(error, std::errc::broken_pipe);
+    EXPECT_EQ(scope.capture.history().size(), 1u);
+    piper::Diagnostic const problem = piper::studio::step_problem(p.engine, p.graph, error);
+    EXPECT_EQ(problem.node_id, p.graph.nodes().front().id);
+    EXPECT_EQ(problem.message, "'t' stopped the run: " + error.message());
 }
 
 TEST(LiveEngine, SchedulingRuleIsTheEnginesOwn)

@@ -30,13 +30,14 @@ namespace piper_engine_test
     class TimeRecorder final : public Step
     {
     public:
-        void declare_io() override { declared_at = now(); }
-        void on_mode_change(piper::engine::HashedString) override { mode_set_at = now(); }
+        std::error_code declare_io() override { declared_at = *now(); return {}; }
+        std::error_code on_mode_change(piper::engine::HashedString) override { mode_set_at = *now(); return {}; }
 
-        void compute(piper::engine::HashedString) override
+        std::error_code compute(piper::engine::HashedString) override
         {
-            seen.push_back(now());
-            profiles.emplace_back(current_profile().name);
+            seen.push_back(*now());
+            profiles.emplace_back(current_profile()->name);
+            return {};
         }
 
         nanoseconds              declared_at{};
@@ -108,7 +109,7 @@ TEST(EngineClock, TickReadsTheClockOncePerKnownStage)
 
     rig.engine.tick("first");
     rig.engine.tick("second");
-    rig.engine.tick("no_such_stage");
+    EXPECT_EQ(rig.engine.tick("no_such_stage"), std::errc::no_such_file_or_directory);
     EXPECT_EQ(reads, 2);
     EXPECT_EQ(rig.seen(rig.first_id),  std::vector<nanoseconds>{ 1ms });
     EXPECT_EQ(rig.seen(rig.second_id), std::vector<nanoseconds>{ 2ms });

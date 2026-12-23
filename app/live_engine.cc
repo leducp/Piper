@@ -28,7 +28,7 @@ namespace piper::studio
         return {};
     }
 
-    void run_base_tick(piper::engine::Engine& engine, LiveTimeline& timeline, scope::Scope& scope)
+    std::error_code run_base_tick(piper::engine::Engine& engine, LiveTimeline& timeline, scope::Scope& scope)
     {
         timeline.advance();
         uint64_t    fired = 0;
@@ -37,7 +37,10 @@ namespace piper::studio
         {
             if (timeline.fires(stage.name))
             {
-                engine.tick(stage);
+                if (std::error_code const error = engine.tick(stage))
+                {
+                    return error;
+                }
                 if (bit < scope::max_trigger_stages)
                 {
                     fired |= uint64_t{ 1 } << bit;
@@ -46,6 +49,7 @@ namespace piper::studio
             ++bit;
         }
         scope::record(scope, std::chrono::duration<double>(timeline.time()).count(), fired);
+        return {};
     }
 
     std::vector<Diagnostic> build_problems(piper::engine::Engine::BuildResult const& result, Graph const& graph)
@@ -72,6 +76,19 @@ namespace piper::studio
             problems.push_back(std::move(d));
         }
         return problems;
+    }
+
+    Diagnostic step_problem(piper::engine::Engine const& engine, Graph const& graph, std::error_code error)
+    {
+        Diagnostic d;
+        d.kind    = Diagnostic::Kind::BuildFailed;
+        d.message = "the run stopped: " + error.message();
+        d.node_id = engine.failed_node();
+        if (Node const* node = graph.find_node(d.node_id))
+        {
+            d.message = "'" + node->name + "' stopped the run: " + error.message();
+        }
+        return d;
     }
 
     void add_build_problems(std::vector<Diagnostic>& problems, std::vector<Diagnostic> const& failures)

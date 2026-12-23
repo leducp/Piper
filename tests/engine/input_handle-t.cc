@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <type_traits>
 
@@ -27,6 +26,7 @@ using piper::NodeType;
 using piper::PinRef;
 using piper::Point;
 using piper::engine::Engine;
+using piper::engine::EngineError;
 using piper::engine::HashedString;
 using piper::engine::InputRef;
 using piper::engine::Step;
@@ -37,30 +37,24 @@ namespace piper_engine_test
     class HandleProbeStep final : public Step
     {
     public:
-        void declare_io() override
+        std::error_code declare_io() override
         {
-            a_   = declare_input<double>("a");
-            b_   = declare_input<int32_t>("b");
-            opt_ = declare_input<double>("opt", /*optional=*/true);
+            return piper::first_error({ declare_input("a", a_),
+                                        declare_input("b", b_),
+                                        declare_input("opt", opt_, /*optional=*/true) });
         }
 
-        void compute(HashedString) override
+        std::error_code compute(HashedString) override
         {
-            a_by_handle      = input(a_);
-            a_by_name        = input<double>("a");
-            b_by_handle      = input(b_);
-            b_by_name        = input<int32_t>("b");
-            same_address     = &input(a_) == &input<double>("a");
-            opt_wired_handle = has_input(opt_);
-            opt_wired_name   = has_input("opt");
-            try
-            {
-                input(opt_);
-            }
-            catch (std::out_of_range const&)
-            {
-                opt_threw = true;
-            }
+            a_by_handle   = *input(a_);
+            a_by_name     = *input<double>("a");
+            b_by_handle   = *input(b_);
+            b_by_name     = *input<int32_t>("b");
+            same_address  = &input(a_)->get() == &input<double>("a")->get();
+            opt_by_handle = input(opt_).error_or(std::error_code{});
+            opt_by_name   = input<double>("opt").error_or(std::error_code{});
+            wrong_type    = input<float>("a").error_or(std::error_code{});
+            return {};
         }
 
         InputRef<double>  a_;
@@ -72,23 +66,24 @@ namespace piper_engine_test
         int32_t b_by_handle{0};
         int32_t b_by_name{0};
         bool    same_address{false};
-        bool    opt_wired_handle{true};
-        bool    opt_wired_name{true};
-        bool    opt_threw{false};
+        std::error_code opt_by_handle;
+        std::error_code opt_by_name;
+        std::error_code wrong_type;
     };
 
     // A hardware step handed by the factory to two engines, each wiring its own producer.
     class HandleMotorStep final : public Step
     {
     public:
-        void declare_io() override
+        std::error_code declare_io() override
         {
-            command_ = declare_input<double>("command");
+            return declare_input("command", command_);
         }
 
-        void compute(HashedString) override
+        std::error_code compute(HashedString) override
         {
-            last_command = input(command_);
+            last_command = *input(command_);
+            return {};
         }
 
         double last_command{0.0};
@@ -100,13 +95,13 @@ namespace piper_engine_test
     class TwiceDeclaredStep final : public Step
     {
     public:
-        void declare_io() override
+        std::error_code declare_io() override
         {
-            as_float_  = declare_input<float>("command");
-            as_double_ = declare_input<double>("command");
+            return piper::first_error({ declare_input("command", as_float_),
+                                        declare_input("command", as_double_) });
         }
 
-        void compute(HashedString) override {}
+        std::error_code compute(HashedString) override { return {}; }
 
     private:
         InputRef<float>  as_float_;
@@ -179,14 +174,13 @@ TEST(InputHandle, MatchesNameLookup)
     EXPECT_EQ(step.b_by_handle, -9);
     EXPECT_EQ(step.b_by_name,   -9);
     EXPECT_TRUE(step.same_address);
-    EXPECT_FALSE(step.opt_wired_handle);
-    EXPECT_FALSE(step.opt_wired_name);
-    EXPECT_TRUE(step.opt_threw);
+    EXPECT_EQ(step.opt_by_handle, EngineError::UnwiredInput);
+    EXPECT_EQ(step.opt_by_name,   std::errc::no_such_file_or_directory);
+    EXPECT_EQ(step.wrong_type,    EngineError::WrongType);
 
     static_assert(not std::is_constructible_v<InputRef<double>, uint32_t>);
     InputRef<double> const never_declared{};
-    EXPECT_FALSE(step.has_input(never_declared));
-    EXPECT_THROW(step.input(never_declared), std::out_of_range);
+    EXPECT_EQ(step.input(never_declared).error(), EngineError::UnwiredInput);
 }
 
 TEST(InputHandle, HardwareStepReadsTheTickingEnginesProducer)
@@ -205,8 +199,8 @@ TEST(InputHandle, HardwareStepReadsTheTickingEnginesProducer)
     ASSERT_TRUE(engine_a.build(motor_graph(nodes, "X", "cmd_a"), steps).ok);
     ASSERT_TRUE(engine_b.build(motor_graph(nodes, "Y", "cmd_b"), steps).ok);
 
-    double* cmd_a = engine_a.input<double>("cmd_a");
-    double* cmd_b = engine_b.input<double>("cmd_b");
+    double* cmd_a = engine_a.input<double>("cmd_a").value_or(nullptr);
+    double* cmd_b = engine_b.input<double>("cmd_b").value_or(nullptr);
     ASSERT_NE(cmd_a, nullptr);
     ASSERT_NE(cmd_b, nullptr);
 
@@ -236,6 +230,7 @@ TEST(InputHandle, DeclaringAnInputTwiceFailsTheBuild)
     EXPECT_FALSE(res.ok);
     ASSERT_FALSE(res.diagnostics.empty());
     EXPECT_EQ(res.diagnostics.front().kind, piper::engine::BuildDiagnostic::Kind::StepDeclareIoFailed);
+    EXPECT_EQ(res.diagnostics.front().message, "declare_io failed: the input is already declared");
 }
 
 TEST(InputHandle, MovedEngineReadsItsInputs)
@@ -264,14 +259,14 @@ TEST(InputHandle, MovedEngineReadsItsInputs)
 
     std::optional<Engine> source{ std::in_place };
     ASSERT_TRUE(source->build(g, steps).ok);
-    *source->input<double>("x") = 1.0;
+    **source->input<double>("x") = 1.0;
     source->tick("control");
 
     Engine moved{ std::move(*source) };
     source.reset();
 
-    double*       in  = moved.input<double>("x");
-    double const* out = moved.output<double>("y");
+    double*       in  = moved.input<double>("x").value_or(nullptr);
+    double const* out = moved.output<double>("y").value_or(nullptr);
     ASSERT_NE(in,  nullptr);
     ASSERT_NE(out, nullptr);
     EXPECT_DOUBLE_EQ(*out, 1.5);

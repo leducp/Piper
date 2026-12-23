@@ -35,20 +35,23 @@ namespace piper_engine_test
     class PinRecorder final : public Step
     {
     public:
-        void declare_io() override
+        std::error_code declare_io() override
         {
             declare_input<double>("in");
             declare_output<double>("out", out_);
+            return {};
         }
 
-        void on_mode_change(HashedString) override
+        std::error_code on_mode_change(HashedString) override
         {
-            in_on_sample_at_build = pin_active("in", HashedString{ "sample" });
+            in_on_sample_at_build = *pin_active("in", HashedString{ "sample" });
+            return {};
         }
 
-        void compute(HashedString stage) override
+        std::error_code compute(HashedString stage) override
         {
-            seen.emplace_back(std::string{ stage.name }, pin_active("in", stage), pin_active("out", stage));
+            seen.emplace_back(std::string{ stage.name }, *pin_active("in", stage), *pin_active("out", stage));
+            return {};
         }
 
         std::vector<Seen> seen;
@@ -154,15 +157,15 @@ TEST(PinActive, UnknownStageIsInactive)
     piper_engine_test::PinRig rig({ "sample" });
     ASSERT_TRUE(rig.engine.build(rig.graph, rig.steps).ok);
     rig.engine.tick("sample");
-    EXPECT_FALSE(rig.step().pin_active("in", HashedString{ "no_such_stage" }));
+    EXPECT_EQ(rig.step().pin_active("in", HashedString{ "no_such_stage" }), false);
 }
 
-TEST(PinActive, UnknownPinThrows)
+TEST(PinActive, UnknownPinIsAnError)
 {
     piper_engine_test::PinRig rig({ "sample" });
     ASSERT_TRUE(rig.engine.build(rig.graph, rig.steps).ok);
     rig.engine.tick("sample");
-    EXPECT_THROW(rig.step().pin_active("no_such_pin", HashedString{ "sample" }), std::out_of_range);
+    EXPECT_EQ(rig.step().pin_active("no_such_pin", HashedString{ "sample" }).error(), std::errc::no_such_file_or_directory);
 }
 
 TEST(PinActive, ExternalAttributeIsNotAPin)
@@ -171,6 +174,6 @@ TEST(PinActive, ExternalAttributeIsNotAPin)
     ASSERT_TRUE(rig.engine.build(rig.graph, rig.steps).ok);
     rig.engine.tick("sample");
     Step& external = *rig.engine.step_for(rig.external);
-    EXPECT_TRUE(external.pin_active("out", HashedString{ "sample" }));
-    EXPECT_THROW(external.pin_active("value", HashedString{ "sample" }), std::out_of_range);
+    EXPECT_EQ(external.pin_active("out", HashedString{ "sample" }), true);
+    EXPECT_FALSE(external.pin_active("value", HashedString{ "sample" }));
 }

@@ -24,15 +24,17 @@ namespace piper_engine_test
     class CounterStep final : public Step
     {
     public:
-        void declare_io() override
+        std::error_code declare_io() override
         {
             declare_output<int32_t>("out", out_);
+            return {};
         }
 
-        void compute(piper::engine::HashedString) override
+        std::error_code compute(piper::engine::HashedString) override
         {
             ++ticks_;
             out_ = ticks_;
+            return {};
         }
 
         int ticks() const { return ticks_; }
@@ -103,7 +105,7 @@ TEST(EngineTick, PerPinStagesActivateStepInExtraStage)
     e.tick("feedback");
 
     auto* ctr   = dynamic_cast<piper_engine_test::CounterStep*>(e.step_for(counter_id));
-    auto const* probe = e.output<int32_t>("probe");
+    auto const* probe = e.output<int32_t>("probe").value_or(nullptr);
     ASSERT_NE(ctr,   nullptr);
     ASSERT_NE(probe, nullptr);
 

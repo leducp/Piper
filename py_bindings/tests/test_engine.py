@@ -65,6 +65,19 @@ class TestEngineDriveOnly(unittest.TestCase):
         self.assertAlmostEqual(probe.read_input_float("in"), 1.25, places=5)
         self.assertEqual(e.stages(), ["control"])
 
+    def test_tick_and_play_raise_on_an_error(self):
+        g, _ = _build_constant_to_probe(1.0)
+        sr = eng.StepRegistry()
+        eng.register_builtin_steps(sr)
+        e = eng.Engine()
+        for run in (e.play, lambda: e.tick("control")):
+            with self.assertRaisesRegex(RuntimeError, "not built yet"):
+                run()
+        self.assertTrue(e.build(g, sr).ok)
+        with self.assertRaises(ValueError):
+            e.tick("no_such_stage")
+        e.tick("control")
+
     def test_unknown_factory_emits_diagnostic(self):
         g, _ = _build_constant_to_probe(0.0)
         sr = eng.StepRegistry()  # intentionally empty -- no factories
@@ -169,6 +182,27 @@ class TestPythonAuthoredStep(unittest.TestCase):
 
         probe = e.step_for(probe_id)
         self.assertEqual(probe.read_input_int("in"), 5)
+
+
+    def test_python_step_raising_reaches_the_host(self):
+        class Failing(eng.Step):
+            def declare_io(self):
+                pass
+
+            def compute(self, _stage):
+                raise KeyError("lost")
+
+        meta = piper.NodeType()
+        meta.type = "py_failing"
+        g = piper.Graph()
+        g.add_stage(_make_stage("control"))
+        g.add_node(meta, "f", "control", piper.Point(0, 0))
+        sr = eng.StepRegistry()
+        eng.register_step_type_py(sr, "py_failing", Failing)
+        e = eng.Engine()
+        self.assertTrue(e.build(g, sr).ok)
+        with self.assertRaises(KeyError):
+            e.tick("control")
 
 
 class TestExternalIO(unittest.TestCase):

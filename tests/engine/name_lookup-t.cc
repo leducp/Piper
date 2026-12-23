@@ -39,18 +39,20 @@ namespace piper_engine_test
     class LongNames final : public Step
     {
     public:
-        void declare_io() override
+        std::error_code declare_io() override
         {
             declare_input<double>(long_input);
             declare_output<double>(long_output, out_);
+            return {};
         }
 
-        void compute(HashedString) override
+        std::error_code compute(HashedString) override
         {
-            wired       = has_input(long_input);
-            member_value = &member(long_member);
-            set_output<double>(long_output, input<double>(long_input) + 1.0);
-            out_read    = output<double>(long_output);
+            wired       = input<double>(long_input).has_value();
+            member_value = &member(long_member)->get();
+            set_output<double>(long_output, *input<double>(long_input) + 1.0);
+            out_read    = *output<double>(long_output);
+            return {};
         }
 
         bool               wired{false};
@@ -110,7 +112,7 @@ TEST(NameLookup, LongPinAndMemberNames)
     ASSERT_NE(step.member_value, nullptr);
     EXPECT_EQ(*step.member_value, "4.25");
     EXPECT_DOUBLE_EQ(step.out_read, 3.5);
-    EXPECT_DOUBLE_EQ(rig.step().output<double>(piper_engine_test::long_output), 3.5);
+    EXPECT_DOUBLE_EQ(*rig.step().output<double>(piper_engine_test::long_output), 3.5);
 }
 
 TEST(NameLookup, TickWithLongNamesDoesNotAllocate)

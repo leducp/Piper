@@ -88,9 +88,9 @@ namespace piper_engine_test
                 error = res.diagnostics.front().message;
             }
             ASSERT_TRUE(res.ok) << error;
-            value = engine.input<double>("value");
-            stamp = engine.input<int64_t>("stamp");
-            out   = engine.output<double>("out");
+            value = engine.input<double>("value").value_or(nullptr);
+            stamp = engine.input<int64_t>("stamp").value_or(nullptr);
+            out   = engine.output<double>("out").value_or(nullptr);
             ASSERT_NE(value, nullptr);
             ASSERT_NE(stamp, nullptr);
             ASSERT_NE(out,   nullptr);
@@ -198,8 +198,8 @@ TEST(MultiRateExample, ExtrapolatingFromTheStampBeatsHolding)
 {
     piper_engine_test::ExampleRun run;
     ASSERT_NO_FATAL_FAILURE(run.load("multi_rate_demo.piper"));
-    double*  value = run.engine.input<double>("sensor_value");
-    int64_t* stamp = run.engine.input<int64_t>("sensor_stamp");
+    double*  value = run.engine.input<double>("sensor_value").value_or(nullptr);
+    int64_t* stamp = run.engine.input<int64_t>("sensor_stamp").value_or(nullptr);
     ASSERT_NE(value, nullptr);
     ASSERT_NE(stamp, nullptr);
 
@@ -226,7 +226,7 @@ TEST(MultiRateExample, ExtrapolatingFromTheStampBeatsHolding)
         }
         for (char const* name : { "probe_zoh", "probe_foh_stamp", "probe_foh_reception", "probe_tracker" })
         {
-            double const* out = run.engine.output<double>(name);
+            double const* out = run.engine.output<double>(name).value_or(nullptr);
             ASSERT_NE(out, nullptr) << name;
             squares[name] += std::pow(*out - truth(run.clock), 2);
         }
@@ -260,7 +260,7 @@ TEST(MultiRateExample, StudioGraphRunsInEveryProfile)
             }
             for (char const* name : { "zoh", "foh", "tracker" })
             {
-                double const* error = run.engine.output<double>("probe_" + std::string{ name } + "_error");
+                double const* error = run.engine.output<double>("probe_" + std::string{ name } + "_error").value_or(nullptr);
                 ASSERT_NE(error, nullptr) << name;
                 squares[profile][name] += *error * *error;
             }

@@ -6,6 +6,7 @@
 #include <string>
 
 #include "piper/engine/step.h"
+#include "step/member.h"
 
 namespace piper::engine::step
 {
@@ -14,29 +15,36 @@ namespace piper::engine::step
     public:
         static std::string type_name() { return "random"; }
 
-        void declare_io() override
+        std::error_code declare_io() override
         {
-            declare_output<float>("out", out_);
+            return declare_output("out", out_);
         }
 
         // Reseeds only when the seed changes, so a mode switch keeps the sequence.
-        void on_mode_change(HashedString) override
+        std::error_code on_mode_change(HashedString) override
         {
-            auto const seed = static_cast<uint32_t>(std::stoi(member("seed")));
-            min_ = std::stof(member("min"));
-            max_ = std::stof(member("max"));
+            int32_t number = 0;
+            if (std::error_code const error = first_error({ load_member(*this, "seed", number),
+                                                            load_member(*this, "min", min_),
+                                                            load_member(*this, "max", max_) }))
+            {
+                return error;
+            }
+            auto const seed = static_cast<uint32_t>(number);
             if (not seeded_ or seed != seed_)
             {
                 rng_.seed(seed);
                 seed_   = seed;
                 seeded_ = true;
             }
+            return {};
         }
 
-        void compute(HashedString) override
+        std::error_code compute(HashedString) override
         {
             std::uniform_real_distribution<float> dist(min_, max_);
             out_ = dist(rng_);
+            return {};
         }
 
     private:
