@@ -113,13 +113,16 @@ namespace piper::canvas
         ImVec2 canvas_to_screen(ImVec2 const& canvas) const;
 
         // Pan + zoom so the AABB of `ids` (or all nodes if empty) fills
-        // the viewport with margin. No-op if there are no nodes to fit
-        // or if the editor hasn't been drawn yet (viewport size unknown).
-        void zoom_to_fit(std::span<NodeId const> ids = {});
+        // the viewport with margin, zooming in no further than max_zoom
+        // when given. No-op if there are no nodes to fit or if the editor
+        // hasn't been drawn yet (viewport size unknown).
+        void zoom_to_fit(std::span<NodeId const> ids = {},
+                         std::optional<float> max_zoom = std::nullopt);
 
         // Defers a zoom_to_fit to the next draw() — useful right after
         // a document load when the canvas hasn't measured itself yet.
-        void request_fit(std::span<NodeId const> ids = {});
+        void request_fit(std::span<NodeId const> ids = {},
+                         std::optional<float> max_zoom = std::nullopt);
 
         // Aggregate view state for status / overlay readouts. The
         // origin/size members are zero before the first draw().
@@ -261,6 +264,7 @@ namespace piper::canvas
         // Deferred zoom-to-fit consumed at the start of the next draw().
         bool                pending_fit_{false};
         std::vector<NodeId> pending_fit_ids_;
+        std::optional<float> pending_fit_max_zoom_;
 
         bool                hovered_{false};
         // Node under the cursor at the end of the last draw().

@@ -237,7 +237,7 @@ namespace piper::studio
             target->adapter.set_current_stage(target->current_stage);
             target->adapter.set_active_profile(target->active_profile);
             target->adapter.rebuild();
-            target->editor.request_fit();
+            target->editor.request_fit({}, 1.0f);
             restore_file_settings(*target);
 
             std::string source = path;
