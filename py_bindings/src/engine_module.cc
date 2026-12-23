@@ -334,6 +334,16 @@ void bind_engine(nb::module_ m)
              "the engine is never collected, use a ManualClock for simulated time.")
         .def("now", [](eng::Engine const& self) { return self.now().count(); },
              "Time of the latest build or tick, in integer nanoseconds.")
+        .def("set_profile",
+             [](eng::Engine& self, std::string_view name) {
+                 if (auto ec = self.set_profile(name))
+                 {
+                     throw nb::value_error(ec.message().c_str());
+                 }
+             },
+             "name"_a, "Switch the active profile; raises ValueError if unknown.")
+        .def("current_profile",
+             [](eng::Engine const& self) { return std::string{ self.current_profile().name }; })
         .def("tick",
              [](eng::Engine& self, std::string_view stage) {
                  eng::HashedString const s{stage};   // hashes once per call
