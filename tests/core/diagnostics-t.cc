@@ -462,3 +462,18 @@ TEST(LoadDiagnostic, MutateAndSavePreservesDriftReferences)
     EXPECT_EQ(second_load.graph.nodes()[0].stage, "ghost");
     EXPECT_EQ(second_load.graph.nodes()[0].name,  "renamed");
 }
+
+TEST(DiagnosticSeverity, FollowsTheKind)
+{
+    Diagnostic d;
+    d.kind = Diagnostic::Kind::UnknownNodeType;
+    EXPECT_EQ(d.severity(), Diagnostic::Severity::Error);
+    d.kind = Diagnostic::Kind::UnwiredInput;
+    EXPECT_EQ(d.severity(), Diagnostic::Severity::Error);
+    d.kind = Diagnostic::Kind::DisconnectedNode;
+    EXPECT_EQ(d.severity(), Diagnostic::Severity::Warning);
+    d.kind = Diagnostic::Kind::UnnamedExternal;
+    EXPECT_EQ(d.severity(), Diagnostic::Severity::Warning);
+    d.kind = Diagnostic::Kind::DefaultProfileRepaired;
+    EXPECT_EQ(d.severity(), Diagnostic::Severity::Info);
+}

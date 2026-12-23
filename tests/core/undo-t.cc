@@ -101,6 +101,44 @@ TEST(CommandStack, RedoOnEmptyIsNoop)
     EXPECT_TRUE(g.nodes().empty());
 }
 
+TEST(CommandStack, ExecutionRevisionIgnoresLayoutEdits)
+{
+    Graph g;
+    CommandStack stack;
+    auto add = std::make_unique<AddNodeCommand>(make_simple(), "n", "", Point{});
+    AddNodeCommand const* added = add.get();
+    stack.push(std::move(add), g);
+    NodeId const id = added->node_id();
+
+    std::size_t const built = stack.execution_revision();
+    std::size_t const seen  = stack.revision();
+    {
+        ScopedGroup group{ stack };
+        stack.push(std::make_unique<MoveNodeCommand>(id, Point{ 5.0f, 5.0f }), g);
+        stack.push(std::make_unique<RenameNodeCommand>(id, "m"), g);
+    }
+    stack.undo(g);
+    stack.redo(g);
+    EXPECT_EQ(stack.execution_revision(), built);
+    EXPECT_GT(stack.revision(), seen);
+
+    stack.push(std::make_unique<SetAttributeValueCommand>(id, "k", "2.0"), g);
+    std::size_t const tuned = stack.execution_revision();
+    EXPECT_GT(tuned, built);
+    stack.undo(g);
+    EXPECT_GT(stack.execution_revision(), tuned);
+}
+
+TEST(CommandStack, ClearChangesTheRevisions)
+{
+    CommandStack stack;
+    std::size_t const seen  = stack.revision();
+    std::size_t const built = stack.execution_revision();
+    stack.clear();
+    EXPECT_NE(stack.revision(), seen);
+    EXPECT_NE(stack.execution_revision(), built);
+}
+
 TEST(CommandStack, ClearEmptiesBothStacks)
 {
     Graph g;

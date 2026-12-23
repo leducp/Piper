@@ -78,13 +78,15 @@ Open the file, edit, save:
 
 ### Lints
 
-Open the **Problems** tab in the right panel. With the bundled
-example loaded cleanly the tab shows `No problems.`. Add a node and
-leave it disconnected -- the tab turns orange and lists:
+Press `F3` to open the **Check** workspace. With the bundled example
+loaded cleanly it shows `No problems.`. Add a node and leave it
+disconnected -- the status bar count turns red and Check lists:
 
 ```
-* node 'NewNode' is disconnected
-* input 'NewNode.in' has no source
+ERRORS
+  input 'NewNode.in' has no source
+WARNINGS
+  node 'NewNode' is disconnected
 ```
 
-Click any lint row to jump to the affected node.
+Click any problem to select and centre the affected node.

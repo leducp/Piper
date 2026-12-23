@@ -1,6 +1,7 @@
 #ifndef PIPER_APP_MAIN_WINDOW_H
 #define PIPER_APP_MAIN_WINDOW_H
 
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <memory>
@@ -25,6 +26,10 @@ namespace piper::studio
     enum class ToastLevel { Info, Warn, Error };
 
     enum class AlignMode { Left, Right, Top, Bottom, CenterH, CenterV };
+
+    // Panels around the shared canvas: Edit (profiles, inspector), Run
+    // (stages and timing, live panel, collapsible inspector), Check (problems).
+    enum class Workspace { Edit, Run, Check };
 
     class MainWindow
     {
@@ -61,7 +66,7 @@ namespace piper::studio
         // needs frames to advance the timer).
         bool wants_continuous_render() const
         {
-            if (stage_play_active_) { return true; }
+            if (stage_cycle_active_) { return true; }
             for (auto const& d : documents_)
             {
                 if (d->engine_running) { return true; }
@@ -77,6 +82,8 @@ namespace piper::studio
         // host should rebuild the ImGui font atlas; out-params hold the
         // requested path (empty = ImGui default) and pixel size.
         bool consume_font_reload(std::string& path, float& size);
+
+        void set_workspace(Workspace workspace);
 
     private:
         // ---- Document lifecycle ----
@@ -129,8 +136,7 @@ namespace piper::studio
         void ensure_active_profile(Document& doc);
 
         // Required (non-optional) input pins with no incoming link, as
-        // {node, attr}. Feeds both the lint and the Run gate -- running a
-        // graph with an unwired required input would throw at tick.
+        // {node, attr}. Nodes the engine never runs are left out.
         std::vector<std::pair<NodeId, std::string>>
         unwired_required_inputs(Document const& doc) const;
 
@@ -151,18 +157,43 @@ namespace piper::studio
         void touch_recent_file(std::string const& path);
 
 
-        // Stage cycling on the active document.
-        void goto_next_stage(Document& doc);
-        void goto_prev_stage(Document& doc);
-        void toggle_stage_play();
-        void tick_stage_play(Document& doc);
+        // Displayed-stage navigation on the active document; the cycle
+        // advances it every 2 s.
+        void select_stage(Document& doc, std::string const& name);
+        void step_stage(Document& doc, int step);
+        void toggle_stage_cycle();
+        void tick_stage_cycle(Document& doc);
 
-        // Live engine control on the active document. Toggle starts
-        // and stops; tick rebuilds the engine if the graph has been
-        // mutated since the last build, then ticks once.
+        // Live engine control. Toggle starts and stops; tick rebuilds
+        // the engine if the graph has been mutated since the last
+        // build, then runs the base ticks due on the wall clock. Every
+        // running document ticks each frame, shown or not.
         void toggle_engine_run(Document& doc);
         void tick_engine_live(Document& doc);
-        void draw_live_panel(Document& doc);
+        // Builds doc.engine on the live timeline's clock; false after
+        // a toast when the build or the active profile fails.
+        bool build_live_engine(Document& doc, char const* failure);
+        void stop_live_engine(Document& doc);
+        // Applies doc.active_profile to a built engine. On failure the
+        // engine is stopped after an error toast.
+        bool apply_live_profile(Document& doc);
+        void record_live_probes(Document& doc);
+        void draw_live_inputs(Document& doc);
+        void draw_live_probes(Document& doc);
+        void draw_stage_timing(Document& doc);
+
+        // Workspace layout (workspace.cc).
+        void draw_stage_menu(Document& doc);
+        void draw_toolbar(Document& doc);
+        void draw_workspace(Document& doc, ImVec2 origin, ImVec2 size);
+        void draw_canvas(Document& doc);
+        void draw_inspector(Document& doc);
+        void draw_profiles(Document& doc);
+        void draw_run_side(Document& doc);
+        void draw_problems(Document& doc);
+        void draw_status_bar(Document& doc);
+        void select_and_centre(Document& doc, NodeId id);
+        void toggle_inspector();
 
         piper::Theme              theme_;
         piper::NodeRegistry       registry_;
@@ -227,14 +258,25 @@ namespace piper::studio
             std::filesystem::file_time_type::min()};
         std::chrono::steady_clock::time_point theme_last_check_{};
 
-        float               inspector_width_{340.0f};
-        float               inspector_min_width_{300.0f};
-        bool                inspector_visible_{true};
+        // Sizes in pixels, scaled by dpi_scale_ at construction.
+        struct WorkspaceLayout
+        {
+            float side_width{300.0f};
+            float inspector_width{340.0f};
+            bool  inspector_open{true};
+            float dock_height{320.0f};
+        };
+        Workspace                      workspace_{Workspace::Edit};
+        std::array<WorkspaceLayout, 3> layouts_{};
+        // Check: per-severity filter, and the problem last clicked.
+        std::array<bool, 3>            problems_shown_{ true, true, true };
+        std::string                    problem_selected_;
+
         bool                minimap_visible_{true};
         bool                color_pins_by_stage_{true};
 
-        bool                                  stage_play_active_{false};
-        std::chrono::steady_clock::time_point stage_play_next_advance_{};
+        bool                                  stage_cycle_active_{false};
+        std::chrono::steady_clock::time_point stage_cycle_next_advance_{};
 
         bool                running_{true};
         // request_quit() sets quit_requested_ from anywhere; the next
@@ -242,10 +284,6 @@ namespace piper::studio
         // sets running_ = false straight away.
         bool                quit_requested_{false};
         bool                quit_confirming_{false};
-        // One-shot: the next draw() should force the right-sidebar
-        // tab bar to focus the "Live" tab. Set when toggle_engine_run
-        // starts a run; consumed during tab construction.
-        bool                focus_live_tab_pending_{false};
 
         struct Toast
         {

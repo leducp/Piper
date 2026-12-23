@@ -1,9 +1,8 @@
 # piper-editor
 
 The Piper V2 GUI editor. Built on top of `piper_canvas` (rendering
-and interaction) and `piper_core` (graph data model, V2
-serializer, command stack). No engine -- the editor produces V2
-JSON that an external engine consumes.
+and interaction), `piper_core` (graph data model, V2 serializer,
+command stack) and `piper_engine` (the live run).
 
 ## Running
 
@@ -15,77 +14,21 @@ JSON that an external engine consumes.
 The editor finds `data/theme.json` automatically when launched from
 the project root or from `build/`.
 
-## Layout
+[Work in the editor](../docs/editor.md) describes the workspaces, the live
+run, the mouse and the keyboard.
 
-```
-| File | View | Help |
-| stage [combo] [<] [play/stop] [>]    profile [combo]   |
-+--------------------------+-------------------------------+
-| canvas                   | Inspector / Stages / Profiles |
-|                          | Problems                      |
-+--------------------------+-------------------------------+
-| <path or (unsaved)>                          N problem(s) |
-```
+## Live run
 
-- **Menu bar**. File / View / Help.
-- **Toolbar row**. Current display stage with prev / play / next
-  controls; current profile.
-- **Canvas (left)**. The graph. Pan with middle-drag, zoom with
-  the wheel, right-click for context menus.
-- **Right panel (tabs)**:
-  - **Inspector**. Edit selected node's name, stage, mode,
-    external I/O names, the node's modes (add, rename, remove; the
-    type's own modes are locked) and member values: each member shows
-    its default value and optional per-mode values. Edits push
-    through the host's command stack so they undo with everything
-    else.
-  - **Stages**. Add / remove / reorder stages. Reorder via up/down
-    arrows or drag-drop. Set the displayed stage.
-  - **Profiles**. Add a profile, then one fold per profile with
-    "Set active", "Set default" (the profile applied at start) and
-    "Delete", then each step's mode in that profile. The default
-    profile cannot be deleted; make another profile the default first.
-    Mode pickers offer only the step's modes. New profiles and new
-    nodes start with each step's first mode.
-  - **Problems**. Lints (live) + load diagnostics. Click a row to
-    jump to the affected node. Tab title goes orange when
-    non-empty.
-- **Status bar**. Current path (or `(unsaved)`) and live problem
-  count.
-
-The right panel is resizable (drag the splitter) and foldable
-(`View > Toggle right panel` or `Ctrl+B`).
-
-## Mouse
-
-| Action                       | Effect                                |
-|---                           |---                                    |
-| middle-drag                  | pan the canvas                        |
-| wheel                        | zoom around the cursor                |
-| left-click on node           | select (replace), shift-click extends |
-| left-click + drag on empty   | box-select                            |
-| left-drag on selected node   | move selection (multi-node group)     |
-| left-drag on a pin           | drag-to-connect; ghost colored by    |
-|                              | the host's `Connect` rules            |
-| right-click on node          | per-node menu (Set stage, Set mode)   |
-| right-click on empty canvas  | Add node + Display stage menus        |
-
-## Keyboard
-
-| Chord                       | Action                                    |
-|---                          |---                                        |
-| `Delete` / `Backspace`      | delete selected node(s)                   |
-| `Ctrl+C` / `Ctrl+V`         | copy / paste selection (preserves cluster |
-|                             | shape relative to the cursor)             |
-| `Ctrl+Z` / `Ctrl+Shift+Z`   | undo / redo                               |
-| `Ctrl+S`                    | save (Save As if no path)                 |
-| `Ctrl+Q`                    | quit                                      |
-| `Ctrl+B`                    | toggle right panel                        |
-| `Ctrl+G`                    | toggle snap-to-grid                       |
-| `Alt+Left` / `Alt+Right`    | previous / next stage                     |
-
-All app shortcuts use `ImGui::Shortcut` with `RouteAlways` so
-ImGui's default keyboard navigation never claims them first.
+- **Run** builds an engine from the graph on the UI thread and ticks it on the
+  base tick, paced on the wall clock. After a stall it catches up at most
+  100 ms, then lags; the status bar then shows the measured rate. Every
+  running document keeps ticking while another tab is shown.
+- An edit that changes what runs (wires, nodes, stages, modes, member values,
+  external names) rebuilds the engine: its state, its clock and the capture
+  start over. Layout edits (moving nodes, colours, notes, annotations, node
+  names) leave the run alone; `Command::affects_execution()` tells them apart.
+- All app shortcuts use `ImGui::Shortcut` with `RouteAlways` so ImGui's
+  default keyboard navigation never claims them first.
 
 ## Theme
 

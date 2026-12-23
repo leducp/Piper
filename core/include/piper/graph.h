@@ -215,6 +215,10 @@ namespace piper
         LinkId       next_link_id_{1};
         AnnotationId next_annotation_id_{1};
     };
+
+    // True when the node's home stage or one of its pin stages is declared on
+    // the graph; the engine never runs any other node.
+    bool is_scheduled(Graph const& graph, Node const& node);
 }
 
 #endif

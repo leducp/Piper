@@ -20,6 +20,10 @@ namespace piper
         virtual void apply(Graph& g)  = 0;
         virtual void revert(Graph& g) = 0;
 
+        // False for edits an engine built from the graph never reads: layout,
+        // colours, notes, annotations and node names.
+        virtual bool affects_execution() const { return true; }
+
         // Coalesces consecutive same-target commands within an open group.
         // Default returns false (no merge). Override to absorb `next` --
         // CommandStack discards `next` on a successful merge.
