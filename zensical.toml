@@ -7,7 +7,6 @@ repo_name = "leducp/Piper"
 edit_uri = "edit/master/docs/"
 docs_dir = "docs"
 site_dir = "build/docs-site"
-exclude_docs = "migrating_from_v1.md"
 
 nav = [
   { "Getting started" = [

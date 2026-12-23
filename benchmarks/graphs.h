@@ -32,16 +32,6 @@ namespace piper_bench
     void link(Graph& g, NodeId from, std::string const& out, NodeId to, std::string const& in);
     void build(Engine& e, Graph const& g, StepRegistry const& steps);
     void add_stage(Graph& g, char const* name);
-
-    template<typename T>
-    T* require(piper::result<T*> external, char const* name)
-    {
-        if (not external)
-        {
-            fail(std::string{ name } + ": " + external.error().message());
-        }
-        return *external;
-    }
 }
 
 #endif

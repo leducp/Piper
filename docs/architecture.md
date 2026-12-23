@@ -19,17 +19,14 @@ app/         (piper-editor)  GUI application. Depends on:
                              piper_core + piper_canvas + ImGui + GLFW
                              + portable-file-dialogs.
 
-migrate/     (piper-migrate) V1 -> V2 CLI. Depends on:
-                             piper_core + argparse + nlohmann_json.
-
 py_bindings/ (piper python)  nanobind module. Depends on: piper_core only.
                              No GUI, no ImGui.
 ```
 
 The CMake top level enforces this: only `app/` declares ImGui or GLFW
 dependencies, only `app/` and `examples/canvas_demo/` link
-`piper_canvas`, and `py_bindings/` and `migrate/` cannot reach into
-GUI dependencies even by accident.
+`piper_canvas`, and `py_bindings/` cannot reach into GUI dependencies
+even by accident.
 
 ## Pull-then-push rendering
 

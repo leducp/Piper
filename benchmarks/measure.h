@@ -9,12 +9,6 @@
 
 #include "alloc_counter.h"
 
-#if defined(_MSC_VER)
-#define PIPER_BENCH_NOINLINE __declspec(noinline)
-#else
-#define PIPER_BENCH_NOINLINE __attribute__((noinline))
-#endif
-
 namespace piper_bench
 {
     using SteadyClock = std::chrono::steady_clock;
@@ -30,9 +24,6 @@ namespace piper_bench
         (void)sink;
 #endif
     }
-
-    // A value the compiler cannot constant-fold.
-    double runtime(double value);
 
     [[noreturn]] void fail(std::string const& message);
     void check_close(double expected, double actual, std::string const& what);
