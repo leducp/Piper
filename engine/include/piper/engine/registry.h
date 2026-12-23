@@ -8,6 +8,7 @@
 #include <string_view>
 #include <unordered_map>
 
+#include "piper/engine/errors.h"
 #include "piper/engine/step.h"
 
 namespace piper::engine
@@ -19,8 +20,8 @@ namespace piper::engine
     class StepRegistry
     {
     public:
-        // Duplicate type name: existing entry kept, returns false.
-        bool add(std::string type, StepFactory factory);
+        // EngineError::DuplicateStep keeps the existing entry.
+        std::error_code add(std::string type, StepFactory factory);
 
         StepFactory const* find(std::string_view type) const;
 

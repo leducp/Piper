@@ -75,10 +75,10 @@ TEST(EngineTick, PerPinStagesActivateStepInExtraStage)
 
     // Per-pin stage override: counter's "out" is active in BOTH stages,
     // so the counter step ticks during "control" and "feedback".
-    ASSERT_TRUE(g.set_attr_stages(counter_id, "out",
+    ASSERT_FALSE(g.set_attr_stages(counter_id, "out",
                                    std::vector<std::string>{ "control", "feedback" }));
 
-    g.add_link(PinRef{ counter_id, "out" }, PinRef{ probe_id, "in" }, "int");
+    EXPECT_TRUE(g.add_link(PinRef{ counter_id, "out" }, PinRef{ probe_id, "in" }, "int"));
 
     StepRegistry sr;
     piper::engine::register_builtin_steps(sr);

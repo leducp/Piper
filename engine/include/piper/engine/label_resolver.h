@@ -5,20 +5,20 @@
 #include <vector>
 
 #include "piper/engine/diagnostic.h"
+#include "piper/errors.h"
 #include "piper/graph.h"
 #include "piper/link.h"
 
 namespace piper::engine
 {
-    // The link feeding a label cluster, or why it has none.
-    struct LabelSource
+    struct LabelFault
     {
-        piper::Link const*         upstream{nullptr};
-        std::string                error;
+        std::string                reason;
         std::vector<piper::NodeId> labels;   // the labels at fault
     };
 
-    LabelSource find_label_source(piper::Graph const& graph, std::string const& name);
+    // The link feeding a label cluster, or why it has none.
+    piper::result<piper::Link const*, LabelFault> find_label_source(piper::Graph const& graph, std::string const& name);
 
     // Lowers each label cluster into synthetic Links that bypass the
     // labels and connect their upstream producer pin straight to each

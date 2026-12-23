@@ -22,10 +22,10 @@ TEST(NodeRegistry, EmptyOnConstruction)
 TEST(NodeRegistry, Add)
 {
     NodeRegistry r;
-    EXPECT_TRUE(r.add(make_adder()));
+    EXPECT_FALSE(r.add(make_adder()));
     EXPECT_EQ(r.size(), 1u);
 
-    EXPECT_FALSE(r.add(make_adder()));
+    EXPECT_EQ(r.add(make_adder()), GraphError::DuplicateType);
     EXPECT_EQ(r.size(), 1u);
 }
 
@@ -112,7 +112,7 @@ TEST(Graph, AddLink)
 
     PinRef from{ a, "out" };
     PinRef to{ b, "a" };
-    auto lid = g.add_link(from, to, "float");
+    auto lid = *g.add_link(from, to, "float");
     EXPECT_NE(lid, invalid_link_id);
 
     auto const* l = g.find_link(lid);
@@ -128,8 +128,8 @@ TEST(Graph, AddLinkRejectsUnknownPin)
     auto adder = make_adder();
     auto a = g.add_node(adder, "a", "control", {});
 
-    EXPECT_EQ(g.add_link({ 9999, "out" }, { a, "a" }, "float"), invalid_link_id);
-    EXPECT_EQ(g.add_link({ a, "no_such" }, { a, "a" }, "float"), invalid_link_id);
+    EXPECT_EQ(g.add_link({ 9999, "out" }, { a, "a" }, "float").error(), GraphError::UnknownNode);
+    EXPECT_EQ(g.add_link({ a, "no_such" }, { a, "a" }, "float").error(), GraphError::UnknownAttribute);
     EXPECT_TRUE(g.links().empty());
 }
 
@@ -141,9 +141,9 @@ TEST(Graph, RemoveNodeCascadesLinks)
     auto b = g.add_node(adder, "b", "control", {});
     auto c = g.add_node(adder, "c", "control", {});
 
-    g.add_link({ a, "out" }, { b, "a" }, "float");
-    g.add_link({ b, "out" }, { c, "a" }, "float");
-    g.add_link({ a, "out" }, { c, "b" }, "float");
+    EXPECT_TRUE(g.add_link({ a, "out" }, { b, "a" }, "float"));
+    EXPECT_TRUE(g.add_link({ b, "out" }, { c, "a" }, "float"));
+    EXPECT_TRUE(g.add_link({ a, "out" }, { c, "b" }, "float"));
     ASSERT_EQ(g.links().size(), 3u);
 
     g.remove_node(b);
@@ -159,7 +159,7 @@ TEST(Graph, RemoveLink)
     auto adder = make_adder();
     auto a = g.add_node(adder, "a", "control", {});
     auto b = g.add_node(adder, "b", "control", {});
-    auto lid = g.add_link({ a, "out" }, { b, "a" }, "float");
+    auto lid = *g.add_link({ a, "out" }, { b, "a" }, "float");
 
     g.remove_link(lid);
     EXPECT_TRUE(g.links().empty());
@@ -180,9 +180,9 @@ TEST(Graph, RemoveLinkUnknownIsNoop)
 TEST(Graph, AddStage)
 {
     Graph g;
-    EXPECT_TRUE(g.add_stage({ "control",  rgba{ 0xFF0000FFu } }));
-    EXPECT_TRUE(g.add_stage({ "feedback", rgba{ 0x00FF00FFu } }));
-    EXPECT_FALSE(g.add_stage({ "control",  rgba{ 0x0000FFFFu } }));
+    EXPECT_FALSE(g.add_stage({ "control",  rgba{ 0xFF0000FFu } }));
+    EXPECT_FALSE(g.add_stage({ "feedback", rgba{ 0x00FF00FFu } }));
+    EXPECT_EQ(g.add_stage({ "control",  rgba{ 0x0000FFFFu } }), GraphError::DuplicateStage);
     EXPECT_EQ(g.stages().size(), 2u);
 }
 
@@ -238,8 +238,8 @@ TEST(Graph, AddProfile)
     Graph g;
     Profile p;
     p.name = "fast";
-    EXPECT_TRUE(g.add_profile(p));
     EXPECT_FALSE(g.add_profile(p));
+    EXPECT_EQ(g.add_profile(p), GraphError::DuplicateProfile);
     EXPECT_EQ(g.profiles().size(), 2u);
 }
 
@@ -306,8 +306,8 @@ TEST(Graph, IdsAreDistinctAndMonotonic)
     EXPECT_GT(b, a);
     EXPECT_GT(c, b);
 
-    auto l1 = g.add_link({ a, "out" }, { b, "a" }, "float");
-    auto l2 = g.add_link({ b, "out" }, { c, "a" }, "float");
+    auto l1 = *g.add_link({ a, "out" }, { b, "a" }, "float");
+    auto l2 = *g.add_link({ b, "out" }, { c, "a" }, "float");
     EXPECT_NE(l1, l2);
     EXPECT_GT(l2, l1);
 }
@@ -321,7 +321,7 @@ TEST(Graph, InsertNodePreservesId)
     n.id   = 42;
     n.type = "Custom";
     n.name = "preserved";
-    EXPECT_TRUE(g.insert_node(n));
+    EXPECT_FALSE(g.insert_node(n));
 
     auto const* found = g.find_node(42);
     ASSERT_NE(found, nullptr);
@@ -333,8 +333,8 @@ TEST(Graph, InsertNodeRejectsDuplicateId)
     Graph g;
     Node n;
     n.id = 5;
-    EXPECT_TRUE(g.insert_node(n));
     EXPECT_FALSE(g.insert_node(n));
+    EXPECT_EQ(g.insert_node(n), GraphError::DuplicateId);
 }
 
 TEST(Graph, InsertNodeBumpsNextIdCounter)
@@ -362,7 +362,7 @@ TEST(Graph, InsertLinkPreservesId)
     l.from      = { a, "out" };
     l.to        = { b, "a" };
     l.data_type = "float";
-    EXPECT_TRUE(g.insert_link(l));
+    EXPECT_FALSE(g.insert_link(l));
 
     auto const* found = g.find_link(77);
     ASSERT_NE(found, nullptr);
@@ -380,14 +380,14 @@ TEST(Graph, InsertLinkRejectsDuplicateAndUnresolved)
     l.id   = 1;
     l.from = { a, "out" };
     l.to   = { b, "a" };
-    EXPECT_TRUE(g.insert_link(l));
     EXPECT_FALSE(g.insert_link(l));
+    EXPECT_EQ(g.insert_link(l), GraphError::DuplicateId);
 
     Link bad;
     bad.id   = 2;
     bad.from = { 9999, "out" };
     bad.to   = { b, "a" };
-    EXPECT_FALSE(g.insert_link(bad));
+    EXPECT_EQ(g.insert_link(bad), GraphError::UnknownNode);
 }
 
 TEST(Graph, ReserveIdsAbove)
@@ -401,7 +401,7 @@ TEST(Graph, ReserveIdsAbove)
     auto b = g.add_node(adder, "b", "", {});
     EXPECT_GT(n, 50u);
 
-    auto lid = g.add_link({ a, "out" }, { b, "a" }, "float");
+    auto lid = *g.add_link({ a, "out" }, { b, "a" }, "float");
     EXPECT_GT(lid, 70u);
 
     // Lower values are no-ops; counter doesn't go backwards.
@@ -418,11 +418,11 @@ TEST(Graph, MoveNode)
     auto adder = make_adder();
     auto id = g.add_node(adder, "n", "", { 0.0f, 0.0f });
 
-    EXPECT_TRUE(g.move_node(id, { 100.0f, 200.0f }));
+    EXPECT_FALSE(g.move_node(id, { 100.0f, 200.0f }));
     Point const expected{ 100.0f, 200.0f };
     EXPECT_EQ(g.find_node(id)->pos, expected);
 
-    EXPECT_FALSE(g.move_node(9999, { 0.0f, 0.0f }));
+    EXPECT_EQ(g.move_node(9999, { 0.0f, 0.0f }), GraphError::UnknownNode);
 }
 
 TEST(Graph, RenameNode)
@@ -431,10 +431,10 @@ TEST(Graph, RenameNode)
     auto adder = make_adder();
     auto id = g.add_node(adder, "old", "", {});
 
-    EXPECT_TRUE(g.rename_node(id, "new"));
+    EXPECT_FALSE(g.rename_node(id, "new"));
     EXPECT_EQ(g.find_node(id)->name, "new");
 
-    EXPECT_FALSE(g.rename_node(9999, "anything"));
+    EXPECT_EQ(g.rename_node(9999, "anything"), GraphError::UnknownNode);
 }
 
 TEST(Graph, SetNodeStage)
@@ -443,10 +443,10 @@ TEST(Graph, SetNodeStage)
     auto adder = make_adder();
     auto id = g.add_node(adder, "n", "control", {});
 
-    EXPECT_TRUE(g.set_node_stage(id, "feedback"));
+    EXPECT_FALSE(g.set_node_stage(id, "feedback"));
     EXPECT_EQ(g.find_node(id)->stage, "feedback");
 
-    EXPECT_FALSE(g.set_node_stage(9999, "anything"));
+    EXPECT_EQ(g.set_node_stage(9999, "anything"), GraphError::UnknownNode);
 }
 
 TEST(Graph, SetAttrValue)
@@ -455,11 +455,11 @@ TEST(Graph, SetAttrValue)
     auto adder = make_adder();
     auto id = g.add_node(adder, "n", "", {});
 
-    EXPECT_TRUE(g.set_attr_value(id, "k", "2.5"));
+    EXPECT_FALSE(g.set_attr_value(id, "k", "2.5"));
     EXPECT_EQ(g.find_node(id)->find_attr("k")->value, "2.5");
 
-    EXPECT_FALSE(g.set_attr_value(id, "no_such", "x"));
-    EXPECT_FALSE(g.set_attr_value(9999, "k", "x"));
+    EXPECT_EQ(g.set_attr_value(id, "no_such", "x"), GraphError::UnknownAttribute);
+    EXPECT_EQ(g.set_attr_value(9999, "k", "x"), GraphError::UnknownNode);
 }
 
 TEST(Graph, SetAttrStages)
@@ -469,11 +469,11 @@ TEST(Graph, SetAttrStages)
     auto id = g.add_node(adder, "n", "", {});
 
     std::vector<std::string> const stages{ "control", "feedback" };
-    EXPECT_TRUE(g.set_attr_stages(id, "out", stages));
+    EXPECT_FALSE(g.set_attr_stages(id, "out", stages));
     EXPECT_EQ(g.find_node(id)->find_attr("out")->stages, stages);
 
-    EXPECT_FALSE(g.set_attr_stages(id, "no_such", {}));
-    EXPECT_FALSE(g.set_attr_stages(9999, "out", {}));
+    EXPECT_EQ(g.set_attr_stages(id, "no_such", {}), GraphError::UnknownAttribute);
+    EXPECT_EQ(g.set_attr_stages(9999, "out", {}), GraphError::UnknownNode);
 }
 
 TEST(Graph, ReplaceProfilesAcceptsANameBorrowedFromTheGraph)

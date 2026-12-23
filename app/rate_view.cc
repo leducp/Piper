@@ -128,12 +128,12 @@ namespace piper::studio
         {
             return find_pin(graph, link.from);
         }
-        engine::LabelSource const source = engine::find_label_source(graph, label->name);
-        if (source.upstream == nullptr)
+        auto const source = engine::find_label_source(graph, label->name);
+        if (not source)
         {
             return {};
         }
-        return find_pin(graph, source.upstream->from);
+        return find_pin(graph, (*source)->from);
     }
 
     result<std::size_t> stage_index(Graph const& graph, std::string_view stage)

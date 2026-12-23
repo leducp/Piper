@@ -166,10 +166,10 @@ namespace piper::canvas
         float pin_hit_radius() const;
 
         // Returns the LinkId whose bezier passes within `tolerance`
-        // screen pixels of `mouse_screen`, or invalid_link_id. Uses
+        // screen pixels of `mouse_screen`, if any. Uses
         // the current frame's pin_index_ so it must be called after
         // the pin index has been rebuilt during draw().
-        LinkId hit_test_link_at(ImVec2 mouse_screen, float tolerance) const;
+        result<LinkId> hit_test_link_at(ImVec2 mouse_screen, float tolerance) const;
 
         // Parts of draw(), in call order.
         void draw_grid(ImDrawList* draw_list, ImVec2 const& origin, ImVec2 const& canvas_min, ImVec2 const& canvas_max);

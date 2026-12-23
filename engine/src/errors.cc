@@ -14,6 +14,7 @@ namespace piper::engine
             switch (static_cast<EngineError>(value))
             {
                 case EngineError::UnknownProfile: { return "the graph has no profile of that name"; }
+                case EngineError::DuplicateStep:  { return "a step of that type is already registered"; }
             }
             return "unknown engine error";
         }
@@ -23,6 +24,7 @@ namespace piper::engine
             switch (static_cast<EngineError>(value))
             {
                 case EngineError::UnknownProfile: { return std::errc::no_such_file_or_directory; }
+                case EngineError::DuplicateStep:  { return std::errc::file_exists; }
             }
             return { value, *this };
         }

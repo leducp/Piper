@@ -136,13 +136,13 @@ TEST(EngineBuild, CrossStageBackLinkIsNotACycle)
     auto motor_id     = g.add_node(piper_engine_test::make_motor_meta(),
                                    "motor", "read", Point{ 0.0f, 0.0f });
 
-    ASSERT_TRUE(g.set_attr_stages(motor_id, "torque_cmd",
+    ASSERT_FALSE(g.set_attr_stages(motor_id, "torque_cmd",
                                   std::vector<std::string>{ "write" }));
-    ASSERT_TRUE(g.set_attr_stages(transform_id, "torque_out",
+    ASSERT_FALSE(g.set_attr_stages(transform_id, "torque_out",
                                   std::vector<std::string>{ "control" }));
 
-    g.add_link(PinRef{ motor_id, "position" },       PinRef{ transform_id, "position_in" }, "double");
-    g.add_link(PinRef{ transform_id, "torque_out" }, PinRef{ motor_id, "torque_cmd" },      "double");
+    EXPECT_TRUE(g.add_link(PinRef{ motor_id, "position" },       PinRef{ transform_id, "position_in" }, "double"));
+    EXPECT_TRUE(g.add_link(PinRef{ transform_id, "torque_out" }, PinRef{ motor_id, "torque_cmd" },      "double"));
 
     StepRegistry sr;
     piper::engine::register_builtin_steps(sr);

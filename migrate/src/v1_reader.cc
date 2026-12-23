@@ -66,7 +66,7 @@ namespace piper::migrate
             }
             Stage stage;
             stage.name = s.get<std::string>();
-            if (not out.graph.add_stage(stage))
+            if (out.graph.add_stage(stage))
             {
                 Diagnostic d;
                 d.kind    = Diagnostic::Kind::DuplicateStageName;
@@ -193,8 +193,7 @@ namespace piper::migrate
 
             PinRef const from{ it_from->second, out_attr };
             PinRef const to  { it_to->second,   in_attr  };
-            LinkId const id  = out.graph.add_link(from, to, data_type);
-            if (id == invalid_link_id)
+            if (not out.graph.add_link(from, to, data_type))
             {
                 Diagnostic d;
                 d.kind    = Diagnostic::Kind::LinkOrphanedAttribute;

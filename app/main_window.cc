@@ -91,7 +91,7 @@ namespace piper::studio
                 Settings cleared;
                 cleared.font_path = theme_.font_path;
                 cleared.font_size = theme_.font_size;
-                save_settings(cleared);
+                store_settings(cleared);
             }
         }
 

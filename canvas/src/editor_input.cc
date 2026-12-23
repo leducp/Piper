@@ -25,7 +25,7 @@ namespace piper::canvas
             }
             else if (not hit_test_pin(nodes, cursor_canvas, layout_, pin_hit_radius()).has_value())
             {
-                last_hovered_link_ = hit_test_link_at(ImGui::GetIO().MousePos, 8.0f);
+                last_hovered_link_ = hit_test_link_at(ImGui::GetIO().MousePos, 8.0f).value_or(invalid_link_id);
             }
         }
     }
@@ -179,12 +179,12 @@ namespace piper::canvas
                 }
                 else
                 {
-                    LinkId const link_hit = hit_test_link_at(io.MousePos, 8.0f);
-                    if (link_hit != invalid_link_id)
+                    result<LinkId> const link_hit = hit_test_link_at(io.MousePos, 8.0f);
+                    if (link_hit)
                     {
                         if (links_selectable_)
                         {
-                            selected_link_ = link_hit;
+                            selected_link_ = *link_hit;
                             if (selection_.clear())
                             {
                                 selection_changed = true;

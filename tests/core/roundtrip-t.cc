@@ -53,8 +53,8 @@ Graph build_motor_graph()
     g.set_attr_flip_side(bus_id, "torque_meas", true);
     g.set_attr_value(bus_id, "gain", "0.5");
 
-    g.add_link({ bus_id, "torque_cmd"  }, { flt_id, "in" }, "vec3");
-    g.add_link({ flt_id, "out"         }, { bus_id, "torque_meas" }, "vec3");
+    EXPECT_TRUE(g.add_link({ bus_id, "torque_cmd"  }, { flt_id, "in" }, "vec3"));
+    EXPECT_TRUE(g.add_link({ flt_id, "out"         }, { bus_id, "torque_meas" }, "vec3"));
 
     g.add_stage({ "control",  rgba::from_components(0xFF, 0x00, 0x00, 0xFF) });
     g.add_stage({ "feedback", rgba::from_components(0x00, 0xFF, 0x00, 0xFF) });
@@ -180,7 +180,7 @@ TEST(SerializeV2, ReserveIdsAboveAfterLoad)
     Node const* fresh_node = loaded.graph.find_node(fresh);
     ASSERT_NE(fresh_node, nullptr);
     auto const& bus_node = loaded.graph.nodes()[0];
-    auto fresh_link = loaded.graph.add_link(
+    auto fresh_link = *loaded.graph.add_link(
         { bus_node.id, "torque_cmd" }, { fresh, "torque_meas" }, "vec3");
     EXPECT_GT(fresh_link, max_loaded_link);
 }
@@ -372,9 +372,9 @@ TEST(SerializeV2, ExternalRolesRoundTripWithStringNames)
 
     Graph original;
     auto id = original.add_node(dev, "dev", "", {});
-    ASSERT_TRUE(original.set_attr_value(id, "cmd", "joint0.cmd"));
+    ASSERT_FALSE(original.set_attr_value(id, "cmd", "joint0.cmd"));
     // Numeric-looking names must stay strings, not become numbers.
-    ASSERT_TRUE(original.set_attr_value(id, "count", "42"));
+    ASSERT_FALSE(original.set_attr_value(id, "count", "42"));
 
     std::string const text = v2::serialize(original);
     EXPECT_NE(text.find("\"external_input\""), std::string::npos);

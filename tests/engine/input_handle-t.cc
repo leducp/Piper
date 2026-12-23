@@ -143,7 +143,7 @@ namespace piper_engine_test
         auto const in    = g.add_node(*nodes.find("external_input<double>"), "cmd", stage, Point{ 0.0f, 0.0f });
         auto const motor = g.add_node(handle_motor_meta(), "motor", stage, Point{ 1.0f, 0.0f });
         g.set_attr_value(in, "value", cmd);
-        g.add_link(PinRef{ in, "out" }, PinRef{ motor, "command" }, "double");
+        EXPECT_TRUE(g.add_link(PinRef{ in, "out" }, PinRef{ motor, "command" }, "double"));
         return g;
     }
 }
@@ -165,8 +165,8 @@ TEST(InputHandle, MatchesNameLookup)
     auto const probe = g.add_node(handle_probe_meta(), "probe", "control", Point{ 1.0f, 0.0f });
     g.set_attr_value(ca, "value", "2.75");
     g.set_attr_value(cb, "value", "-9");
-    g.add_link(PinRef{ ca, "out" }, PinRef{ probe, "a" }, "double");
-    g.add_link(PinRef{ cb, "out" }, PinRef{ probe, "b" }, "int32_t");
+    EXPECT_TRUE(g.add_link(PinRef{ ca, "out" }, PinRef{ probe, "a" }, "double"));
+    EXPECT_TRUE(g.add_link(PinRef{ cb, "out" }, PinRef{ probe, "b" }, "int32_t"));
 
     Engine e;
     auto const res = e.build(g, steps);
@@ -256,11 +256,11 @@ TEST(InputHandle, MovedEngineReadsItsInputs)
     g.set_attr_value(x, "value", "x");
     g.set_attr_value(c, "value", "0.5");
     g.set_attr_value(y, "value", "y");
-    g.add_link(PinRef{ x,   "out" }, PinRef{ add, "a" },  "double");
-    g.add_link(PinRef{ c,   "out" }, PinRef{ add, "b" },  "double");
-    g.add_link(PinRef{ add, "out" }, PinRef{ mul, "a" },  "double");
-    g.add_link(PinRef{ x,   "out" }, PinRef{ mul, "b" },  "double");
-    g.add_link(PinRef{ mul, "out" }, PinRef{ y,   "in" }, "double");
+    EXPECT_TRUE(g.add_link(PinRef{ x,   "out" }, PinRef{ add, "a" },  "double"));
+    EXPECT_TRUE(g.add_link(PinRef{ c,   "out" }, PinRef{ add, "b" },  "double"));
+    EXPECT_TRUE(g.add_link(PinRef{ add, "out" }, PinRef{ mul, "a" },  "double"));
+    EXPECT_TRUE(g.add_link(PinRef{ x,   "out" }, PinRef{ mul, "b" },  "double"));
+    EXPECT_TRUE(g.add_link(PinRef{ mul, "out" }, PinRef{ y,   "in" }, "double"));
 
     std::optional<Engine> source{ std::in_place };
     ASSERT_TRUE(source->build(g, steps).ok);

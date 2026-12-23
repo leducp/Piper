@@ -143,7 +143,7 @@ namespace piper::studio
                     Settings s;
                     s.font_path = theme_.font_path;
                     s.font_size = theme_.font_size;
-                    save_settings(s);
+                    store_settings(s);
                 }
                 ImGui::CloseCurrentPopup();
             }
@@ -157,7 +157,7 @@ namespace piper::studio
                     Settings s;
                     s.font_path = theme_.font_path;
                     s.font_size = theme_.font_size;
-                    save_settings(s);
+                    store_settings(s);
                 }
                 ImGui::CloseCurrentPopup();
             }

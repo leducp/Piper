@@ -20,11 +20,11 @@ namespace piper::engine
         return d;
     }
 
-    LabelSource find_label_source(piper::Graph const& graph, std::string const& name)
+    piper::result<piper::Link const*, LabelFault> find_label_source(piper::Graph const& graph, std::string const& name)
     {
         if (name.empty())
         {
-            return { nullptr, "the label has no name", {} };
+            return std::unexpected(LabelFault{ "the label has no name", {} });
         }
         std::vector<piper::NodeId> sources;
         std::vector<piper::NodeId> sinks;
@@ -37,27 +37,27 @@ namespace piper::engine
 
         if (sources.size() > 1)
         {
-            return { nullptr, "label cluster '" + name + "' has multiple label_in nodes", sources };
+            return std::unexpected(LabelFault{ "label cluster '" + name + "' has multiple label_in nodes", sources });
         }
         if (sources.empty())
         {
             if (not sinks.empty()) { sinks.resize(1); }
-            return { nullptr, "label cluster '" + name + "' has label_out(s) but no label_in", sinks };
+            return std::unexpected(LabelFault{ "label cluster '" + name + "' has label_out(s) but no label_in", sinks });
         }
         if (sinks.empty())
         {
-            return { nullptr, "label cluster '" + name + "' has label_in but no label_out", sources };
+            return std::unexpected(LabelFault{ "label cluster '" + name + "' has label_in but no label_out", sources });
         }
         for (auto const& l : graph.links())
         {
             if (l.to.node != sources.front()) { continue; }
             if (graph.find_label(l.from.node) != nullptr)
             {
-                return { nullptr, "label cluster '" + name + "' is fed by another label", sources };
+                return std::unexpected(LabelFault{ "label cluster '" + name + "' is fed by another label", sources });
             }
-            return { &l, {}, {} };
+            return &l;
         }
-        return { nullptr, "label_in '" + name + "' has no wired source", sources };
+        return std::unexpected(LabelFault{ "label_in '" + name + "' has no wired source", sources });
     }
 
     std::vector<piper::Link>
@@ -88,13 +88,13 @@ namespace piper::engine
 
         for (auto const& [name, sinks] : sinks_by_name)
         {
-            LabelSource const source = find_label_source(graph, name);
-            if (source.upstream == nullptr)
+            auto const source = find_label_source(graph, name);
+            if (not source)
             {
-                for (piper::NodeId id : source.labels)
+                for (piper::NodeId id : source.error().labels)
                 {
                     diags.push_back(make_label_diagnostic(
-                        BuildDiagnostic::Kind::UnresolvedInput, source.error, id));
+                        BuildDiagnostic::Kind::UnresolvedInput, source.error().reason, id));
                 }
                 has_error = true;
                 continue;
@@ -116,9 +116,9 @@ namespace piper::engine
                     }
                     piper::Link synthetic{};
                     synthetic.id        = piper::invalid_link_id;
-                    synthetic.from      = source.upstream->from;
+                    synthetic.from      = (*source)->from;
                     synthetic.to        = l.to;
-                    synthetic.data_type = source.upstream->data_type;
+                    synthetic.data_type = (*source)->data_type;
                     effective.push_back(synthetic);
                 }
             }

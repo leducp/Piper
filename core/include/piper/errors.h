@@ -25,6 +25,15 @@ namespace piper
         InvalidModeList,    // empty, or holds an empty name, "disable" or a duplicate
         UnknownProfile,
         DefaultProfile,     // the default profile cannot be removed
+        UnknownLink,
+        UnknownStage,
+        UnknownAnnotation,
+        UnknownLabel,
+        InvalidId,          // 0 is reserved for "none"
+        DuplicateId,
+        DuplicateStage,
+        DuplicateProfile,
+        DuplicateType,
     };
 
     // Codes compare equal to the std::errc of the same meaning, e.g. an

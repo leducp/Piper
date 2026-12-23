@@ -147,9 +147,9 @@ namespace piper::studio
             return canvas::Connect::TypeMismatch;
         }
 
-        PinRef const ra = pin_id_to_ref(a.id);
-        PinRef const rb = pin_id_to_ref(b.id);
-        if (not ra.attr.empty() and ra.node == rb.node)
+        result<PinRef> const ra = pin_id_to_ref(a.id);
+        result<PinRef> const rb = pin_id_to_ref(b.id);
+        if (ra and rb and ra->node == rb->node)
         {
             return canvas::Connect::SameNode;
         }
@@ -166,10 +166,10 @@ namespace piper::studio
         }
         if (input != nullptr)
         {
-            PinRef const in_ref = pin_id_to_ref(input->id);
+            result<PinRef> const in_ref = pin_id_to_ref(input->id);
             for (auto const& l : graph_.links())
             {
-                if (l.to == in_ref)
+                if (in_ref == l.to)
                 {
                     return canvas::Connect::AlreadyConnected;
                 }
@@ -178,22 +178,22 @@ namespace piper::studio
         return canvas::Connect::Allow;
     }
 
-    canvas::PinId PiperCanvasGraph::ref_to_pin_id(PinRef const& ref) const
+    result<canvas::PinId> PiperCanvasGraph::ref_to_pin_id(PinRef const& ref) const
     {
         auto const it = forward_.find(PinKey{ ref.node, ref.attr });
         if (it == forward_.end())
         {
-            return canvas::invalid_pin_id;
+            return not_found();
         }
         return it->second;
     }
 
-    PinRef PiperCanvasGraph::pin_id_to_ref(canvas::PinId id) const
+    result<PinRef> PiperCanvasGraph::pin_id_to_ref(canvas::PinId id) const
     {
         auto const it = reverse_.find(id.v);
         if (it == reverse_.end())
         {
-            return PinRef{};
+            return not_found();
         }
         return it->second;
     }
@@ -454,9 +454,9 @@ namespace piper::studio
         ImU32 const idle_link = (to_imu32(theme_.ui.dim) & ~IM_COL32_A_MASK) | IM_COL32(0, 0, 0, 0x90);
         for (auto const& l : graph_.links())
         {
-            canvas::PinId const from = ref_to_pin_id(l.from);
-            canvas::PinId const to   = ref_to_pin_id(l.to);
-            if (from == canvas::invalid_pin_id or to == canvas::invalid_pin_id)
+            result<canvas::PinId> const from = ref_to_pin_id(l.from);
+            result<canvas::PinId> const to   = ref_to_pin_id(l.to);
+            if (not from or not to)
             {
                 continue;
             }
@@ -475,7 +475,7 @@ namespace piper::studio
                     color = darken(color, 0.5f);
                 }
             }
-            canvas::Link link{ canvas::LinkId{ l.id }, from, to, color };
+            canvas::Link link{ canvas::LinkId{ l.id }, *from, *to, color };
             link.dashed = not previous_tick_stages(graph_, l, current_stage_).empty();
             mirror_links_.push_back(link);
         }

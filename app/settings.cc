@@ -191,19 +191,18 @@ namespace piper::studio
         return out;
     }
 
-    void save_settings(Settings const& s, std::string const& path)
+    std::error_code save_settings(Settings const& s, std::string const& path)
     {
         if (path.empty())
         {
-            return;
+            return std::make_error_code(std::errc::no_such_file_or_directory);
         }
         std::error_code ec;
         std::filesystem::create_directories(
             std::filesystem::path(path).parent_path(), ec);
         if (ec)
         {
-            std::fprintf(stderr, "settings: cannot create dir (%s)\n", ec.message().c_str());
-            return;
+            return ec;
         }
 
         nlohmann::json doc = nlohmann::json::object();
@@ -258,17 +257,16 @@ namespace piper::studio
             std::ofstream out{tmp};
             if (not out.is_open())
             {
-                std::fprintf(stderr, "settings: cannot write %s\n", tmp.c_str());
-                return;
+                return std::make_error_code(std::errc::io_error);
             }
             out << doc.dump(2) << '\n';
         }
-        std::error_code rec;
-        std::filesystem::rename(tmp, path, rec);
-        if (rec)
+        std::filesystem::rename(tmp, path, ec);
+        if (ec)
         {
-            std::fprintf(stderr, "settings: rename failed: %s\n", rec.message().c_str());
-            std::filesystem::remove(tmp, rec);
+            std::error_code ignored;
+            std::filesystem::remove(tmp, ignored);
         }
+        return ec;
     }
 }

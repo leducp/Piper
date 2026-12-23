@@ -59,6 +59,14 @@ namespace piper::studio
         return {};
     }
 
+    void MainWindow::store_settings(Settings const& settings)
+    {
+        if (std::error_code const error = save_settings(settings))
+        {
+            log(Diagnostic::Severity::Warning, "Settings not saved: " + error.message());
+        }
+    }
+
     void MainWindow::touch_recent_file(std::string const& path)
     {
         if (path.empty())
@@ -83,7 +91,7 @@ namespace piper::studio
         }
         Settings s;
         s.recent_files = recent_files_;
-        save_settings(s);
+        store_settings(s);
     }
 
     void MainWindow::draw_recent_menu(bool recent_was_open)
@@ -127,7 +135,7 @@ namespace piper::studio
                 recent_files_.clear();
                 Settings cleared;
                 cleared.recent_files = recent_files_;
-                save_settings(cleared);
+                store_settings(cleared);
             }
             ImGui::EndMenu();
             if (not to_open.empty())
@@ -149,19 +157,19 @@ namespace piper::studio
         }
     }
 
-    bool MainWindow::load_file(std::string const& path)
+    std::error_code MainWindow::load_file(std::string const& path)
     {
         std::string const blocker = open_file_blocker(path);
         if (not blocker.empty())
         {
             log(Diagnostic::Severity::Error, "Could not open " + path + ": " + blocker);
-            return false;
+            return std::make_error_code(std::errc::no_such_file_or_directory);
         }
         std::ifstream f(path);
         if (not f.is_open())
         {
             log(Diagnostic::Severity::Error, "Could not open " + path);
-            return false;
+            return std::make_error_code(std::errc::io_error);
         }
         std::ostringstream buf;
         buf << f.rdbuf();
@@ -175,7 +183,7 @@ namespace piper::studio
             std::fprintf(stderr, "load failed: %s\n", e.what());
             log(Diagnostic::Severity::Error,
                 std::string{"Load failed: "} + e.what());
-            return false;
+            return std::make_error_code(std::errc::invalid_argument);
         }
 
         if (bundle.pipelines.empty())
@@ -187,7 +195,7 @@ namespace piper::studio
             {
                 log(d.severity(), path + ": " + d.message);
             }
-            return false;
+            return std::make_error_code(std::errc::invalid_argument);
         }
 
         // The first pipeline reuses the active untitled doc (so opening
@@ -255,10 +263,10 @@ namespace piper::studio
             log(d.severity(), path + ": " + d.message);
         }
         touch_recent_file(path);
-        return true;
+        return {};
     }
 
-    bool MainWindow::save(Document& doc)
+    std::error_code MainWindow::save(Document& doc)
     {
         if (not doc.loaded_path.empty())
         {
@@ -267,38 +275,37 @@ namespace piper::studio
         return save_as(doc);
     }
 
-    bool MainWindow::save_as(Document& doc)
+    std::error_code MainWindow::save_as(Document& doc)
     {
         auto picked = pfd::save_file(
             "Save Piper file as",
             dialog_start_dir(doc.loaded_path),
             { "Piper graphs", "*.piper", "All files", "*" }).result();
+        if (picked.empty())
+        {
+            return std::make_error_code(std::errc::operation_canceled);
+        }
         return save_to(doc, picked);
     }
 
-    bool MainWindow::save_all()
+    std::error_code MainWindow::save_all()
     {
         for (int i = 0; i < int(documents_.size()); ++i)
         {
             if (documents_[i]->dirty)
             {
                 active_doc_idx_ = i;
-                if (not save(*documents_[i]))
+                if (std::error_code const error = save(*documents_[i]))
                 {
-                    return false;
+                    return error;
                 }
             }
         }
-        return true;
+        return {};
     }
 
-    bool MainWindow::save_to(Document& doc, std::string const& path)
+    std::error_code MainWindow::save_to(Document& doc, std::string const& path)
     {
-        if (path.empty())
-        {
-            return false;
-        }
-
         // Save all tabs sharing this path to keep the bundle intact.
         // The current document comes first, followed by siblings in tab order.
         std::vector<v2::PipelineRef> refs;
@@ -310,7 +317,7 @@ namespace piper::studio
             {
                 continue;
             }
-            if (other->loaded_path == path and not path.empty())
+            if (other->loaded_path == path)
             {
                 refs.push_back({ other->pipeline_name, &other->graph });
             }
@@ -326,13 +333,13 @@ namespace piper::studio
             if (not f.is_open())
             {
                 log(Diagnostic::Severity::Error, "Save failed: could not open " + tmp_path.string() + " for writing");
-                return false;
+                return std::make_error_code(std::errc::io_error);
             }
             f << json;
             if (not f)
             {
                 log(Diagnostic::Severity::Error, "Save failed: could not write " + tmp_path.string());
-                return false;
+                return std::make_error_code(std::errc::io_error);
             }
         }
 
@@ -357,7 +364,7 @@ namespace piper::studio
                                   + target.string() + " failed: " + ec.message();
             std::fprintf(stderr, "%s\n", msg.c_str());
             log(Diagnostic::Severity::Error, "Save failed: " + ec.message());
-            return false;
+            return ec;
         }
 
         log(Diagnostic::Severity::Info, "Saved " + target.filename().string());
@@ -376,12 +383,12 @@ namespace piper::studio
             {
                 continue;
             }
-            if (other->loaded_path == path and not path.empty())
+            if (other->loaded_path == path)
             {
                 other->dirty = false;
             }
         }
-        return true;
+        return {};
     }
 
     void MainWindow::load_node_types(Document const& doc)

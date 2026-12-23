@@ -185,12 +185,12 @@ NB_MODULE(piper, m)
     nb::class_<NodeRegistry>(m, "NodeRegistry")
         .def(nb::init<>())
         .def("add",
-             [](NodeRegistry& r, NodeType const& nt) { return r.add(nt); },
+             [](NodeRegistry& r, NodeType const& nt) { return not r.add(nt); },
              nb::arg("node_type"))
         .def("add",
              [](NodeRegistry& r, std::string library, NodeType nt)
              {
-                 return r.add(std::move(library), std::move(nt));
+                 return not r.add(std::move(library), std::move(nt));
              },
              nb::arg("library"), nb::arg("node_type"))
         .def("find",
@@ -227,33 +227,50 @@ NB_MODULE(piper, m)
         .def("add_node", &Graph::add_node,
              nb::arg("node_type"), nb::arg("name"),
              nb::arg("stage"),     nb::arg("pos"))
-        .def("insert_node",  &Graph::insert_node, nb::arg("node"))
-        .def("remove_node",  &Graph::remove_node, nb::arg("id"))
-        .def("add_link",     &Graph::add_link,
+        .def("insert_node",
+             [](Graph& g, Node const& node) { return not g.insert_node(node); },
+             nb::arg("node"))
+        .def("remove_node",
+             [](Graph& g, NodeId id) { g.remove_node(id); },
+             nb::arg("id"))
+        .def("add_link",
+             [](Graph& g, PinRef const& from, PinRef const& to, std::string const& data_type)
+             {
+                 return g.add_link(from, to, data_type).value_or(invalid_link_id);
+             },
              nb::arg("from"), nb::arg("to"), nb::arg("data_type"))
-        .def("insert_link",  &Graph::insert_link, nb::arg("link"))
-        .def("remove_link",  &Graph::remove_link, nb::arg("id"))
+        .def("insert_link",
+             [](Graph& g, Link const& link) { return not g.insert_link(link); },
+             nb::arg("link"))
+        .def("remove_link",
+             [](Graph& g, LinkId id) { g.remove_link(id); },
+             nb::arg("id"))
         .def("set_attr_value",
              [](Graph& g, NodeId id, std::string const& name, std::string const& value)
              {
-                 return g.set_attr_value(id, name, value);
+                 return not g.set_attr_value(id, name, value);
              },
              nb::arg("node_id"), nb::arg("attr_name"), nb::arg("value"))
         .def("set_attr_stages",
              [](Graph& g, NodeId id, std::string const& name,
                 std::vector<std::string> const& stages)
              {
-                 return g.set_attr_stages(id, name, stages);
+                 return not g.set_attr_stages(id, name, stages);
              },
              nb::arg("node_id"), nb::arg("attr_name"), nb::arg("stages"))
-        .def("move_node",       &Graph::move_node)
-        .def("set_node_stage",  &Graph::set_node_stage)
-        .def("rename_node",     &Graph::rename_node)
-        .def("add_stage",       &Graph::add_stage)
+        .def("move_node",
+             [](Graph& g, NodeId id, Point pos) { return not g.move_node(id, pos); })
+        .def("set_node_stage",
+             [](Graph& g, NodeId id, std::string const& stage) { return not g.set_node_stage(id, stage); })
+        .def("rename_node",
+             [](Graph& g, NodeId id, std::string const& name) { return not g.rename_node(id, name); })
+        .def("add_stage",
+             [](Graph& g, Stage const& stage) { return not g.add_stage(stage); })
         .def("remove_stage",
              [](Graph& g, std::string const& name) { g.remove_stage(name); },
              nb::arg("name"))
-        .def("add_profile",    &Graph::add_profile)
+        .def("add_profile",
+             [](Graph& g, Profile const& profile) { return not g.add_profile(profile); })
         .def("replace_profiles",
              [](Graph& g, std::vector<Profile> profiles, std::string const& default_name)
              {
@@ -317,7 +334,7 @@ NB_MODULE(piper, m)
         .def("set_node_mode",
              [](Graph& g, std::string const& profile, NodeId id, std::string const& mode)
              {
-                 return g.set_node_mode(profile, id, mode);
+                 return not g.set_node_mode(profile, id, mode);
              },
              nb::arg("profile"), nb::arg("node_id"), nb::arg("mode"))
         .def("nodes",  [](Graph const& g) { return g.nodes(); })

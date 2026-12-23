@@ -41,7 +41,7 @@ namespace piper_probe_overlay_test
             g.add_stage(Stage{ "control", 0xFFFFFFFFu });
             NodeId const from = g.add_node(*registry.find("constant<float>"), "src", "control", Point{ 50.0f, 50.0f });
             NodeId const to   = g.add_node(*registry.find("low_pass<float>"), "lp", "control", Point{ 500.0f, 50.0f });
-            wire  = g.add_link(PinRef{ from, "out" }, PinRef{ to, "in" }, "float");
+            wire  = *g.add_link(PinRef{ from, "out" }, PinRef{ to, "in" }, "float");
             probe = Probe{ from, "out" };
             doc->adapter.rebuild();
             frames(2);
@@ -114,7 +114,7 @@ TEST_F(ProbeCanvas, ClickOnAWireProbesItAndOnItsClipRemovesIt)
     EXPECT_EQ(last.add, probe);
     EXPECT_FALSE(last.remove.has_value());
 
-    ASSERT_TRUE(doc->probes.add(doc->graph, probe));
+    ASSERT_FALSE(doc->probes.add(doc->graph, probe));
     scope::sync_channels(doc->scope, { { probe_channel_id(probe), "src.out", true } });
     click(on_wire(0.5f));
     EXPECT_EQ(last.remove, probe);

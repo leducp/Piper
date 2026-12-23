@@ -83,9 +83,8 @@ namespace piper::studio
                                     canvas::Pin const& b) const override;
 
         // Maps between framework pin ids and domain (node, attr) refs.
-        // Returns invalid_pin_id / an empty PinRef for unknowns.
-        canvas::PinId  ref_to_pin_id(PinRef const& ref) const;
-        PinRef         pin_id_to_ref(canvas::PinId id) const;
+        result<canvas::PinId> ref_to_pin_id(PinRef const& ref) const;
+        result<PinRef>        pin_id_to_ref(canvas::PinId id) const;
 
     private:
         struct PinKey

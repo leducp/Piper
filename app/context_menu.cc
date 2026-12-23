@@ -139,20 +139,19 @@ namespace piper::studio
         if (canvas::PinId const cpin = doc.editor.context_menu_pin();
             cpin != canvas::invalid_pin_id)
         {
-            PinRef const ref = doc.adapter.pin_id_to_ref(cpin);
-            if (not ref.attr.empty())
+            if (result<PinRef> const ref = doc.adapter.pin_id_to_ref(cpin))
             {
                 if (ImGui::MenuItem("Flip pin side"))
                 {
                     bool cur = false;
-                    if (Node const* n = doc.graph.find_node(ref.node); n != nullptr)
+                    if (Node const* n = doc.graph.find_node(ref->node); n != nullptr)
                     {
-                        if (Attribute const* a = n->find_attr(ref.attr); a != nullptr)
+                        if (Attribute const* a = n->find_attr(ref->attr); a != nullptr)
                         {
                             cur = a->flip_side;
                         }
                     }
-                    doc.edit(std::make_unique<SetPinFlipSideCommand>(ref.node, ref.attr, not cur));
+                    doc.edit(std::make_unique<SetPinFlipSideCommand>(ref->node, ref->attr, not cur));
                 }
                 ImGui::Separator();
             }

@@ -4,28 +4,30 @@
 
 namespace piper
 {
-    bool NodeRegistry::add(NodeType const& type)
+    std::error_code NodeRegistry::add(NodeType const& type)
     {
-        auto const& key = type.type;
-        if (types_.find(key) != types_.end() or not is_clean_mode_list(type.modes))
+        if (not is_clean_mode_list(type.modes))
         {
-            return false;
+            return GraphError::InvalidModeList;
         }
-        types_.emplace(key, type);
-        return true;
+        if (not types_.emplace(type.type, type).second)
+        {
+            return GraphError::DuplicateType;
+        }
+        return {};
     }
 
-    bool NodeRegistry::add(std::string library, NodeType const& type)
+    std::error_code NodeRegistry::add(std::string library, NodeType const& type)
     {
-        if (not add(type))
+        if (std::error_code const error = add(type))
         {
-            return false;
+            return error;
         }
         if (not library.empty())
         {
             library_of_.emplace(type.type, std::move(library));
         }
-        return true;
+        return {};
     }
 
     std::string_view NodeRegistry::library_of(std::string_view type_name) const

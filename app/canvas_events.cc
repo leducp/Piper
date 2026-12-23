@@ -93,9 +93,9 @@ namespace piper::studio
                 }
                 case canvas::Event::LinkCreated:
                 {
-                    PinRef const from = doc.adapter.pin_id_to_ref(ev.pin_from);
-                    PinRef const to   = doc.adapter.pin_id_to_ref(ev.pin_to);
-                    if (from.attr.empty() or to.attr.empty())
+                    result<PinRef> const from = doc.adapter.pin_id_to_ref(ev.pin_from);
+                    result<PinRef> const to   = doc.adapter.pin_id_to_ref(ev.pin_to);
+                    if (not from or not to)
                     {
                         break;
                     }
@@ -104,12 +104,12 @@ namespace piper::studio
                     // endpoints resolve type/direction at build via the
                     // label cluster, so skip the node-only validator there.
                     bool const involves_label =
-                        doc.graph.find_label(from.node) != nullptr
-                        or doc.graph.find_label(to.node) != nullptr;
+                        doc.graph.find_label(from->node) != nullptr
+                        or doc.graph.find_label(to->node) != nullptr;
                     if (not involves_label)
                     {
                         piper::TypeCheck const tc;
-                        if (piper::validate_connection(doc.graph, from, to, tc)
+                        if (piper::validate_connection(doc.graph, *from, *to, tc)
                             != piper::Connect::Allow)
                         {
                             break;
@@ -119,24 +119,24 @@ namespace piper::studio
                     // declared data_type comes from whichever side is a
                     // real Node attribute.
                     std::string data_type;
-                    if (Node const* fn = doc.graph.find_node(from.node); fn != nullptr)
+                    if (Node const* fn = doc.graph.find_node(from->node); fn != nullptr)
                     {
-                        if (Attribute const* a = fn->find_attr(from.attr); a != nullptr)
+                        if (Attribute const* a = fn->find_attr(from->attr); a != nullptr)
                         {
                             data_type = a->data_type;
                         }
                     }
                     if (data_type.empty())
                     {
-                        if (Node const* tn = doc.graph.find_node(to.node); tn != nullptr)
+                        if (Node const* tn = doc.graph.find_node(to->node); tn != nullptr)
                         {
-                            if (Attribute const* a = tn->find_attr(to.attr); a != nullptr)
+                            if (Attribute const* a = tn->find_attr(to->attr); a != nullptr)
                             {
                                 data_type = a->data_type;
                             }
                         }
                     }
-                    doc.command_stack.push(std::make_unique<CreateLinkCommand>(from, to, data_type), doc.graph);
+                    doc.command_stack.push(std::make_unique<CreateLinkCommand>(*from, *to, data_type), doc.graph);
                     doc.dirty      = true;
                     doc.lint_dirty = true;
                     dirty_rebuild  = true;
@@ -152,21 +152,21 @@ namespace piper::studio
                 }
                 case canvas::Event::PinSideToggled:
                 {
-                    PinRef const ref = doc.adapter.pin_id_to_ref(ev.pin_from);
-                    if (ref.attr.empty())
+                    result<PinRef> const ref = doc.adapter.pin_id_to_ref(ev.pin_from);
+                    if (not ref)
                     {
                         break;
                     }
                     bool cur = false;
-                    if (Node const* n = doc.graph.find_node(ref.node); n != nullptr)
+                    if (Node const* n = doc.graph.find_node(ref->node); n != nullptr)
                     {
-                        if (Attribute const* a = n->find_attr(ref.attr); a != nullptr)
+                        if (Attribute const* a = n->find_attr(ref->attr); a != nullptr)
                         {
                             cur = a->flip_side;
                         }
                     }
                     doc.command_stack.push(
-                        std::make_unique<SetPinFlipSideCommand>(ref.node, ref.attr, not cur),
+                        std::make_unique<SetPinFlipSideCommand>(ref->node, ref->attr, not cur),
                         doc.graph);
                     doc.dirty     = true;
                     dirty_rebuild = true;

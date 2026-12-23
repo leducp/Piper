@@ -49,7 +49,7 @@ TEST(LabelResolver, RealLinksPassThrough)
     auto src_id  = g.nodes().front().id;
     auto const* probe = nr.find("external_output<float>");
     auto probe_id = g.add_node(*probe, "probe", "control", Point{ 1.0f, 0.0f });
-    auto link_id  = g.add_link(PinRef{ src_id, "out" }, PinRef{ probe_id, "in" }, "float");
+    auto link_id  = *g.add_link(PinRef{ src_id, "out" }, PinRef{ probe_id, "in" }, "float");
 
     std::vector<BuildDiagnostic> diags;
     bool has_error = false;
@@ -71,8 +71,8 @@ TEST(LabelResolver, SyntheticLinkBypassesLabels)
     auto in_id        = g.add_label(LabelKind::In,  "tap", Point{ 1.0f, 0.0f });
     auto out_id       = g.add_label(LabelKind::Out, "tap", Point{ 3.0f, 0.0f });
 
-    g.add_link(PinRef{ src_id, "out" },                  PinRef{ in_id,    piper::label_pin_name }, "float");
-    g.add_link(PinRef{ out_id, piper::label_pin_name },  PinRef{ probe_id, "in" },                  "float");
+    EXPECT_TRUE(g.add_link(PinRef{ src_id, "out" },                  PinRef{ in_id,    piper::label_pin_name }, "float"));
+    EXPECT_TRUE(g.add_link(PinRef{ out_id, piper::label_pin_name },  PinRef{ probe_id, "in" },                  "float"));
 
     std::vector<BuildDiagnostic> diags;
     bool has_error = false;
@@ -95,7 +95,7 @@ TEST(LabelResolver, NoLabelInForLabelOutFlagsError)
     auto const* probe = nr.find("external_output<float>");
     auto probe_id     = g.add_node(*probe, "probe", "control", Point{ 2.0f, 0.0f });
     auto out_id       = g.add_label(LabelKind::Out, "orphan", Point{ 1.0f, 0.0f });
-    g.add_link(PinRef{ out_id, piper::label_pin_name }, PinRef{ probe_id, "in" }, "float");
+    EXPECT_TRUE(g.add_link(PinRef{ out_id, piper::label_pin_name }, PinRef{ probe_id, "in" }, "float"));
 
     std::vector<BuildDiagnostic> diags;
     bool has_error = false;
@@ -118,9 +118,9 @@ TEST(LabelResolver, SynthesizesOneLinkPerSink)
     auto a            = g.add_label(LabelKind::Out, "fan", Point{ 3.0f, 0.0f });
     auto b            = g.add_label(LabelKind::Out, "fan", Point{ 3.0f, 1.0f });
 
-    g.add_link(PinRef{ src_id, "out" }, PinRef{ in_id, piper::label_pin_name }, "float");
-    g.add_link(PinRef{ a, piper::label_pin_name }, PinRef{ p1, "in" }, "float");
-    g.add_link(PinRef{ b, piper::label_pin_name }, PinRef{ p2, "in" }, "float");
+    EXPECT_TRUE(g.add_link(PinRef{ src_id, "out" }, PinRef{ in_id, piper::label_pin_name }, "float"));
+    EXPECT_TRUE(g.add_link(PinRef{ a, piper::label_pin_name }, PinRef{ p1, "in" }, "float"));
+    EXPECT_TRUE(g.add_link(PinRef{ b, piper::label_pin_name }, PinRef{ p2, "in" }, "float"));
 
     std::vector<BuildDiagnostic> diags;
     bool has_error = false;
@@ -141,26 +141,25 @@ TEST(LabelResolver, SourceOfAClusterOrTheReasonThereIsNone)
     auto g      = make_graph_with_constant(nr);
     auto src_id = g.nodes().front().id;
     auto in_id  = g.add_label(LabelKind::In, "a", Point{});
-    EXPECT_EQ(find_label_source(g, "a").error, "label cluster 'a' has label_in but no label_out");
+    EXPECT_EQ(find_label_source(g, "a").error().reason, "label cluster 'a' has label_in but no label_out");
 
     auto out_id = g.add_label(LabelKind::Out, "a", Point{});
-    EXPECT_EQ(find_label_source(g, "a").error, "label_in 'a' has no wired source");
+    EXPECT_EQ(find_label_source(g, "a").error().reason, "label_in 'a' has no wired source");
 
-    g.add_link(PinRef{ src_id, "out" }, PinRef{ in_id, piper::label_pin_name }, "float");
+    EXPECT_TRUE(g.add_link(PinRef{ src_id, "out" }, PinRef{ in_id, piper::label_pin_name }, "float"));
     auto const source = find_label_source(g, "a");
-    ASSERT_NE(source.upstream, nullptr);
-    EXPECT_EQ(source.upstream->from.node, src_id);
-    EXPECT_TRUE(source.error.empty());
+    ASSERT_TRUE(source);
+    EXPECT_EQ((*source)->from.node, src_id);
 
     auto chained = g.add_label(LabelKind::In, "b", Point{});
     g.add_label(LabelKind::Out, "b", Point{});
-    g.add_link(PinRef{ out_id, piper::label_pin_name }, PinRef{ chained, piper::label_pin_name }, "float");
-    EXPECT_EQ(find_label_source(g, "b").error, "label cluster 'b' is fed by another label");
+    EXPECT_TRUE(g.add_link(PinRef{ out_id, piper::label_pin_name }, PinRef{ chained, piper::label_pin_name }, "float"));
+    EXPECT_EQ(find_label_source(g, "b").error().reason, "label cluster 'b' is fed by another label");
 
     auto second = g.add_label(LabelKind::In, "a", Point{});
     auto const twice = find_label_source(g, "a");
-    EXPECT_EQ(twice.upstream, nullptr);
-    EXPECT_EQ(twice.labels, (std::vector<piper::NodeId>{ in_id, second }));
+    ASSERT_FALSE(twice);
+    EXPECT_EQ(twice.error().labels, (std::vector<piper::NodeId>{ in_id, second }));
 
-    EXPECT_FALSE(find_label_source(g, "").error.empty());
+    EXPECT_FALSE(find_label_source(g, "").error().reason.empty());
 }

@@ -2,14 +2,13 @@
 
 namespace piper::engine
 {
-    bool StepRegistry::add(std::string type, StepFactory factory)
+    std::error_code StepRegistry::add(std::string type, StepFactory factory)
     {
-        if (factories_.find(type) != factories_.end())
+        if (not factories_.try_emplace(std::move(type), std::move(factory)).second)
         {
-            return false;
+            return EngineError::DuplicateStep;
         }
-        factories_.emplace(std::move(type), std::move(factory));
-        return true;
+        return {};
     }
 
     StepFactory const* StepRegistry::find(std::string_view type) const

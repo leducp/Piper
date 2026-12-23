@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "piper/app/actions.h"
@@ -26,6 +27,8 @@
 
 namespace piper::studio
 {
+    struct Settings;
+
     enum class AlignMode { Left, Right, Top, Bottom, CenterH, CenterV };
 
     // Panels around the shared canvas: Edit (profiles, inspector), Run
@@ -52,7 +55,7 @@ namespace piper::studio
         // and does not fail the load; what describes the graph stays a
         // problem of the document until an edit resolves it.
         // The loaded graph appears as a new tab.
-        bool load_file(std::string const& path);
+        std::error_code load_file(std::string const& path);
 
         // Renders the current frame. Call between ImGui::NewFrame
         // and ImGui::Render. Returns false when the user has asked
@@ -140,14 +143,14 @@ namespace piper::studio
                          ImVec2 const& canvas_pos);
 
         // Writes the active document to `path` as V2 JSON. Updates the
-        // document's loaded_path on success. Returns false on I/O error.
-        bool save_to(Document& doc, std::string const& path);
+        // document's loaded_path on success.
+        std::error_code save_to(Document& doc, std::string const& path);
         // Saves to the document's path, asking for one when it has none.
-        // Returns false when cancelled or on I/O error.
-        bool save(Document& doc);
-        bool save_as(Document& doc);
+        // std::errc::operation_canceled when the user picks none.
+        std::error_code save(Document& doc);
+        std::error_code save_as(Document& doc);
         // Saves every dirty document; stops at the first one not saved, and shows it.
-        bool save_all();
+        std::error_code save_all();
         // Ask for a file, then load it.
         void open_file(Document const& doc);
         void load_node_types(Document const& doc);
@@ -240,6 +243,8 @@ namespace piper::studio
         // Recomputes what is observed on the canvas after the probes changed.
         void observe_probes(Document& doc);
         // Per pipeline file, in the studio settings (file_settings.cc).
+        // Writes the settings; a failure goes to the session log.
+        void store_settings(Settings const& settings);
         void save_probes(Document const& doc);
         void save_timing(Document const& doc);
         void restore_file_settings(Document& doc);

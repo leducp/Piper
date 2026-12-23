@@ -12,28 +12,24 @@ namespace piper::studio::scope
         return "external:" + std::string{ name };
     }
 
-    int Samples::channel(std::string_view id) const
+    result<std::size_t> index_of(std::vector<std::string> const& names, std::string_view name)
     {
-        for (std::size_t i = 0; i < ids.size(); ++i)
+        auto const it = std::ranges::find(names, name);
+        if (it == names.end())
         {
-            if (ids[i] == id)
-            {
-                return int(i);
-            }
+            return not_found();
         }
-        return -1;
+        return std::size_t(it - names.begin());
     }
 
-    int Samples::stage(std::string_view name) const
+    result<std::size_t> Samples::channel(std::string_view id) const
     {
-        for (std::size_t i = 0; i < stages.size(); ++i)
-        {
-            if (stages[i] == name)
-            {
-                return int(i);
-            }
-        }
-        return -1;
+        return index_of(ids, id);
+    }
+
+    result<std::size_t> Samples::stage(std::string_view name) const
+    {
+        return index_of(stages, name);
     }
 
     std::size_t Samples::lower_bound(double t) const
@@ -63,9 +59,9 @@ namespace piper::studio::scope
         return out;
     }
 
-    result<double> Samples::value_at(int channel, double t) const
+    result<double> Samples::value_at(std::size_t channel, double t) const
     {
-        if (channel < 0 or std::size_t(channel) >= values.size() or empty())
+        if (channel >= values.size() or empty())
         {
             return not_found();
         }
@@ -73,7 +69,7 @@ namespace piper::studio::scope
         {
             return not_found();
         }
-        double const v = values[std::size_t(channel)][upper_bound(t) - 1];
+        double const v = values[channel][upper_bound(t) - 1];
         if (std::isnan(v))
         {
             return not_found();
@@ -146,17 +142,16 @@ namespace piper::studio::scope
         return history_.ids.size() - 1;
     }
 
-    int Capture::remove_channel(std::string_view id)
+    result<std::size_t> Capture::remove_channel(std::string_view id)
     {
-        int const c = history_.channel(id);
-        if (c < 0)
+        result<std::size_t> const index = history_.channel(id);
+        if (index)
         {
-            return -1;
+            history_.ids.erase(history_.ids.begin() + std::ptrdiff_t(*index));
+            history_.values.erase(history_.values.begin() + std::ptrdiff_t(*index));
+            resolve_source();
         }
-        history_.ids.erase(history_.ids.begin() + c);
-        history_.values.erase(history_.values.begin() + c);
-        resolve_source();
-        return c;
+        return index;
     }
 
     void Capture::record(double time, uint64_t fired, std::span<double const> values)
@@ -222,12 +217,12 @@ namespace piper::studio::scope
 
     result<double> Capture::latest(std::string_view channel) const
     {
-        int const c = history_.channel(channel);
-        if (c < 0 or history_.empty())
+        result<std::size_t> const index = history_.channel(channel);
+        if (not index or history_.empty())
         {
             return not_found();
         }
-        double const v = history_.values[std::size_t(c)].back();
+        double const v = history_.values[*index].back();
         if (std::isnan(v))
         {
             return not_found();
@@ -297,7 +292,7 @@ namespace piper::studio::scope
         {
             return;
         }
-        if (source_index_ < 0)
+        if (not source_index_)
         {
             cancel_single("no trigger source to arm on");
             return;
@@ -388,7 +383,7 @@ namespace piper::studio::scope
 
     std::string Capture::source_blocker() const
     {
-        if (source_index_ >= 0)
+        if (source_index_)
         {
             return {};
         }
@@ -396,7 +391,7 @@ namespace piper::studio::scope
         {
             return "Nothing to trigger on: no channel shown and no stage";
         }
-        if (trigger_.source == Source::stage and history_.stage(trigger_.name) >= int(max_trigger_stages))
+        if (trigger_.source == Source::stage and history_.stage(trigger_.name))
         {
             return "Stage '" + trigger_.label + "' cannot trigger: only the first 64 stages can";
         }
@@ -496,19 +491,19 @@ namespace piper::studio::scope
 
     bool Capture::hit(std::size_t index)
     {
-        if (source_index_ < 0)
+        if (not source_index_)
         {
             return false;
         }
         if (trigger_.source == Source::stage)
         {
-            return ((history_.fired[index] >> unsigned(source_index_)) & 1u) != 0;
+            return ((history_.fired[index] >> *source_index_) & 1u) != 0;
         }
         if (index == 0)
         {
             return false;
         }
-        std::vector<double> const& v = history_.values[std::size_t(source_index_)];
+        std::vector<double> const& v = history_.values[*source_index_];
         double const a = v[index - 1];
         double const b = v[index];
         if (std::isnan(a) or std::isnan(b))
@@ -524,21 +519,19 @@ namespace piper::studio::scope
 
     void Capture::resolve_source()
     {
-        source_index_ = -1;
-        if (trigger_.name.empty())
-        {
-            return;
-        }
+        source_index_.reset();
         if (trigger_.source == Source::stage)
         {
-            int const s = history_.stage(trigger_.name);
-            if (s < int(max_trigger_stages))
+            result<std::size_t> const stage = history_.stage(trigger_.name);
+            if (stage and *stage < max_trigger_stages)
             {
-                source_index_ = s;
+                source_index_ = *stage;
             }
-            return;
         }
-        source_index_ = history_.channel(trigger_.name);
+        else if (result<std::size_t> const channel = history_.channel(trigger_.name))
+        {
+            source_index_ = *channel;
+        }
     }
 
     void Capture::trim()
@@ -686,14 +679,14 @@ namespace piper::studio::scope
         stopped_ = true;
     }
 
-    Extent extent(Samples const& data, int channel, double t0, double t1)
+    Extent extent(Samples const& data, std::size_t channel, double t0, double t1)
     {
         Extent e;
-        if (channel < 0 or std::size_t(channel) >= data.values.size())
+        if (channel >= data.values.size())
         {
             return e;
         }
-        std::vector<double> const& v = data.values[std::size_t(channel)];
+        std::vector<double> const& v = data.values[channel];
         std::size_t const i0 = data.lower_bound(t0);
         std::size_t const i1 = std::max(i0, data.upper_bound(t1));
         for (std::size_t i = i0; i < i1; ++i)
@@ -723,22 +716,22 @@ namespace piper::studio::scope
 
     void detach(Capture& capture, Readers& readers, std::string_view id)
     {
-        int const c = capture.remove_channel(id);
+        result<std::size_t> const index = capture.remove_channel(id);
         // Without an engine the capture keeps its channels but has no reader.
-        if (c >= 0 and std::size_t(c) < readers.size())
+        if (index and *index < readers.size())
         {
-            readers.erase(readers.begin() + c);
+            readers.erase(readers.begin() + std::ptrdiff_t(*index));
         }
     }
 
-    Measurements measure(Samples const& data, int channel, double t0, double t1)
+    Measurements measure(Samples const& data, std::size_t channel, double t0, double t1)
     {
         Measurements m;
-        if (channel < 0 or std::size_t(channel) >= data.values.size())
+        if (channel >= data.values.size())
         {
             return m;
         }
-        std::vector<double> const& v = data.values[std::size_t(channel)];
+        std::vector<double> const& v = data.values[channel];
         std::size_t const i0 = data.lower_bound(t0);
         std::size_t const i1 = std::max(i0, data.upper_bound(t1));
         double sum     = 0.0;
@@ -807,15 +800,15 @@ namespace piper::studio::scope
         return m;
     }
 
-    std::vector<Column> envelope(Samples const& data, int channel, Segment const& segment,
+    std::vector<Column> envelope(Samples const& data, std::size_t channel, Segment const& segment,
                                  double span, int columns)
     {
         std::vector<Column> out(std::size_t(std::max(columns, 0)));
-        if (channel < 0 or std::size_t(channel) >= data.values.size() or columns <= 0 or not (span > 0.0))
+        if (channel >= data.values.size() or columns <= 0 or not (span > 0.0))
         {
             return out;
         }
-        std::vector<double> const& v = data.values[std::size_t(channel)];
+        std::vector<double> const& v = data.values[channel];
         std::size_t const end = data.upper_bound(segment.to);
         std::size_t i = data.lower_bound(segment.from);
         int const from = int((segment.from - segment.origin) / span * double(columns));

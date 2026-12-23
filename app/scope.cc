@@ -148,7 +148,12 @@ namespace piper::studio::scope
     {
         for (auto& c : scope.channels)
         {
-            Extent const e = extent(data, data.channel(c.signal.id), t0, t1);
+            result<std::size_t> const index = data.channel(c.signal.id);
+            if (not index)
+            {
+                continue;
+            }
+            Extent const e = extent(data, *index, t0, t1);
             if (e.count >= 2)
             {
                 c.scale      = fit(e.min, e.max);
@@ -175,11 +180,12 @@ namespace piper::studio::scope
         double const newest = data.time.back();
         for (auto const& c : scope.channels)
         {
-            if (not c.on)
+            result<std::size_t> const index = data.channel(c.signal.id);
+            if (not c.on or not index)
             {
                 continue;
             }
-            Measurements const m = measure(data, data.channel(c.signal.id), newest - 4.0, newest);
+            Measurements const m = measure(data, *index, newest - 4.0, newest);
             if (m.frequency)
             {
                 capture.set_timebase(fit_timebase(m.frequency, capture.timebase()));
@@ -218,8 +224,12 @@ namespace piper::studio::scope
     {
         if (refresh(c.measured, shown, 0))
         {
-            auto const [t0, t1] = shown.range();
-            c.measurements = measure(*shown.data, shown.data->channel(c.signal.id), t0, t1);
+            c.measurements = {};
+            if (result<std::size_t> const index = shown.data->channel(c.signal.id))
+            {
+                auto const [t0, t1] = shown.range();
+                c.measurements = measure(*shown.data, *index, t0, t1);
+            }
         }
         Measurements const& m = c.measurements;
         std::array<result<double>, 6> values;

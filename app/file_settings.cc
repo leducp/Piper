@@ -42,7 +42,7 @@ namespace piper::studio
         Settings s;
         s.probes.emplace();
         (*s.probes)[settings_file_key(doc.loaded_path)][doc.pipeline_name] = std::move(pins);
-        save_settings(s);
+        store_settings(s);
     }
 
     void MainWindow::save_timing(Document const& doc)
@@ -60,7 +60,7 @@ namespace piper::studio
         Settings s;
         s.timing.emplace();
         (*s.timing)[settings_file_key(doc.loaded_path)][doc.pipeline_name] = std::move(timing);
-        save_settings(s);
+        store_settings(s);
     }
 
     void MainWindow::restore_file_settings(Document& doc)
@@ -73,7 +73,7 @@ namespace piper::studio
             for (std::string const& text : *pins)
             {
                 result<Probe> const probe = probe_from_text(text);
-                if (not probe.has_value() or not doc.probes.add(doc.graph, *probe))
+                if (not probe.has_value() or doc.probes.add(doc.graph, *probe))
                 {
                     log(Diagnostic::Severity::Info, "Dropped a saved probe that no longer matches an output: " + text);
                 }

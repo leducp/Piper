@@ -22,6 +22,15 @@ namespace piper
                 case GraphError::InvalidModeList:  { return "a mode list must be non-empty, without empty names, \"disable\" or duplicates"; }
                 case GraphError::UnknownProfile:   { return "unknown profile"; }
                 case GraphError::DefaultProfile:   { return "the default profile cannot be removed"; }
+                case GraphError::UnknownLink:      { return "unknown link"; }
+                case GraphError::UnknownStage:     { return "unknown stage"; }
+                case GraphError::UnknownAnnotation: { return "unknown annotation"; }
+                case GraphError::UnknownLabel:     { return "unknown label"; }
+                case GraphError::InvalidId:        { return "id 0 is reserved"; }
+                case GraphError::DuplicateId:      { return "the graph already uses this id"; }
+                case GraphError::DuplicateStage:   { return "the graph already has a stage of that name"; }
+                case GraphError::DuplicateProfile: { return "the graph already has a profile of that name"; }
+                case GraphError::DuplicateType:    { return "a node type of that name is already registered"; }
             }
             return "unknown graph error";
         }
@@ -34,15 +43,24 @@ namespace piper
                 case GraphError::UnknownAttribute:
                 case GraphError::UnknownMode:
                 case GraphError::UnknownProfile:
+                case GraphError::UnknownLink:
+                case GraphError::UnknownStage:
+                case GraphError::UnknownAnnotation:
+                case GraphError::UnknownLabel:
                 {
                     return std::errc::no_such_file_or_directory;
                 }
                 case GraphError::InvalidModeName:
                 case GraphError::InvalidModeList:
+                case GraphError::InvalidId:
                 {
                     return std::errc::invalid_argument;
                 }
                 case GraphError::DuplicateMode:
+                case GraphError::DuplicateId:
+                case GraphError::DuplicateStage:
+                case GraphError::DuplicateProfile:
+                case GraphError::DuplicateType:
                 {
                     return std::errc::file_exists;
                 }

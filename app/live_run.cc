@@ -298,7 +298,7 @@ namespace piper::studio
         canvas::PinId const dragged = doc.editor.dragged_output();
         if (dragged != canvas::invalid_pin_id and ImGui::IsMouseHoveringRect(scope_drop_min_, scope_drop_max_, false))
         {
-            ProbeTarget const target = probe_at(doc.graph, doc.adapter.pin_id_to_ref(dragged));
+            ProbeTarget const target = probe_at(doc.graph, doc.adapter.pin_id_to_ref(dragged).value_or(PinRef{}));
             std::string text = "Cannot probe: " + target.blocker;
             ui::ToneColours const* tone = &ui::tone_colours(ui::Tone::idle);
             if (target.blocker.empty())

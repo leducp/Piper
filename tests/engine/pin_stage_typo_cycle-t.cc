@@ -53,11 +53,11 @@ TEST(PinStageTypoCycle, TypoedPinStageBreaksCycleButFailsBuild)
     g.set_attr_value(a_id, "cutoff", "10.0");
     g.set_attr_value(b_id, "cutoff", "10.0");
 
-    g.add_link(PinRef{ a_id, "out" }, PinRef{ b_id, "in" }, "float");
-    g.add_link(PinRef{ b_id, "out" }, PinRef{ a_id, "in" }, "float");
+    EXPECT_TRUE(g.add_link(PinRef{ a_id, "out" }, PinRef{ b_id, "in" }, "float"));
+    EXPECT_TRUE(g.add_link(PinRef{ b_id, "out" }, PinRef{ a_id, "in" }, "float"));
 
     // Typo on the back-link's producer pin: "cntrol" is not a declared stage.
-    ASSERT_TRUE(g.set_attr_stages(b_id, "out",
+    ASSERT_FALSE(g.set_attr_stages(b_id, "out",
                                   std::vector<std::string>{ "cntrol" }));
 
     StepRegistry sr;
@@ -88,10 +88,10 @@ TEST(PinStageTypoCycle, StageRemovedUnderStagedPinFailsBuild)
     g.set_attr_value(a_id, "cutoff", "10.0");
     g.set_attr_value(b_id, "cutoff", "10.0");
 
-    g.add_link(PinRef{ a_id, "out" }, PinRef{ b_id, "in" }, "float");
-    g.add_link(PinRef{ b_id, "out" }, PinRef{ a_id, "in" }, "float");
+    EXPECT_TRUE(g.add_link(PinRef{ a_id, "out" }, PinRef{ b_id, "in" }, "float"));
+    EXPECT_TRUE(g.add_link(PinRef{ b_id, "out" }, PinRef{ a_id, "in" }, "float"));
 
-    ASSERT_TRUE(g.set_attr_stages(b_id, "out",
+    ASSERT_FALSE(g.set_attr_stages(b_id, "out",
                                   std::vector<std::string>{ "extra" }));
     g.remove_stage("extra");
 
@@ -124,8 +124,8 @@ TEST(PinStageTypoCycle, TypoedHomeStageThroughDefaultPinFailsBuild)
     g.set_attr_value(a_id, "cutoff", "10.0");
     g.set_attr_value(b_id, "cutoff", "10.0");
 
-    g.add_link(PinRef{ a_id, "out" }, PinRef{ b_id, "in" }, "float");
-    g.add_link(PinRef{ b_id, "out" }, PinRef{ a_id, "in" }, "float");
+    EXPECT_TRUE(g.add_link(PinRef{ a_id, "out" }, PinRef{ b_id, "in" }, "float"));
+    EXPECT_TRUE(g.add_link(PinRef{ b_id, "out" }, PinRef{ a_id, "in" }, "float"));
 
     StepRegistry sr;
     piper::engine::register_builtin_steps(sr);
@@ -153,8 +153,8 @@ TEST(PinStageTypoCycle, CorrectStageNamesStillDetectCycle)
     g.set_attr_value(a_id, "cutoff", "10.0");
     g.set_attr_value(b_id, "cutoff", "10.0");
 
-    g.add_link(PinRef{ a_id, "out" }, PinRef{ b_id, "in" }, "float");
-    g.add_link(PinRef{ b_id, "out" }, PinRef{ a_id, "in" }, "float");
+    EXPECT_TRUE(g.add_link(PinRef{ a_id, "out" }, PinRef{ b_id, "in" }, "float"));
+    EXPECT_TRUE(g.add_link(PinRef{ b_id, "out" }, PinRef{ a_id, "in" }, "float"));
 
     StepRegistry sr;
     piper::engine::register_builtin_steps(sr);

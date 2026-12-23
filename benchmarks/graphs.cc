@@ -23,7 +23,7 @@ namespace piper_bench
 
     void set_value(Graph& g, NodeId id, std::string const& attr, std::string const& value)
     {
-        if (not g.set_attr_value(id, attr, value))
+        if (g.set_attr_value(id, attr, value))
         {
             fail("cannot set " + attr);
         }
@@ -39,7 +39,7 @@ namespace piper_bench
 
     void link(Graph& g, NodeId from, std::string const& out, NodeId to, std::string const& in)
     {
-        if (g.add_link(PinRef{ from, out }, PinRef{ to, in }, "double") == piper::invalid_link_id)
+        if (not g.add_link(PinRef{ from, out }, PinRef{ to, in }, "double"))
         {
             fail("cannot link " + out + " -> " + in);
         }

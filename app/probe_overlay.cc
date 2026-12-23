@@ -75,9 +75,13 @@ namespace piper::studio
             {
                 continue;
             }
-            canvas::PinId const pin = doc.adapter.ref_to_pin_id(PinRef{ entry->probe.node, entry->probe.pin });
-            clips.push_back(Clip{ i, entry, pin });
-            spots_by_pin[pin.v];
+            auto const pin = doc.adapter.ref_to_pin_id(PinRef{ entry->probe.node, entry->probe.pin });
+            if (not pin)
+            {
+                continue;
+            }
+            clips.push_back(Clip{ i, entry, *pin });
+            spots_by_pin[pin->v];
         }
         for (canvas::Link const& link : links)
         {
@@ -135,7 +139,7 @@ namespace piper::studio
         {
             return result;
         }
-        ProbeTarget const target = probe_at(doc.graph, doc.adapter.pin_id_to_ref(link->from));
+        ProbeTarget const target = probe_at(doc.graph, doc.adapter.pin_id_to_ref(link->from).value_or(PinRef{}));
         result.hovered = true;
         if (auto const curve = doc.editor.link_curve(*link))
         {
@@ -153,14 +157,14 @@ namespace piper::studio
         }
         if (blocker.empty() and doc.engine_running and doc.engine != nullptr)
         {
-            ProbeReader const reader = probe_reader(*doc.engine, doc.graph, *target.probe);
-            if (reader.read)
+            auto const read = probe_reader(*doc.engine, doc.graph, *target.probe);
+            if (read)
             {
-                value_line += " = " + probe_value_text(reader.read());
+                value_line += " = " + probe_value_text((*read)());
             }
             else
             {
-                value_line += ": " + reader.error;
+                value_line += ": " + read.error();
             }
         }
         else if (blocker.empty())

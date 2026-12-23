@@ -131,8 +131,8 @@ TEST(EngineSharedStep, OneLiveInstanceServesTwoEngines)
     control.add_stage(piper::Stage{ "write",   0xFFFFFFFFu });
     auto src_id  = control.add_node(source_meta(), "source", "control", Point{ 0.f, 0.f });
     auto dev_a   = control.add_node(device_meta(), "device", "read",    Point{ 1.f, 0.f });
-    ASSERT_TRUE(control.set_attr_stages(dev_a, "command", { "write" }));
-    control.add_link(PinRef{ src_id, "out" }, PinRef{ dev_a, "command" }, "double");
+    ASSERT_FALSE(control.set_attr_stages(dev_a, "command", { "write" }));
+    EXPECT_TRUE(control.add_link(PinRef{ src_id, "out" }, PinRef{ dev_a, "command" }, "double"));
 
     // Monitor pipeline: device.measured[read] -> sink(control).
     Graph monitor;
@@ -140,7 +140,7 @@ TEST(EngineSharedStep, OneLiveInstanceServesTwoEngines)
     monitor.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
     auto dev_b  = monitor.add_node(device_meta(), "device", "read",    Point{ 0.f, 1.f });
     auto snk_id = monitor.add_node(sink_meta(),   "sink",   "control", Point{ 1.f, 1.f });
-    monitor.add_link(PinRef{ dev_b, "measured" }, PinRef{ snk_id, "in" }, "double");
+    EXPECT_TRUE(monitor.add_link(PinRef{ dev_b, "measured" }, PinRef{ snk_id, "in" }, "double"));
 
     Engine control_engine;
     auto res_a = control_engine.build(control, sr);
