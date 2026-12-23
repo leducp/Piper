@@ -291,9 +291,9 @@ namespace piper::studio
             menu_title += ")";
             if (ImGui::BeginMenu(menu_title.c_str()))
             {
-                if (auto picked = draw_mode_items(*node, registry_, current_mode))
+                if (draw_mode_items(*node, registry_, current_mode))
                 {
-                    doc.edit(std::make_unique<SetNodeModeCommand>(doc.active_profile, node->id, *picked));
+                    doc.edit(std::make_unique<SetNodeModeCommand>(doc.active_profile, node->id, current_mode));
                 }
                 ImGui::EndMenu();
             }

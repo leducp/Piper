@@ -1,6 +1,5 @@
 #include <algorithm>
 #include <cmath>
-#include <optional>
 #include <span>
 
 #include <imgui.h>
@@ -41,23 +40,27 @@ namespace piper::canvas
         return r_canvas;
     }
 
-    std::optional<ImVec2> Editor::pin_screen_pos(PinId id) const
+    result<ImVec2> Editor::pin_screen_pos(PinId id) const
     {
         auto const it = pin_index_.find(id);
         if (it == pin_index_.end())
         {
-            return std::nullopt;
+            return std::unexpected(std::make_error_code(std::errc::no_such_file_or_directory));
         }
         return transform_.to_screen(it->second.center, last_origin_);
     }
 
-    std::optional<BezierPoints> Editor::link_curve(Link const& link) const
+    result<BezierPoints> Editor::link_curve(Link const& link) const
     {
-        std::optional<ImVec2> const a = pin_screen_pos(link.from);
-        std::optional<ImVec2> const b = pin_screen_pos(link.to);
-        if (not a.has_value() or not b.has_value())
+        result<ImVec2> const a = pin_screen_pos(link.from);
+        if (not a.has_value())
         {
-            return std::nullopt;
+            return std::unexpected(a.error());
+        }
+        result<ImVec2> const b = pin_screen_pos(link.to);
+        if (not b.has_value())
+        {
+            return std::unexpected(b.error());
         }
         return link_bezier(*a, *b, style_.link_bezier_strength * transform_.zoom);
     }
@@ -87,7 +90,7 @@ namespace piper::canvas
         constexpr int n_samples = 24;
         for (auto const& link : source_.links())
         {
-            std::optional<BezierPoints> const bez = link_curve(link);
+            result<BezierPoints> const bez = link_curve(link);
             if (not bez.has_value())
             {
                 continue;

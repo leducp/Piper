@@ -86,7 +86,7 @@ namespace piper::studio
             {
                 continue;
             }
-            if (std::optional<canvas::BezierPoints> const curve = doc.editor.link_curve(link))
+            if (auto const curve = doc.editor.link_curve(link))
             {
                 it->second.push_back(canvas::bezier_at(*curve, 0.5f));
             }
@@ -97,7 +97,7 @@ namespace piper::studio
             std::vector<ImVec2>& spots = spots_by_pin[clip.pin.v];
             if (spots.empty())
             {
-                if (std::optional<ImVec2> const at = doc.editor.pin_screen_pos(clip.pin))
+                if (auto const at = doc.editor.pin_screen_pos(clip.pin))
                 {
                     spots.push_back(ImVec2{ at->x + ImGui::GetTextLineHeight(), at->y });
                 }
@@ -137,7 +137,7 @@ namespace piper::studio
         }
         ProbeTarget const target = probe_at(doc.graph, doc.adapter.pin_id_to_ref(link->from));
         result.hovered = true;
-        if (std::optional<canvas::BezierPoints> const curve = doc.editor.link_curve(*link))
+        if (auto const curve = doc.editor.link_curve(*link))
         {
             dl->AddBezierCubic(curve->a, curve->c1, curve->c2, curve->b, ui::palette().ink,
                                ui::scaled(1.5f) * std::max(doc.editor.zoom(), 1.0f));

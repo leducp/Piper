@@ -2,7 +2,6 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
-#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -332,7 +331,7 @@ namespace piper::studio
         if (doc.engine_running)
         {
             double const tick_s = std::chrono::duration<double>(doc.live_timeline.tick_period()).count();
-            std::optional<double> const measured = doc.live_timeline.lagging_hz();
+            result<double> const measured = doc.live_timeline.lagging_hz();
             char running[128];
             std::snprintf(running, sizeof(running), "running - %.4g Hz base tick - %llu ticks",
                           1.0 / tick_s, static_cast<unsigned long long>(doc.live_timeline.ticks()));

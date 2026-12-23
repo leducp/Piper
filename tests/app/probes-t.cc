@@ -112,10 +112,10 @@ namespace piper_app_test
         Probe const probe{ NodeId{ 42 }, "out" };
         EXPECT_EQ(piper::studio::probe_text(probe), "42:out");
         EXPECT_EQ(piper::studio::probe_from_text("42:out"), probe);
-        EXPECT_FALSE(piper::studio::probe_from_text("42").has_value());
-        EXPECT_FALSE(piper::studio::probe_from_text(":out").has_value());
-        EXPECT_FALSE(piper::studio::probe_from_text("x2:out").has_value());
-        EXPECT_FALSE(piper::studio::probe_from_text("42:").has_value());
+        EXPECT_EQ(piper::studio::probe_from_text("42").error(), std::errc::invalid_argument);
+        EXPECT_EQ(piper::studio::probe_from_text(":out").error(), std::errc::invalid_argument);
+        EXPECT_EQ(piper::studio::probe_from_text("x2:out").error(), std::errc::invalid_argument);
+        EXPECT_EQ(piper::studio::probe_from_text("42:").error(), std::errc::invalid_argument);
     }
 
     TEST(Probes, FollowsLabelsToTheirSource)

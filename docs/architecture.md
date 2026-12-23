@@ -264,7 +264,9 @@ The host switches the whole pipeline with
 `Engine::set_profile("name")`, which returns
 `EngineError::UnknownProfile` and keeps the current profile for a name
 the graph does not have. Graph edits that can fail return a
-`std::error_code` (`GraphError`) naming the reason. `build()` applies the
+`std::error_code` (`GraphError`) naming the reason. Both kinds compare
+equal to the matching `std::errc`, e.g. an unknown name to
+`std::errc::no_such_file_or_directory`. `build()` applies the
 graph's default profile and fails with `InvalidProfile` when the default
 profile is missing or a node has no mode in some profile, so a built
 engine always runs in a real profile with a mode for every step.

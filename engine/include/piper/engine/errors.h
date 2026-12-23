@@ -11,6 +11,7 @@ namespace piper::engine
         UnknownProfile = 1,
     };
 
+    // Codes compare equal to the std::errc of the same meaning.
     std::error_category const& engine_category();
     std::error_code make_error_code(EngineError e);
 }

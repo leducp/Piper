@@ -104,8 +104,8 @@ namespace piper::studio
         return fix;
     }
 
-    std::optional<Diagnostic> check_timestep(Node const& node, Graph const& graph, std::string const& profile,
-                                             LiveTimeline const& timeline)
+    void check_timestep(Node const& node, Graph const& graph, std::string const& profile,
+                        LiveTimeline const& timeline, std::vector<Diagnostic>& problems)
     {
         Attribute const* dt    = node.find_attr("dt");
         Attribute const* dt_in = node.find_attr("dt_in");
@@ -113,7 +113,7 @@ namespace piper::studio
         if (dt == nullptr or dt->role != AttributeSpec::Role::Member or dt_in == nullptr
             or dt_in->role != AttributeSpec::Role::Input or modes == nullptr)
         {
-            return std::nullopt;
+            return;
         }
         std::string const mode   = mode_in(*modes, node.id);
         double const      period = run_period(graph, node, timeline);
@@ -121,14 +121,14 @@ namespace piper::studio
                                 != graph.links().end();
         if (wired or mode == "disable" or period == 0.0)
         {
-            return std::nullopt;
+            return;
         }
         std::string const text = member_in(*dt, mode);
         char* end = nullptr;
         double const value = std::strtod(text.c_str(), &end);
         if (end == text.c_str() or std::abs(value - period) <= 1.0e-3 * period)
         {
-            return std::nullopt;
+            return;
         }
         char numbers[96];
         std::snprintf(numbers, sizeof(numbers), "every %.4g ms but its dt is %.4g ms", period * 1000.0, value * 1000.0);
@@ -138,7 +138,7 @@ namespace piper::studio
         d.node_id   = node.id;
         d.attr_name = "dt";
         d.profile   = profile;
-        return d;
+        problems.push_back(std::move(d));
     }
 
     ProblemFix fix_timestep(Node const& node, Attribute const& dt, Graph const& graph, std::string const& profile,

@@ -60,7 +60,7 @@ class PiperRecipe(ConanFile):
 
     def validate(self):
         if self.settings.compiler.get_safe("cppstd"):
-            check_min_cppstd(self, 20)
+            check_min_cppstd(self, 23)
 
     def requirements(self):
         self.requires("nlohmann_json/3.11.3")

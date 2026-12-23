@@ -61,7 +61,7 @@ namespace piper::studio
         return nodes;
     }
 
-    std::optional<canvas::Aabb> minimap_rect(Document const& doc)
+    result<canvas::Aabb> minimap_rect(Document const& doc)
     {
         ImVec2 const size{ ui::scaled(200.0f), ui::scaled(130.0f) };
         float  const margin = ui::scaled(12.0f);
@@ -69,7 +69,7 @@ namespace piper::studio
         if (doc.adapter.nodes().empty() or vp.zoom <= 0.0f
             or vp.size_screen.x < size.x + 2.0f * margin or vp.size_screen.y < size.y + 2.0f * margin)
         {
-            return std::nullopt;
+            return not_found();
         }
         ImVec2 const max{ vp.origin_screen.x + vp.size_screen.x - margin,
                           vp.origin_screen.y + vp.size_screen.y - margin };
@@ -80,7 +80,7 @@ namespace piper::studio
     {
         auto const nodes = doc.adapter.nodes();
         auto const vp    = doc.editor.viewport();
-        std::optional<canvas::Aabb> const rect = minimap_rect(doc);
+        result<canvas::Aabb> const rect = minimap_rect(doc);
         if (not rect.has_value())
         {
             return false;
@@ -189,7 +189,7 @@ namespace piper::studio
             {
                 Node const* n = node->second;
                 colour = palette.dim;
-                std::optional<rgba> const home = stage_colour(doc.graph, n->stage);
+                result<rgba> const home = stage_colour(doc.graph, n->stage);
                 if (home.has_value())
                 {
                     colour = to_imu32(*home);

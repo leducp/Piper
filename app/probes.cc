@@ -62,18 +62,18 @@ namespace piper::studio
         return "probe:" + probe_text(probe);
     }
 
-    std::optional<Probe> probe_from_text(std::string_view text)
+    result<Probe> probe_from_text(std::string_view text)
     {
         std::size_t const colon = text.find(':');
         if (colon == std::string_view::npos or colon == 0 or colon + 1 == text.size())
         {
-            return std::nullopt;
+            return std::unexpected(std::make_error_code(std::errc::invalid_argument));
         }
         NodeId node = 0;
         auto const [end, ec] = std::from_chars(text.data(), text.data() + colon, node);
         if (ec != std::errc{} or end != text.data() + colon)
         {
-            return std::nullopt;
+            return std::unexpected(std::make_error_code(std::errc::invalid_argument));
         }
         return Probe{ node, std::string{ text.substr(colon + 1) } };
     }

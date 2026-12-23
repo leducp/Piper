@@ -75,7 +75,7 @@ TEST(RateView, WireTakesTheConsumerStage)
     EXPECT_EQ(wire_stage(f.g, f.link(f.feedback), ""), "control");
     ASSERT_TRUE(stage_colour(f.g, "plant").has_value());
     EXPECT_EQ(*stage_colour(f.g, "plant"), rgba::from_components(0xF0, 0x80, 0x20, 0xFF));
-    EXPECT_FALSE(stage_colour(f.g, "nowhere").has_value());
+    EXPECT_EQ(stage_colour(f.g, "nowhere").error(), std::errc::no_such_file_or_directory);
 }
 
 TEST(RateView, OnlyALaterProducerStageReadsThePreviousTick)

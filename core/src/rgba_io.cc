@@ -6,11 +6,11 @@
 
 namespace piper
 {
-    std::optional<rgba> parse_rgba(std::string_view s)
+    result<rgba> parse_rgba(std::string_view s)
     {
         if (s.size() != 9 or s[0] != '#')
         {
-            return std::nullopt;
+            return std::unexpected(std::make_error_code(std::errc::invalid_argument));
         }
         uint32_t v = 0;
         for (std::size_t i = 1; i < s.size(); ++i)
@@ -31,7 +31,7 @@ namespace piper
             }
             else
             {
-                return std::nullopt;
+                return std::unexpected(std::make_error_code(std::errc::invalid_argument));
             }
             v = (v << 4) | d;
         }

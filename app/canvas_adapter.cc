@@ -81,7 +81,7 @@ namespace piper::studio
     {
         if (colour_by == ColourBy::rate)
         {
-            std::optional<rgba> const c = stage_colour(graph, pin_stage(node, attr, displayed));
+            result<rgba> const c = stage_colour(graph, pin_stage(node, attr, displayed));
             if (c.has_value())
             {
                 return *c;
@@ -95,7 +95,7 @@ namespace piper::studio
     {
         if (colour_by == ColourBy::rate)
         {
-            std::optional<rgba> const c = stage_colour(graph, wire_stage(graph, link, displayed));
+            result<rgba> const c = stage_colour(graph, wire_stage(graph, link, displayed));
             if (c.has_value())
             {
                 return *c;

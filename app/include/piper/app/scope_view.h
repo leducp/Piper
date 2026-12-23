@@ -1,7 +1,6 @@
 #ifndef PIPER_APP_SCOPE_VIEW_H
 #define PIPER_APP_SCOPE_VIEW_H
 
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -13,7 +12,7 @@ namespace piper::studio::scope
 {
     std::string format_seconds(double seconds);
     // A dash when there is no value.
-    std::string format_reading(std::optional<double> value);
+    std::string format_reading(result<double> const& value);
 
     // nullptr when there is no channel.
     Channel* selected_channel(Scope& scope);

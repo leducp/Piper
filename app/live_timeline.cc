@@ -86,6 +86,15 @@ namespace piper::studio
         lagging_hz_.reset();
     }
 
+    result<double> LiveTimeline::lagging_hz() const
+    {
+        if (not lagging_hz_)
+        {
+            return not_found();
+        }
+        return *lagging_hz_;
+    }
+
     void LiveTimeline::set_paused(bool paused, nanoseconds wall)
     {
         paused_ = paused;

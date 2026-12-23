@@ -3,7 +3,6 @@
 #include <cmath>
 #include <fstream>
 #include <initializer_list>
-#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -271,11 +270,12 @@ namespace piper
                 for (std::size_t i = 0; i < channels_it->size(); ++i)
                 {
                     json const& value = (*channels_it)[i];
-                    std::optional<rgba> parsed;
+                    std::string text;
                     if (value.is_string())
                     {
-                        parsed = parse_rgba(value.get<std::string>());
+                        text = value.get<std::string>();
                     }
+                    auto const parsed = parse_rgba(text);
                     if (not parsed.has_value())
                     {
                         diags.push_back(schema_error("malformed color in 'ui.channels' at " + std::to_string(i)));

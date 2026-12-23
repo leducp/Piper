@@ -13,7 +13,7 @@ Use the [native Linux build from the introduction](index.md#build-the-piper-edit
 From the repository root, compile the demo and run it in `build/`.
 
 ```bash
-c++ -std=c++20 -Icore/include -Iengine/include docs/assets/gain_demo.cc \
+c++ -std=c++23 -Icore/include -Iengine/include docs/assets/gain_demo.cc \
     build/engine/libpiper_engine.a build/core/libpiper_core.a -o build/gain_demo
 (cd build && ./gain_demo)
 ```

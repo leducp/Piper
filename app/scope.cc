@@ -1,8 +1,8 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
-#include <optional>
 #include <stdint.h>
 #include <string>
 #include <utility>
@@ -107,7 +107,7 @@ namespace piper::studio::scope
         return buf;
     }
 
-    std::string format_reading(std::optional<double> value)
+    std::string format_reading(result<double> const& value)
     {
         if (not value)
         {
@@ -222,7 +222,8 @@ namespace piper::studio::scope
             c.measurements = measure(*shown.data, shown.data->channel(c.signal.id), t0, t1);
         }
         Measurements const& m = c.measurements;
-        std::optional<double> values[6];
+        std::array<result<double>, 6> values;
+        values.fill(not_found());
         if (m.count > 0)
         {
             values[0] = m.min;
@@ -231,13 +232,16 @@ namespace piper::studio::scope
             values[3] = m.mean;
             values[4] = m.rms;
         }
-        values[5] = m.frequency;
+        if (m.frequency)
+        {
+            values[5] = *m.frequency;
+        }
         char const* const names[6] = { "min", "max", "pk-pk", "mean", "RMS", "freq" };
         if (not ImGui::BeginTable("##measurements", 4, ImGuiTableFlags_SizingStretchProp))
         {
             return;
         }
-        for (int i = 0; i < 6; ++i)
+        for (std::size_t i = 0; i < values.size(); ++i)
         {
             ImGui::TableNextColumn();
             ui::muted(names[i]);

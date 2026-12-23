@@ -3,7 +3,6 @@
 
 #include <functional>
 #include <memory>
-#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -30,10 +29,10 @@ namespace piper::studio
     ProblemFix fix_for(Diagnostic const& problem, Graph const& graph, NodeRegistry const& reg,
                        LiveTimeline const& timeline);
 
-    // Compares the `dt` of a node with no `dt_in` wire, in its mode of `profile`,
-    // with the period it runs at.
-    std::optional<Diagnostic> check_timestep(Node const& node, Graph const& graph, std::string const& profile,
-                                             LiveTimeline const& timeline);
+    // Adds a problem when the `dt` of a node with no `dt_in` wire, in its mode of
+    // `profile`, is not the period it runs at.
+    void check_timestep(Node const& node, Graph const& graph, std::string const& profile,
+                        LiveTimeline const& timeline, std::vector<Diagnostic>& problems);
 
     // Problems sorted by severity, worst first, then by node.
     class ProblemList

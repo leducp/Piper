@@ -108,7 +108,7 @@ namespace piper::studio
         ImVec2 const mouse = ImGui::GetMousePos();
         for (StagedPin const& staged : doc.adapter.staged_pins())
         {
-            std::optional<ImVec2> const centre = doc.editor.pin_screen_pos(staged.pin);
+            auto const centre = doc.editor.pin_screen_pos(staged.pin);
             if (not centre.has_value())
             {
                 continue;
@@ -176,7 +176,7 @@ namespace piper::studio
             {
                 continue;
             }
-            std::optional<canvas::BezierPoints> const bez = doc.editor.link_curve(link);
+            auto const bez = doc.editor.link_curve(link);
             if (not bez.has_value() or std::hypot(bez->b.x - bez->a.x, bez->b.y - bez->a.y) < 1.6f * tag.x)
             {
                 continue;

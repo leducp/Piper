@@ -4,7 +4,6 @@
 #include <cstddef>
 #include <cstdio>
 #include <limits>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -301,9 +300,9 @@ namespace piper::studio::scope
         return {};
     }
 
-    void draw_pair(Channel const& c, std::optional<double> a, std::optional<double> b)
+    void draw_pair(Channel const& c, result<double> const& a, result<double> const& b)
     {
-        std::optional<double> delta;
+        result<double> delta = not_found();
         if (a and b)
         {
             delta = *b - *a;
@@ -326,9 +325,9 @@ namespace piper::studio::scope
         if (scope.cursors == Cursors::time)
         {
             char buf[96];
-            std::optional<double> const dt = shown.interval(scope.time_cursors[0], scope.time_cursors[1]);
-            std::string dt_text = format_reading(std::nullopt);
-            std::optional<double> rate;
+            result<double> const dt = shown.interval(scope.time_cursors[0], scope.time_cursors[1]);
+            std::string dt_text = format_reading(dt);
+            result<double> rate = not_found();
             if (dt)
             {
                 dt_text = format_seconds(*dt);
@@ -344,17 +343,12 @@ namespace piper::studio::scope
             {
                 return;
             }
-            std::optional<double> at[2];
-            for (std::size_t k = 0; k < 2; ++k)
+            auto const value_under = [&](double cursor)
             {
-                std::optional<double> const t = shown.time_at(scope.time_cursors[k]);
-                if (t)
-                {
-                    at[k] = shown.data->value_at(index, *t);
-                }
-            }
+                return shown.time_at(cursor).and_then([&](double t) { return shown.data->value_at(index, t); });
+            };
             ImGui::SameLine(0.0f, ui::scaled(18.0f));
-            draw_pair(*channel, at[0], at[1]);
+            draw_pair(*channel, value_under(scope.time_cursors[0]), value_under(scope.time_cursors[1]));
             return;
         }
         if (scope.cursors == Cursors::level and channel != nullptr)

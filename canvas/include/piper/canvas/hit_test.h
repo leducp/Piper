@@ -2,7 +2,6 @@
 #define PIPER_CANVAS_HIT_TEST_H
 
 #include <cstddef>
-#include <optional>
 #include <span>
 #include <vector>
 
@@ -12,17 +11,19 @@
 #include "piper/canvas/cull.h"
 #include "piper/canvas/graph.h"
 #include "piper/canvas/ids.h"
+#include "piper/canvas/result.h"
 
 namespace piper::canvas
 {
-    // All hit_test inputs are canvas-space.
+    // All hit_test inputs are canvas-space. A miss is
+    // std::errc::no_such_file_or_directory.
 
     // Returns the topmost node whose AABB contains `point`. Topmost =
     // last in `nodes` (later entries are drawn on top), so iteration
     // is reversed.
-    std::optional<NodeId> hit_test_node(std::span<Node const>  nodes,
-                                        ImVec2 const&          point,
-                                        LayoutMetrics const&   metrics);
+    result<NodeId> hit_test_node(std::span<Node const>  nodes,
+                                 ImVec2 const&          point,
+                                 LayoutMetrics const&   metrics);
 
     // The box with `a` and `b` as opposite corners, in any order.
     Aabb make_aabb(ImVec2 const& a, ImVec2 const& b);
@@ -55,10 +56,10 @@ namespace piper::canvas
     // `point`. Iteration is reverse over `nodes` (topmost wins) and
     // outputs are tested before inputs on each node -- matches typical
     // mouse-target intuition.
-    std::optional<PinHit> hit_test_pin(std::span<Node const>  nodes,
-                                       ImVec2 const&          point,
-                                       LayoutMetrics const&   metrics,
-                                       float                  radius);
+    result<PinHit> hit_test_pin(std::span<Node const>  nodes,
+                                ImVec2 const&          point,
+                                LayoutMetrics const&   metrics,
+                                float                  radius);
 }
 
 #endif

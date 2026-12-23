@@ -10,6 +10,8 @@
 #include <string>
 #include <string_view>
 
+#include "piper/errors.h"
+
 namespace piper::studio
 {
     using std::chrono::nanoseconds;
@@ -65,8 +67,8 @@ namespace piper::studio
         // beyond max_catch_up is dropped: time() then lags the wall clock.
         uint64_t due_ticks(nanoseconds wall);
         // Measured base ticks per second over about the last second when it
-        // dropped a backlog; none when the run keeps up.
-        std::optional<double> lagging_hz() const { return lagging_hz_; }
+        // dropped a backlog; not found when the run keeps up.
+        result<double> lagging_hz() const;
 
         // Starts the next base tick; time() moves one period forward.
         void advance();

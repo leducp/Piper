@@ -23,31 +23,30 @@ namespace piper::studio
         return mode;
     }
 
-    std::optional<std::string> draw_mode_items(piper::Node const&         node,
-                                               piper::NodeRegistry const& registry,
-                                               std::string const&         current_mode)
+    bool draw_mode_items(piper::Node const&         node,
+                         piper::NodeRegistry const& registry,
+                         std::string&               mode)
     {
-        std::optional<std::string> picked;
-        for (auto const& mode : piper::modes_of(node, registry))
+        std::string const current = mode;
+        for (auto const& candidate : piper::modes_of(node, registry))
         {
-            bool const sel = (current_mode == mode);
-            if (ImGui::Selectable(mode_label(mode).c_str(), sel) and not sel)
+            if (ImGui::Selectable(mode_label(candidate).c_str(), candidate == current))
             {
-                picked = mode;
+                mode = candidate;
             }
         }
-        return picked;
+        return mode != current;
     }
 
-    std::optional<std::string> mode_combo(char const*                label,
-                                          piper::Node const&         node,
-                                          piper::NodeRegistry const& registry,
-                                          std::string const&         current_mode)
+    bool mode_combo(char const*                label,
+                    piper::Node const&         node,
+                    piper::NodeRegistry const& registry,
+                    std::string&               mode)
     {
         std::vector<std::string> const modes = piper::modes_of(node, registry);
-        bool const known = std::find(modes.begin(), modes.end(), current_mode) != modes.end();
+        bool const known = std::find(modes.begin(), modes.end(), mode) != modes.end();
         ImU32 colour = ui::palette().ink;
-        if (current_mode == "disable")
+        if (mode == "disable")
         {
             colour = ui::palette().tone_bad.text;
         }
@@ -55,28 +54,27 @@ namespace piper::studio
         {
             colour = ui::palette().warn;
         }
-        std::string const preview = mode_label(current_mode);
-        std::optional<std::string> picked;
+        std::string const preview = mode_label(mode);
         // The popup begins inside the pushed colour, so it must end inside it too.
         ImGui::PushStyleColor(ImGuiCol_Text, colour);
         if (ImGui::BeginCombo(label, preview.c_str()))
         {
             ImGui::PushStyleColor(ImGuiCol_Text, ui::palette().ink);
-            picked = draw_mode_items(node, registry, current_mode);
+            bool const picked = draw_mode_items(node, registry, mode);
             ImGui::PopStyleColor();
             ImGui::EndCombo();
             ImGui::PopStyleColor();
             return picked;
         }
         ImGui::PopStyleColor();
-        if (current_mode.empty())
+        if (mode.empty())
         {
             ImGui::SetItemTooltip("No mode in this profile yet");
         }
         else if (not known)
         {
-            ImGui::SetItemTooltip("This node does not declare mode '%s'", current_mode.c_str());
+            ImGui::SetItemTooltip("This node does not declare mode '%s'", mode.c_str());
         }
-        return picked;
+        return false;
     }
 }
