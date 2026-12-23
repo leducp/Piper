@@ -17,6 +17,7 @@ add_executable(piper_engine_test
     pin_stage_typo_cycle-t.cc
     registry_parity-t.cc
     shared_step-t.cc
+    signal_nodes-t.cc
     single_stage_tick-t.cc
     unbuilt_step-t.cc
     ${CMAKE_SOURCE_DIR}/tests/fixtures/alloc_counter.cc

@@ -103,6 +103,10 @@ and unsigned 8/16/32/64-bit integers -- so the type name is
 | `multiply`        | math    | arithmetic | all scalars      | Product |
 | `abs`             | math    | arithmetic | signed scalars   | Absolute value |
 | `sin_wave`        | math    | generator  | `float`, `double`| Sine wave (frequency/amplitude/phase) |
+| `square_wave`     | math    | generator  | `float`, `double`| Square wave (frequency/amplitude/phase/duty) |
+| `triangle_wave`   | math    | generator  | `float`, `double`| Triangle wave, in phase with `sin_wave` |
+| `cyclic_error`    | math    | generator  | `float`, `double`| Shaft position through a reduction plus 3 harmonics locked to the input angle (strain wave gear, eccentricity, cogging) |
+| `quantize`        | math    | filter     | `float`, `double`| Round to the nearest multiple of `step` (encoder counts) |
 | `random`          | math    | generator  | --               | Uniform random float (seed/min/max) |
 | `low_pass`        | math    | filter     | `float`, `double`| First-order low-pass (cutoff member) |
 | `cast`            | math    | convert    | every ordered scalar pair | `cast<From,To>`, `static_cast` semantics |

@@ -45,6 +45,11 @@ std::string dual_example_path()
            "/examples/motor_control_dual_jacobian/motor_control_dual_jacobian.piper";
 }
 
+std::string signals_path()
+{
+    return std::string(PIPER_SOURCE_DIR) + "/examples/signals/signals.piper";
+}
+
 TEST(Example, FilterDemoLoadsCleanly)
 {
     NodeRegistry reg;
@@ -106,5 +111,21 @@ TEST(Example, MotorControlDualJacobianLoadsCleanly)
     EXPECT_EQ(loaded.graph.nodes().size(),         7u);
     EXPECT_EQ(loaded.graph.links().size(),         6u);
     EXPECT_EQ(loaded.graph.stages().size(),        3u);
+    EXPECT_EQ(loaded.graph.profiles().size(), 1u);
+}
+
+TEST(Example, SignalsLoadsCleanly)
+{
+    NodeRegistry reg;
+    register_builtin_nodes(reg);
+
+    std::string text = read_file(signals_path());
+    ASSERT_FALSE(text.empty()) << "missing " << signals_path();
+
+    auto loaded = v2::deserialize(text, reg);
+    EXPECT_TRUE(loaded.diagnostics.empty());
+    EXPECT_EQ(loaded.graph.nodes().size(),         11u);
+    EXPECT_EQ(loaded.graph.links().size(),         7u);
+    EXPECT_EQ(loaded.graph.stages().size(),        1u);
     EXPECT_EQ(loaded.graph.profiles().size(), 1u);
 }

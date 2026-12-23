@@ -85,6 +85,94 @@ namespace piper
     }
 
     template<typename T>
+    NodeType make_square_wave()
+    {
+        NodeType nt;
+        nt.type     = typed_node_name<T>("square_wave");
+        nt.category = "generator";
+        nt.help     = std::string("Square wave generator (") + data_type_string<T>() + " output), "
+                      "+amplitude for the first `duty` fraction of each period, -amplitude after. "
+                      "dt is the per-tick time step the host advances.";
+        nt.attributes = {
+            { "frequency", "float",                AttributeSpec::Role::Member, "1.0"   },
+            { "amplitude", "float",                AttributeSpec::Role::Member, "1.0"   },
+            { "phase",     "float",                AttributeSpec::Role::Member, "0.0"   },
+            { "duty",      "float",                AttributeSpec::Role::Member, "0.5"   },
+            { "dt",        "float",                AttributeSpec::Role::Member, "0.001" },
+            { "dt_in",     data_type_string<T>(),  AttributeSpec::Role::Input,  "", true },
+            { "out",       data_type_string<T>(),  AttributeSpec::Role::Output, ""      },
+        };
+        return nt;
+    }
+
+    template<typename T>
+    NodeType make_triangle_wave()
+    {
+        NodeType nt;
+        nt.type     = typed_node_name<T>("triangle_wave");
+        nt.category = "generator";
+        nt.help     = std::string("Triangle wave generator (") + data_type_string<T>() + " output), "
+                      "in phase with sin_wave. dt is the per-tick time step the host advances.";
+        nt.attributes = {
+            { "frequency", "float",                AttributeSpec::Role::Member, "1.0"   },
+            { "amplitude", "float",                AttributeSpec::Role::Member, "1.0"   },
+            { "phase",     "float",                AttributeSpec::Role::Member, "0.0"   },
+            { "dt",        "float",                AttributeSpec::Role::Member, "0.001" },
+            { "dt_in",     data_type_string<T>(),  AttributeSpec::Role::Input,  "", true },
+            { "out",       data_type_string<T>(),  AttributeSpec::Role::Output, ""      },
+        };
+        return nt;
+    }
+
+    template<typename T>
+    NodeType make_cyclic_error()
+    {
+        NodeType nt;
+        nt.type     = typed_node_name<T>("cyclic_error");
+        nt.category = "generator";
+        nt.help     = std::string("Shaft position with cyclic errors (") + data_type_string<T>() + " output): "
+                      "theta / ratio + sum of amplitude_k sin(order_k theta + phase_k), with "
+                      "theta = 2 pi speed t the input angle [rad]. Models strain wave gear "
+                      "transmission error (order 2 per wave generator turn), encoder "
+                      "eccentricity (order 1), cogging (order = pole count). wrap folds the "
+                      "output into [0, 2 pi). dt is the per-tick time step the host advances.";
+        nt.attributes = {
+            { "speed",       "float",               AttributeSpec::Role::Member, "1.0"   },
+            { "ratio",       "float",               AttributeSpec::Role::Member, "1.0"   },
+            { "order_1",     "float",               AttributeSpec::Role::Member, "2.0"   },
+            { "amplitude_1", "float",               AttributeSpec::Role::Member, "0.01"  },
+            { "phase_1",     "float",               AttributeSpec::Role::Member, "0.0"   },
+            { "order_2",     "float",               AttributeSpec::Role::Member, "1.0"   },
+            { "amplitude_2", "float",               AttributeSpec::Role::Member, "0.0"   },
+            { "phase_2",     "float",               AttributeSpec::Role::Member, "0.0"   },
+            { "order_3",     "float",               AttributeSpec::Role::Member, "4.0"   },
+            { "amplitude_3", "float",               AttributeSpec::Role::Member, "0.0"   },
+            { "phase_3",     "float",               AttributeSpec::Role::Member, "0.0"   },
+            { "wrap",        "bool",                AttributeSpec::Role::Member, "false" },
+            { "dt",          "float",               AttributeSpec::Role::Member, "0.001" },
+            { "dt_in",       data_type_string<T>(), AttributeSpec::Role::Input,  "", true },
+            { "out",         data_type_string<T>(), AttributeSpec::Role::Output, ""      },
+        };
+        return nt;
+    }
+
+    template<typename T>
+    NodeType make_quantize()
+    {
+        NodeType nt;
+        nt.type     = typed_node_name<T>("quantize");
+        nt.category = "filter";
+        nt.help     = std::string("Rounds `in` to the nearest multiple of `step` (") + data_type_string<T>()
+                    + "), e.g. one encoder count. step <= 0 passes the input through.";
+        nt.attributes = {
+            { "in",   data_type_string<T>(), AttributeSpec::Role::Input,  ""    },
+            { "step", "float",               AttributeSpec::Role::Member, "0.0" },
+            { "out",  data_type_string<T>(), AttributeSpec::Role::Output, ""    },
+        };
+        return nt;
+    }
+
+    template<typename T>
     NodeType make_low_pass()
     {
         NodeType nt;
@@ -372,6 +460,10 @@ namespace piper
         if constexpr (std::is_floating_point_v<T>)
         {
             reg.add("math",    make_sin_wave<T>());
+            reg.add("math",    make_square_wave<T>());
+            reg.add("math",    make_triangle_wave<T>());
+            reg.add("math",    make_cyclic_error<T>());
+            reg.add("math",    make_quantize<T>());
             reg.add("math",    make_low_pass<T>());
             reg.add("control", make_pid<T>());
         }

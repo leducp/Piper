@@ -15,13 +15,17 @@
 #include "step/cast.h"
 #include "step/clamp.h"
 #include "step/constant.h"
+#include "step/cyclic_error.h"
 #include "step/low_pass.h"
 #include "step/multiply.h"
 #include "step/mux3.h"
 #include "step/pid.h"
+#include "step/quantize.h"
 #include "step/random.h"
 #include "step/sin_wave.h"
+#include "step/square_wave.h"
 #include "step/subtract.h"
+#include "step/triangle_wave.h"
 
 namespace piper::engine
 {
@@ -51,6 +55,10 @@ namespace piper::engine
         if constexpr (std::is_floating_point_v<T>)
         {
             register_step<step::SinWave<T>>(sr);
+            register_step<step::SquareWave<T>>(sr);
+            register_step<step::TriangleWave<T>>(sr);
+            register_step<step::CyclicError<T>>(sr);
+            register_step<step::Quantize<T>>(sr);
             register_step<step::LowPass<T>>(sr);
             register_step<step::Pid<T>>    (sr);
         }

@@ -1,0 +1,644 @@
+{
+  "pipelines": [
+    {
+      "default_profile": "default",
+      "links": [
+        {
+          "data_type": "double",
+          "from": {
+            "attr": "out",
+            "node": 1
+          },
+          "id": 1,
+          "to": {
+            "attr": "in",
+            "node": 4
+          }
+        },
+        {
+          "data_type": "double",
+          "from": {
+            "attr": "out",
+            "node": 2
+          },
+          "id": 2,
+          "to": {
+            "attr": "in",
+            "node": 5
+          }
+        },
+        {
+          "data_type": "double",
+          "from": {
+            "attr": "out",
+            "node": 3
+          },
+          "id": 3,
+          "to": {
+            "attr": "in",
+            "node": 6
+          }
+        },
+        {
+          "data_type": "double",
+          "from": {
+            "attr": "out",
+            "node": 7
+          },
+          "id": 4,
+          "to": {
+            "attr": "in",
+            "node": 9
+          }
+        },
+        {
+          "data_type": "double",
+          "from": {
+            "attr": "out",
+            "node": 9
+          },
+          "id": 5,
+          "to": {
+            "attr": "a",
+            "node": 10
+          }
+        },
+        {
+          "data_type": "double",
+          "from": {
+            "attr": "out",
+            "node": 8
+          },
+          "id": 6,
+          "to": {
+            "attr": "b",
+            "node": 10
+          }
+        },
+        {
+          "data_type": "double",
+          "from": {
+            "attr": "out",
+            "node": 10
+          },
+          "id": 7,
+          "to": {
+            "attr": "in",
+            "node": 11
+          }
+        }
+      ],
+      "nodes": [
+        {
+          "attrs": [
+            {
+              "data_type": "float",
+              "name": "frequency",
+              "role": "member",
+              "value": 0.5
+            },
+            {
+              "data_type": "float",
+              "name": "amplitude",
+              "role": "member",
+              "value": 1.0
+            },
+            {
+              "data_type": "float",
+              "name": "phase",
+              "role": "member",
+              "value": 0.0
+            },
+            {
+              "data_type": "float",
+              "name": "dt",
+              "role": "member",
+              "value": 0.001
+            },
+            {
+              "data_type": "double",
+              "name": "dt_in",
+              "role": "input"
+            },
+            {
+              "data_type": "double",
+              "name": "out",
+              "role": "output"
+            }
+          ],
+          "id": 1,
+          "name": "sine",
+          "pos": [
+            0.0,
+            0.0
+          ],
+          "stage": "control",
+          "type": "sin_wave<double>"
+        },
+        {
+          "attrs": [
+            {
+              "data_type": "float",
+              "name": "frequency",
+              "role": "member",
+              "value": 0.5
+            },
+            {
+              "data_type": "float",
+              "name": "amplitude",
+              "role": "member",
+              "value": 1.0
+            },
+            {
+              "data_type": "float",
+              "name": "phase",
+              "role": "member",
+              "value": 0.0
+            },
+            {
+              "data_type": "float",
+              "name": "duty",
+              "role": "member",
+              "value": 0.3
+            },
+            {
+              "data_type": "float",
+              "name": "dt",
+              "role": "member",
+              "value": 0.001
+            },
+            {
+              "data_type": "double",
+              "name": "dt_in",
+              "role": "input"
+            },
+            {
+              "data_type": "double",
+              "name": "out",
+              "role": "output"
+            }
+          ],
+          "id": 2,
+          "name": "square",
+          "pos": [
+            0.0,
+            150.0
+          ],
+          "stage": "control",
+          "type": "square_wave<double>"
+        },
+        {
+          "attrs": [
+            {
+              "data_type": "float",
+              "name": "frequency",
+              "role": "member",
+              "value": 0.5
+            },
+            {
+              "data_type": "float",
+              "name": "amplitude",
+              "role": "member",
+              "value": 1.0
+            },
+            {
+              "data_type": "float",
+              "name": "phase",
+              "role": "member",
+              "value": 0.0
+            },
+            {
+              "data_type": "float",
+              "name": "dt",
+              "role": "member",
+              "value": 0.001
+            },
+            {
+              "data_type": "double",
+              "name": "dt_in",
+              "role": "input"
+            },
+            {
+              "data_type": "double",
+              "name": "out",
+              "role": "output"
+            }
+          ],
+          "id": 3,
+          "name": "triangle",
+          "pos": [
+            0.0,
+            300.0
+          ],
+          "stage": "control",
+          "type": "triangle_wave<double>"
+        },
+        {
+          "attrs": [
+            {
+              "data_type": "double",
+              "name": "in",
+              "role": "input"
+            },
+            {
+              "data_type": "double",
+              "name": "value",
+              "role": "external_output",
+              "value": "probe_sine"
+            }
+          ],
+          "id": 4,
+          "name": "probe_sine",
+          "pos": [
+            300.0,
+            0.0
+          ],
+          "stage": "control",
+          "type": "external_output<double>"
+        },
+        {
+          "attrs": [
+            {
+              "data_type": "double",
+              "name": "in",
+              "role": "input"
+            },
+            {
+              "data_type": "double",
+              "name": "value",
+              "role": "external_output",
+              "value": "probe_square"
+            }
+          ],
+          "id": 5,
+          "name": "probe_square",
+          "pos": [
+            300.0,
+            150.0
+          ],
+          "stage": "control",
+          "type": "external_output<double>"
+        },
+        {
+          "attrs": [
+            {
+              "data_type": "double",
+              "name": "in",
+              "role": "input"
+            },
+            {
+              "data_type": "double",
+              "name": "value",
+              "role": "external_output",
+              "value": "probe_triangle"
+            }
+          ],
+          "id": 6,
+          "name": "probe_triangle",
+          "pos": [
+            300.0,
+            300.0
+          ],
+          "stage": "control",
+          "type": "external_output<double>"
+        },
+        {
+          "attrs": [
+            {
+              "data_type": "float",
+              "name": "speed",
+              "role": "member",
+              "value": 2.0
+            },
+            {
+              "data_type": "float",
+              "name": "ratio",
+              "role": "member",
+              "value": 50.0
+            },
+            {
+              "data_type": "float",
+              "name": "order_1",
+              "role": "member",
+              "value": 2.0
+            },
+            {
+              "data_type": "float",
+              "name": "amplitude_1",
+              "role": "member",
+              "value": 0.002
+            },
+            {
+              "data_type": "float",
+              "name": "phase_1",
+              "role": "member",
+              "value": 0.0
+            },
+            {
+              "data_type": "float",
+              "name": "order_2",
+              "role": "member",
+              "value": 1.0
+            },
+            {
+              "data_type": "float",
+              "name": "amplitude_2",
+              "role": "member",
+              "value": 0.0005
+            },
+            {
+              "data_type": "float",
+              "name": "phase_2",
+              "role": "member",
+              "value": 0.7
+            },
+            {
+              "data_type": "float",
+              "name": "order_3",
+              "role": "member",
+              "value": 4.0
+            },
+            {
+              "data_type": "float",
+              "name": "amplitude_3",
+              "role": "member",
+              "value": 0.0
+            },
+            {
+              "data_type": "float",
+              "name": "phase_3",
+              "role": "member",
+              "value": 0.0
+            },
+            {
+              "data_type": "bool",
+              "name": "wrap",
+              "role": "member",
+              "value": false
+            },
+            {
+              "data_type": "float",
+              "name": "dt",
+              "role": "member",
+              "value": 0.001
+            },
+            {
+              "data_type": "double",
+              "name": "dt_in",
+              "role": "input"
+            },
+            {
+              "data_type": "double",
+              "name": "out",
+              "role": "output"
+            }
+          ],
+          "id": 7,
+          "name": "drive",
+          "pos": [
+            0.0,
+            500.0
+          ],
+          "stage": "control",
+          "type": "cyclic_error<double>"
+        },
+        {
+          "attrs": [
+            {
+              "data_type": "float",
+              "name": "speed",
+              "role": "member",
+              "value": 2.0
+            },
+            {
+              "data_type": "float",
+              "name": "ratio",
+              "role": "member",
+              "value": 50.0
+            },
+            {
+              "data_type": "float",
+              "name": "order_1",
+              "role": "member",
+              "value": 2.0
+            },
+            {
+              "data_type": "float",
+              "name": "amplitude_1",
+              "role": "member",
+              "value": 0.0
+            },
+            {
+              "data_type": "float",
+              "name": "phase_1",
+              "role": "member",
+              "value": 0.0
+            },
+            {
+              "data_type": "float",
+              "name": "order_2",
+              "role": "member",
+              "value": 1.0
+            },
+            {
+              "data_type": "float",
+              "name": "amplitude_2",
+              "role": "member",
+              "value": 0.0
+            },
+            {
+              "data_type": "float",
+              "name": "phase_2",
+              "role": "member",
+              "value": 0.0
+            },
+            {
+              "data_type": "float",
+              "name": "order_3",
+              "role": "member",
+              "value": 4.0
+            },
+            {
+              "data_type": "float",
+              "name": "amplitude_3",
+              "role": "member",
+              "value": 0.0
+            },
+            {
+              "data_type": "float",
+              "name": "phase_3",
+              "role": "member",
+              "value": 0.0
+            },
+            {
+              "data_type": "bool",
+              "name": "wrap",
+              "role": "member",
+              "value": false
+            },
+            {
+              "data_type": "float",
+              "name": "dt",
+              "role": "member",
+              "value": 0.001
+            },
+            {
+              "data_type": "double",
+              "name": "dt_in",
+              "role": "input"
+            },
+            {
+              "data_type": "double",
+              "name": "out",
+              "role": "output"
+            }
+          ],
+          "id": 8,
+          "name": "ideal",
+          "pos": [
+            0.0,
+            750.0
+          ],
+          "stage": "control",
+          "type": "cyclic_error<double>"
+        },
+        {
+          "attrs": [
+            {
+              "data_type": "double",
+              "name": "in",
+              "role": "input"
+            },
+            {
+              "data_type": "float",
+              "name": "step",
+              "role": "member",
+              "value": 0.0015339807878856412
+            },
+            {
+              "data_type": "double",
+              "name": "out",
+              "role": "output"
+            }
+          ],
+          "id": 9,
+          "name": "encoder",
+          "pos": [
+            300.0,
+            500.0
+          ],
+          "stage": "control",
+          "type": "quantize<double>"
+        },
+        {
+          "attrs": [
+            {
+              "data_type": "double",
+              "name": "a",
+              "role": "input"
+            },
+            {
+              "data_type": "double",
+              "name": "b",
+              "role": "input"
+            },
+            {
+              "data_type": "double",
+              "name": "out",
+              "role": "output"
+            }
+          ],
+          "id": 10,
+          "name": "error",
+          "pos": [
+            550.0,
+            600.0
+          ],
+          "stage": "control",
+          "type": "subtract<double>"
+        },
+        {
+          "attrs": [
+            {
+              "data_type": "double",
+              "name": "in",
+              "role": "input"
+            },
+            {
+              "data_type": "double",
+              "name": "value",
+              "role": "external_output",
+              "value": "probe_error"
+            }
+          ],
+          "id": 11,
+          "name": "probe_error",
+          "pos": [
+            800.0,
+            600.0
+          ],
+          "stage": "control",
+          "type": "external_output<double>"
+        }
+      ],
+      "profiles": [
+        {
+          "name": "default",
+          "per_node": [
+            {
+              "mode": "enable",
+              "node": 1
+            },
+            {
+              "mode": "enable",
+              "node": 2
+            },
+            {
+              "mode": "enable",
+              "node": 3
+            },
+            {
+              "mode": "enable",
+              "node": 4
+            },
+            {
+              "mode": "enable",
+              "node": 5
+            },
+            {
+              "mode": "enable",
+              "node": 6
+            },
+            {
+              "mode": "enable",
+              "node": 7
+            },
+            {
+              "mode": "enable",
+              "node": 8
+            },
+            {
+              "mode": "enable",
+              "node": 9
+            },
+            {
+              "mode": "enable",
+              "node": 10
+            },
+            {
+              "mode": "enable",
+              "node": 11
+            }
+          ]
+        }
+      ],
+      "stages": [
+        {
+          "color": "#4E69C6FF",
+          "name": "control"
+        }
+      ]
+    }
+  ],
+  "version": 3
+}
