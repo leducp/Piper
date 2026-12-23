@@ -12,13 +12,17 @@ namespace piper::canvas
     constexpr float zoom_max  = 10.0f;
     constexpr float zoom_step = 1.1f;
 
-    ImU32 apply_alpha(ImU32 color, float alpha)
+    // Dark on light fills, white on dark ones.
+    ImU32 ink_on(ImU32 fill)
     {
-        float const clamped = std::clamp(alpha, 0.0f, 1.0f);
-        uint32_t const original_a = (color >> IM_COL32_A_SHIFT) & 0xFFu;
-        uint32_t const scaled_a   = uint32_t(float(original_a) * clamped);
-        return (color & ~uint32_t(IM_COL32_A_MASK))
-             | (scaled_a << IM_COL32_A_SHIFT);
+        uint32_t const r = (fill >> IM_COL32_R_SHIFT) & 0xFFu;
+        uint32_t const g = (fill >> IM_COL32_G_SHIFT) & 0xFFu;
+        uint32_t const b = (fill >> IM_COL32_B_SHIFT) & 0xFFu;
+        if (299u * r + 587u * g + 114u * b > 150000u)
+        {
+            return IM_COL32(0x10, 0x12, 0x15, 0xFF);
+        }
+        return IM_COL32_WHITE;
     }
 
     void draw_label_pentagon(ImDrawList* draw_list,
@@ -84,7 +88,7 @@ namespace piper::canvas
             }
             ImVec2 const title_pos{ text_left,
                                      top_left.y + style.node_padding.y * zoom };
-            draw_list->AddText(font, font_size, title_pos, IM_COL32_WHITE,
+            draw_list->AddText(font, font_size, title_pos, ink_on(fill),
                                node.title.data(),
                                node.title.data() + node.title.size());
         }
@@ -117,7 +121,7 @@ namespace piper::canvas
         float const header_h_screen = metrics.header_height * transform.zoom;
         ImVec2 const header_br{ bot_right.x, top_left.y + header_h_screen };
 
-        ImU32 const body_color = apply_alpha(node.body_color, node.body_alpha);
+        ImU32 const body_color = ImGui::GetColorU32(node.body_color, node.body_alpha);
 
         draw_list->AddRectFilled(top_left, bot_right, body_color, style.node_rounding);
         if (node.header_bands.empty())
@@ -155,7 +159,7 @@ namespace piper::canvas
 
         std::size_t const pin_rows  = std::max(node.inputs.size(), node.outputs.size());
         float const       row_h     = metrics.pin_row_height * transform.zoom;
-        ImU32 const       row_alt   = apply_alpha(style.node_row_alt, node.body_alpha);
+        ImU32 const       row_alt   = ImGui::GetColorU32(style.node_row_alt, node.body_alpha);
         for (std::size_t r = 0; r < pin_rows; ++r)
         {
             if (r % 2 != 1)
@@ -200,7 +204,12 @@ namespace piper::canvas
                 top_left.x + style.node_padding.x * transform.zoom,
                 top_left.y + style.node_padding.y * transform.zoom,
             };
-            draw_list->AddText(font, font_size, title_pos, IM_COL32_WHITE,
+            ImU32 title_fill = node.header_color;
+            if (not node.header_bands.empty())
+            {
+                title_fill = node.header_bands.front();
+            }
+            draw_list->AddText(font, font_size, title_pos, ink_on(title_fill),
                                node.title.data(),
                                node.title.data() + node.title.size());
         }
@@ -307,39 +316,45 @@ namespace piper::canvas
         return r_canvas;
     }
 
-    LinkId Editor::hit_test_link_at(ImVec2 mouse_screen, ImVec2 const& origin,
-                                     float tolerance) const
+    std::optional<ImVec2> Editor::pin_screen_pos(PinId id) const
+    {
+        auto const it = pin_index_.find(id);
+        if (it == pin_index_.end())
+        {
+            return std::nullopt;
+        }
+        return transform_.to_screen(it->second.center, last_origin_);
+    }
+
+    std::optional<BezierPoints> Editor::link_curve(Link const& link) const
+    {
+        std::optional<ImVec2> const a = pin_screen_pos(link.from);
+        std::optional<ImVec2> const b = pin_screen_pos(link.to);
+        if (not a.has_value() or not b.has_value())
+        {
+            return std::nullopt;
+        }
+        return link_bezier(*a, *b, style_.link_bezier_strength * transform_.zoom);
+    }
+
+    LinkId Editor::hit_test_link_at(ImVec2 mouse_screen, float tolerance) const
     {
         LinkId best = invalid_link_id;
         float best_d2 = tolerance * tolerance;
         constexpr int n_samples = 24;
         for (auto const& link : source_.links())
         {
-            auto from_it = pin_index_.find(link.from);
-            auto to_it   = pin_index_.find(link.to);
-            if (from_it == pin_index_.end() or to_it == pin_index_.end())
+            std::optional<BezierPoints> const bez = link_curve(link);
+            if (not bez.has_value())
             {
                 continue;
             }
-            ImVec2 const a = transform_.to_screen(from_it->second.center, origin);
-            ImVec2 const b = transform_.to_screen(to_it->second.center,   origin);
-            BezierPoints const bez = link_bezier(
-                a, b, style_.link_bezier_strength * transform_.zoom);
             for (int i = 0; i <= n_samples; ++i)
             {
-                float const t  = float(i) / float(n_samples);
-                float const u  = 1.0f - t;
-                float const w0 = u * u * u;
-                float const w1 = 3.0f * u * u * t;
-                float const w2 = 3.0f * u * t * t;
-                float const w3 = t * t * t;
-                ImVec2 const p{
-                    w0 * bez.a.x + w1 * bez.c1.x + w2 * bez.c2.x + w3 * bez.b.x,
-                    w0 * bez.a.y + w1 * bez.c1.y + w2 * bez.c2.y + w3 * bez.b.y,
-                };
-                float const dx = p.x - mouse_screen.x;
-                float const dy = p.y - mouse_screen.y;
-                float const d2 = dx * dx + dy * dy;
+                ImVec2 const p  = bezier_at(*bez, float(i) / float(n_samples));
+                float  const dx = p.x - mouse_screen.x;
+                float  const dy = p.y - mouse_screen.y;
+                float  const d2 = dx * dx + dy * dy;
                 if (d2 < best_d2)
                 {
                     best_d2 = d2;
@@ -436,15 +451,12 @@ namespace piper::canvas
         float const link_thickness = style_.link_thickness * transform_.zoom;
         for (auto const& link : source_.links())
         {
-            auto const& from_it = pin_index_.find(link.from);
-            auto const& to_it   = pin_index_.find(link.to);
-            if (from_it == pin_index_.end() or to_it == pin_index_.end())
+            std::optional<BezierPoints> const curve = link_curve(link);
+            if (not curve.has_value())
             {
                 continue;
             }
-            ImVec2 const a = transform_.to_screen(from_it->second.center, origin);
-            ImVec2 const b = transform_.to_screen(to_it->second.center,   origin);
-            BezierPoints const bez = link_bezier(a, b, style_.link_bezier_strength * transform_.zoom);
+            BezierPoints const& bez = *curve;
             ImU32 col       = link.color;
             float thickness = link_thickness;
             if (link.id == selected_link_)
@@ -452,7 +464,19 @@ namespace piper::canvas
                 col       = style_.node_outline_selected;
                 thickness = link_thickness * 2.0f;
             }
-            draw_list->AddBezierCubic(bez.a, bez.c1, bez.c2, bez.b, col, thickness);
+            if (link.dashed)
+            {
+                Aabb const clip{ ImVec2{ origin.x - thickness, origin.y - thickness },
+                                 ImVec2{ br.x + thickness, br.y + thickness } };
+                for (Segment const& s : bezier_dashes(bez, 6.0f * transform_.zoom, 4.0f * transform_.zoom, clip))
+                {
+                    draw_list->AddLine(s.a, s.b, col, thickness);
+                }
+            }
+            else
+            {
+                draw_list->AddBezierCubic(bez.a, bez.c1, bez.c2, bez.b, col, thickness);
+            }
         }
 
         Aabb const viewport{ canvas_min, canvas_max };
@@ -846,7 +870,7 @@ namespace piper::canvas
                 }
                 else
                 {
-                    LinkId const link_hit = hit_test_link_at(io.MousePos, origin, 8.0f);
+                    LinkId const link_hit = hit_test_link_at(io.MousePos, 8.0f);
                     if (link_hit != invalid_link_id)
                     {
                         selected_link_ = link_hit;
@@ -1200,6 +1224,19 @@ namespace piper::canvas
         }
         transform_.pan.x = canvas_pos.x - (last_size_.x * 0.5f) / transform_.zoom;
         transform_.pan.y = canvas_pos.y - (last_size_.y * 0.5f) / transform_.zoom;
+    }
+
+    void Editor::zoom_around(ImVec2 const& canvas_pos, float steps)
+    {
+        if (transform_.zoom <= 0.0f or last_size_.x <= 0.0f or last_size_.y <= 0.0f)
+        {
+            return;
+        }
+        ImVec2 const screen = transform_.to_screen(canvas_pos, last_origin_);
+        transform_.zoom = std::clamp(transform_.zoom * std::pow(zoom_step, steps), zoom_min, zoom_max);
+        ImVec2 const after = transform_.to_canvas(screen, last_origin_);
+        transform_.pan.x += canvas_pos.x - after.x;
+        transform_.pan.y += canvas_pos.y - after.y;
     }
 
     void Editor::center_on(NodeId id)

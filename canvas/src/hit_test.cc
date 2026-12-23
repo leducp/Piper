@@ -6,19 +6,6 @@ namespace piper::canvas
 {
     constexpr int bezier_samples = 32;
 
-    ImVec2 bezier_at(BezierPoints const& bez, float t)
-    {
-        float const u  = 1.0f - t;
-        float const b0 = u * u * u;
-        float const b1 = 3.0f * u * u * t;
-        float const b2 = 3.0f * u * t * t;
-        float const b3 = t * t * t;
-        return ImVec2{
-            b0 * bez.a.x + b1 * bez.c1.x + b2 * bez.c2.x + b3 * bez.b.x,
-            b0 * bez.a.y + b1 * bez.c1.y + b2 * bez.c2.y + b3 * bez.b.y,
-        };
-    }
-
     float point_to_segment_distance_sq(ImVec2 const& p, ImVec2 const& a, ImVec2 const& b)
     {
         float const abx = b.x - a.x;

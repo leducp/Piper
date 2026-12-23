@@ -18,12 +18,9 @@ namespace piper::studio
         {
             return "Type a stage name";
         }
-        for (auto const& stage : graph.stages())
+        if (find_stage(graph, name) != nullptr)
         {
-            if (stage.name == name)
-            {
-                return "Stage '" + name + "' already exists";
-            }
+            return "Stage '" + name + "' already exists";
         }
         return {};
     }

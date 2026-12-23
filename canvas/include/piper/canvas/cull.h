@@ -2,6 +2,7 @@
 #define PIPER_CANVAS_CULL_H
 
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -64,6 +65,21 @@ namespace piper::canvas
     // extension of the control points; longer links get a proportional
     // sweep.
     BezierPoints link_bezier(ImVec2 const& a, ImVec2 const& b, float strength);
+    ImVec2       bezier_at(BezierPoints const& bez, float t);
+
+    struct Segment
+    {
+        ImVec2 a;
+        ImVec2 b;
+    };
+
+    // The part of `line` inside `box`; nullopt when it stays outside or is
+    // not finite.
+    std::optional<Segment> clip_segment(Segment const& line, Aabb const& box);
+
+    // The curve cut into dashes, only where it crosses `clip`. The dash phase
+    // runs along the whole curve, so panning does not shift the dashes.
+    std::vector<Segment> bezier_dashes(BezierPoints const& bez, float dash, float gap, Aabb const& clip);
 }
 
 #endif

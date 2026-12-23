@@ -617,7 +617,6 @@ namespace piper::v2
                     }
                     else
                     {
-                        // Stage's default color (opaque white) stays in effect.
                         result.diagnostics.push_back(schema_error(
                             "stage '" + s.name + "' has malformed color"));
                     }

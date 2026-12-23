@@ -10,7 +10,8 @@ namespace piper
     struct Stage
     {
         std::string name;
-        rgba        color{0xFFFFFFFFu};
+        // Unset (0): Graph::add_stage picks the next free palette colour.
+        rgba        color{};
     };
 }
 

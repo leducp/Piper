@@ -218,7 +218,7 @@ warnings; the user can re-route or delete.
 | Field   | Type   | Required | Notes |
 |---      |---     |---       |---    |
 | `name`  | string | yes      | Unique within `stages`. References from nodes/attrs use this name. |
-| `color` | string | optional | `"#RRGGBBAA"`. Defaults to opaque white. |
+| `color` | string | optional | `"#RRGGBBAA"`. Defaults to the next free palette colour. |
 
 Stage references in `Node.stage` and `Attribute.stages` use this
 `name` as the foreign key. If a referenced stage is not in `stages[]`,

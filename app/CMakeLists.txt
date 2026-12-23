@@ -68,6 +68,7 @@ add_executable(piper_editor
     ${CMAKE_CURRENT_SOURCE_DIR}/load_diagnostics.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/main.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/main_window.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/map_view.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/minimap.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/node_packs.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/panels/inspector_panel.cc
@@ -76,6 +77,8 @@ add_executable(piper_editor
     ${CMAKE_CURRENT_SOURCE_DIR}/panels/stages_panel.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/problem_fix.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/profile_summary.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/rate_overlay.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/rate_view.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/scope.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/scope_capture.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/session_log.cc

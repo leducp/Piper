@@ -8,6 +8,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "piper/app/rate_view.h"
 #include "piper/canvas/graph.h"
 #include "piper/canvas/ids.h"
 #include "piper/graph.h"
@@ -17,6 +18,15 @@
 
 namespace piper::studio
 {
+    // A pin run on other stages than its node.
+    struct StagedPin
+    {
+        canvas::PinId      pin;
+        bool               on_left{true};
+        std::vector<ImU32> colours;     // one per stage
+        std::string        tip;
+    };
+
     // Bridges a piper::Graph + NodeRegistry into a canvas::Graph the
     // editor can render. View-only: rebuild() is called explicitly
     // after host mutations.
@@ -50,11 +60,11 @@ namespace piper::studio
         bool disabled(NodeId id) const { return disabled_.count(id) > 0; }
         bool unscheduled(NodeId id) const { return unscheduled_.count(id) > 0; }
 
-        // When true (default), pins are filled with their stage color;
-        // otherwise with their data-type color. Takes effect on the
-        // next rebuild().
-        void set_color_pins_by_stage(bool on) { color_pins_by_stage_ = on; }
-        bool color_pins_by_stage() const { return color_pins_by_stage_; }
+        // By rate (default): pins, wires and node headers take their stage
+        // colour; by type: pins and wires take their data-type colour.
+        // Takes effect on the next rebuild().
+        void     set_colour_by(ColourBy colour_by) { colour_by_ = colour_by; }
+        ColourBy colour_by() const                 { return colour_by_; }
 
         // Height of one external-output value row in the node body, in
         // canvas units. The app derives it from the current font so the
@@ -65,6 +75,7 @@ namespace piper::studio
 
         std::span<canvas::Node const> nodes() const override { return mirror_nodes_; }
         std::span<canvas::Link const> links() const override { return mirror_links_; }
+        std::vector<StagedPin> const& staged_pins() const    { return staged_pins_; }
 
         canvas::Connect can_connect(canvas::Pin const& a,
                                     canvas::Pin const& b) const override;
@@ -106,6 +117,7 @@ namespace piper::studio
         std::vector<std::vector<canvas::Pin>> outputs_;
         std::vector<std::vector<ImU32>>       header_bands_;
         std::vector<canvas::Pin>              label_pins_;
+        std::vector<StagedPin>                staged_pins_;
 
         std::unordered_map<PinKey, canvas::PinId, PinKeyHash> forward_;
         std::unordered_map<uint64_t, PinRef>                  reverse_;
@@ -115,7 +127,7 @@ namespace piper::studio
         std::unordered_set<NodeId>                            observed_;
         std::unordered_set<NodeId>                            disabled_;
         std::unordered_set<NodeId>                            unscheduled_;
-        bool                                                  color_pins_by_stage_{true};
+        ColourBy                                              colour_by_{ColourBy::rate};
         float                                                 probe_row_height_{16.0f};
     };
 }

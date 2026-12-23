@@ -404,14 +404,20 @@ namespace piper
 
     bool Graph::add_stage(Stage const& stage)
     {
-        for (auto const& s : stages_)
+        if (find_stage(*this, stage.name) != nullptr)
         {
-            if (s.name == stage.name)
+            return false;
+        }
+        Stage added = stage;
+        for (int i = 0; added.color == rgba{}; ++i)
+        {
+            rgba const candidate = pastel_from_hue_index(i);
+            if (std::ranges::find(stages_, candidate, &Stage::color) == stages_.end())
             {
-                return false;
+                added.color = candidate;
             }
         }
-        stages_.push_back(stage);
+        stages_.push_back(added);
         return true;
     }
 
@@ -473,12 +479,9 @@ namespace piper
 
     bool Graph::insert_stage_at(Stage const& stage, std::size_t index)
     {
-        for (auto const& s : stages_)
+        if (find_stage(*this, stage.name) != nullptr)
         {
-            if (s.name == stage.name)
-            {
-                return false;
-            }
+            return false;
         }
         if (index > stages_.size())
         {
@@ -946,13 +949,21 @@ namespace piper
         return nullptr;
     }
 
+    Stage const* find_stage(Graph const& graph, std::string_view name)
+    {
+        for (Stage const& stage : graph.stages())
+        {
+            if (stage.name == name)
+            {
+                return &stage;
+            }
+        }
+        return nullptr;
+    }
+
     bool is_scheduled(Graph const& graph, Node const& node)
     {
-        auto const declared = [&](std::string const& name)
-        {
-            auto const& stages = graph.stages();
-            return std::any_of(stages.begin(), stages.end(), [&](Stage const& s) { return s.name == name; });
-        };
+        auto const declared = [&](std::string const& name) { return find_stage(graph, name) != nullptr; };
         return declared(node.stage)
             or std::any_of(node.attrs.begin(), node.attrs.end(), [&](Attribute const& a)
                {

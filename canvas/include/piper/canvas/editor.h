@@ -98,6 +98,8 @@ namespace piper::canvas
         // Imperative API for host-driven view changes.
         void   center_on(NodeId id);
         void   center_on(ImVec2 const& canvas_pos);
+        // Zooms by `steps` wheel notches, keeping `canvas_pos` at its screen position.
+        void   zoom_around(ImVec2 const& canvas_pos, float steps);
         void   scroll_to(NodeId id);
         void   set_selection(std::span<NodeId const> ids);
         std::span<NodeId const> selection_ids() const { return selection_.ids(); }
@@ -129,6 +131,10 @@ namespace piper::canvas
         float  zoom() const               { return transform_.zoom; }
         // Node currently under the cursor (last draw); invalid when none.
         NodeId hovered_node() const       { return last_hovered_node_; }
+        // Screen position of a pin as of the last draw, drag offset included.
+        std::optional<ImVec2> pin_screen_pos(PinId id) const;
+        // Screen curve of a link as of the last draw; nullopt when an end is unknown.
+        std::optional<BezierPoints> link_curve(Link const& link) const;
         LinkId selected_link() const      { return selected_link_; }
         // Pin under the cursor when the context menu was opened;
         // invalid when the right-click did not land on a pin. Hosts
@@ -145,8 +151,7 @@ namespace piper::canvas
         // screen pixels of `mouse_screen`, or invalid_link_id. Uses
         // the current frame's pin_index_ so it must be called after
         // the pin index has been rebuilt during draw().
-        LinkId hit_test_link_at(ImVec2 mouse_screen, ImVec2 const& origin,
-                                 float tolerance) const;
+        LinkId hit_test_link_at(ImVec2 mouse_screen, float tolerance) const;
 
         struct PinLocation
         {

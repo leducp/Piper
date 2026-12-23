@@ -242,4 +242,96 @@ namespace piper::canvas
             b,
         };
     }
+
+    ImVec2 bezier_at(BezierPoints const& bez, float t)
+    {
+        float const u  = 1.0f - t;
+        float const b0 = u * u * u;
+        float const b1 = 3.0f * u * u * t;
+        float const b2 = 3.0f * u * t * t;
+        float const b3 = t * t * t;
+        return ImVec2{
+            b0 * bez.a.x + b1 * bez.c1.x + b2 * bez.c2.x + b3 * bez.b.x,
+            b0 * bez.a.y + b1 * bez.c1.y + b2 * bez.c2.y + b3 * bez.b.y,
+        };
+    }
+
+    std::optional<Segment> clip_segment(Segment const& line, Aabb const& box)
+    {
+        double const dx = double(line.b.x) - line.a.x;
+        double const dy = double(line.b.y) - line.a.y;
+        if (not std::isfinite(dx) or not std::isfinite(dy))
+        {
+            return std::nullopt;
+        }
+        double t0 = 0.0;
+        double t1 = 1.0;
+        auto clip_axis = [&](double start, double delta, double lo, double hi)
+        {
+            if (delta == 0.0)
+            {
+                return start >= lo and start <= hi;
+            }
+            double const a = (lo - start) / delta;
+            double const b = (hi - start) / delta;
+            t0 = std::max(t0, std::min(a, b));
+            t1 = std::min(t1, std::max(a, b));
+            return t0 <= t1;
+        };
+        if (not clip_axis(line.a.x, dx, box.min.x, box.max.x)
+            or not clip_axis(line.a.y, dy, box.min.y, box.max.y))
+        {
+            return std::nullopt;
+        }
+        return Segment{
+            ImVec2{ float(line.a.x + dx * t0), float(line.a.y + dy * t0) },
+            ImVec2{ float(line.a.x + dx * t1), float(line.a.y + dy * t1) },
+        };
+    }
+
+    std::vector<Segment> bezier_dashes(BezierPoints const& bez, float dash, float gap, Aabb const& clip)
+    {
+        constexpr int segments = 48;
+        std::vector<Segment> dashes;
+        double const period = double(dash) + gap;
+        if (not (period > 0.0))
+        {
+            return dashes;
+        }
+        double travelled = 0.0;
+        ImVec2 prev = bez.a;
+        for (int i = 1; i <= segments; ++i)
+        {
+            ImVec2 const next   = bezier_at(bez, float(i) / float(segments));
+            double const length = std::hypot(double(next.x) - prev.x, double(next.y) - prev.y);
+            std::optional<Segment> const seen = clip_segment(Segment{ prev, next }, clip);
+            if (seen.has_value() and length > 0.0)
+            {
+                double const skipped = std::hypot(double(seen->a.x) - prev.x, double(seen->a.y) - prev.y);
+                double const shown   = std::hypot(double(seen->b.x) - seen->a.x, double(seen->b.y) - seen->a.y);
+                double const phase   = std::fmod(travelled + skipped, period);
+                double const ux      = (double(next.x) - prev.x) / length;
+                double const uy      = (double(next.y) - prev.y) / length;
+                int    const count   = int(shown / period) + 2;
+                for (int k = 0; k < count; ++k)
+                {
+                    double const from = std::max(k * period - phase, 0.0);
+                    double const to   = std::min(k * period - phase + dash, shown);
+                    if (to > from)
+                    {
+                        dashes.push_back(Segment{
+                            ImVec2{ float(seen->a.x + ux * from), float(seen->a.y + uy * from) },
+                            ImVec2{ float(seen->a.x + ux * to),   float(seen->a.y + uy * to) },
+                        });
+                    }
+                }
+            }
+            if (std::isfinite(length))
+            {
+                travelled += length;
+            }
+            prev = next;
+        }
+        return dashes;
+    }
 }

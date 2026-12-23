@@ -373,7 +373,7 @@ namespace piper::studio
 
         float const glyph = ImGui::GetTextLineHeight();
         float const gap   = ui::scaled(3.0f);
-        OverlayRoom room{ overlay_rect(vp.origin_screen, vp.size_screen), nodes, {}, glyph + gap };
+        OverlayRoom room{ overlay_rect(vp.origin_screen, vp.size_screen), nodes, options.reserved, glyph + gap };
         CalloutMetrics const metrics;
 
         // Placed before the badges so a badge knows its callout found no room.

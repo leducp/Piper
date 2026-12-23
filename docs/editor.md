@@ -66,6 +66,29 @@ nothing it feeds counts as observed through it. Tagged nodes fade, and wires tha
 carry nothing observed turn grey. Zoomed out, only the fading shows.
 Disable `pid` in a profile to see `kp_bank`, `ki_bank` and `kd_bank` turn idle.
 
+## Read the rates on the canvas
+
+The canvas colours by rate: each wire takes the colour of the stage its
+consumer runs on, and each node's header the colour of its home stage. The
+legend at the bottom-left lists the stages with their live rate, for example
+`control 1 kHz` or `sample 50 Hz ±3 ticks` once you set a stage to run every
+20 base ticks with a jitter of 3 in **Run**. Click **type** in the legend, or
+use **View → Colour by type**, to colour by data type instead.
+
+In the PID demo, `pid` runs on `control` and `plant` on `plant`, and `control`
+runs first. The wire `pid → plant` is drawn solid: `plant` reads the value
+`pid` wrote earlier in the same tick. The feedback `plant → pid.measured` is
+dashed, with a `prev tick` tag where there is room: `pid` runs before `plant`,
+so it reads the value of the previous tick; hover the tag to see on which
+stages. A pin set to run on other stages than its
+node shows a chip in those stages' colours; hover it to list them.
+
+The mini-map in the bottom-right corner shows the whole graph with the view
+as a rectangle: click to jump, drag the rectangle to pan, and use the wheel
+over it to zoom. Rings mark the selection and the nodes with problems. It
+fades while the whole graph fits the view; press `M` over the canvas to hide
+or show it.
+
 ## Add an output probe
 
 1. Stop the pipeline. Right-click an empty part of the canvas and choose
@@ -97,9 +120,9 @@ fixes undo with **Ctrl+Z**. Otherwise **Fix** is greyed and its tooltip says
 what to do, such as connecting a wire to an unwired input. `x` dismisses the
 callout until the problem's text changes. Warnings show as a `!` on the node,
 with the text on hover; click it to show the node's problems as callouts.
-Callouts never cover a node: when there is no room, the `!` gets a ring
-instead, and clicking it opens the full text and its fixes. Zoom in or pan to
-make room. Info appears in **Check** only.
+Callouts never cover a node, the mini-map or the legend: when there is no
+room, the `!` gets a ring instead, and clicking it opens the full text and its
+fixes. Zoom in or pan to make room. Info appears in **Check** only.
 
 **Log**, next to **Problems**, lists the messages of the session: saves,
 loads with every message of the loader, engine build failures. What the
@@ -186,6 +209,7 @@ and is not saved in the pipeline file.
 | `F1` / `F2` / `F3`          | Edit / Run / Check workspace              |
 | `Ctrl+B`                    | toggle the inspector (Edit, Run)          |
 | `Ctrl+G`                    | toggle snap-to-grid                       |
+| `M` (canvas hovered)        | toggle the mini-map                       |
 | `Alt+Left` / `Alt+Right`    | previous / next stage                     |
 
 When you need an operation beyond the available node types,
