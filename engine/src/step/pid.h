@@ -23,12 +23,12 @@ namespace piper::engine::step
 
         void declare_io() override
         {
-            declare_input<T>("setpoint");
-            declare_input<T>("measured");
-            declare_input<T>("kp");
-            declare_input<T>("ki");
-            declare_input<T>("kd");
-            declare_input<T>("dt_in", /*optional=*/true);
+            setpoint_ = declare_input<T>("setpoint");
+            measured_ = declare_input<T>("measured");
+            kp_       = declare_input<T>("kp");
+            ki_       = declare_input<T>("ki");
+            kd_       = declare_input<T>("kd");
+            dt_in_    = declare_input<T>("dt_in", /*optional=*/true);
             declare_output<T>("out", out_);
             first_tick_ = true;
         }
@@ -42,13 +42,13 @@ namespace piper::engine::step
 
         void compute(HashedString) override
         {
-            T const sp = input<T>("setpoint");
-            T const m  = input<T>("measured");
-            T const kp = input<T>("kp");
-            T const ki = input<T>("ki");
-            T const kd = input<T>("kd");
+            T const sp = input(setpoint_);
+            T const m  = input(measured_);
+            T const kp = input(kp_);
+            T const ki = input(ki_);
+            T const kd = input(kd_);
 
-            double const dt = resolve_dt<T>(dt_member_);
+            double const dt = resolve_dt(dt_in_, dt_member_);
 
             T const e = static_cast<T>(sp - m);
 
@@ -97,14 +97,20 @@ namespace piper::engine::step
         }
 
     private:
-        T      out_{};
-        T      integral_{};
-        T      prev_measured_{};
-        T      d_filtered_{};
-        double dt_member_{0.001};
-        double out_min_{-1e30};
-        double out_max_{1e30};
-        bool   first_tick_{true};
+        InputRef<T> setpoint_;
+        InputRef<T> measured_;
+        InputRef<T> kp_;
+        InputRef<T> ki_;
+        InputRef<T> kd_;
+        InputRef<T> dt_in_;
+        T           out_{};
+        T           integral_{};
+        T           prev_measured_{};
+        T           d_filtered_{};
+        double      dt_member_{0.001};
+        double      out_min_{-1e30};
+        double      out_max_{1e30};
+        bool        first_tick_{true};
     };
 }
 

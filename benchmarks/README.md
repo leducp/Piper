@@ -50,8 +50,8 @@ engine's own cost.
    - `tick()` with the default clock and with a constant clock: the clock
      read per tick.
    - A step summing K inputs (K = 1, 4, 16) through `input<double>(name)`
-     with short names, with 40-character names, and through pointers
-     resolved once: the cost per input read.
+     with short names, with 40-character names, through `InputRef`
+     handles, and through pointers resolved once: the cost per input read.
    - `input()`, `has_input()` and a reference read called directly on a
      built step.
 
@@ -70,13 +70,14 @@ to four pinned runs.
 
 | ns | A | B | C | D | Piper |
 |---|---:|---:|---:|---:|---:|
-| Chain, per step (fitted) | 0.20 | 0.80 | 1.9 | 1.8 | 15.5 |
-| Chain, N = 64, per tick | 12.7 | 51.5 | 119 | 116 | 1023 |
-| PID loop, per `play()` | 10.1 | 11.5 | 11.8 | 12.0 | 108 |
-| PID loop, one `tick()` per stage | – | – | – | – | 155 |
+| Chain, per step (fitted) | 0.20 | 0.80 | 1.9 | 1.8 | 3.3 |
+| Chain, N = 64, per tick | 12.7 | 51.5 | 119 | 116 | 241 |
+| PID loop, per `play()` | 10.1 | 11.5 | 11.8 | 12.0 | 50 |
+| PID loop, one `tick()` per stage | – | – | – | – | 96 |
 | Dispatch, per empty step | – | – | – | 1.5 | 1.9 |
 | Clock read, per `tick()` or `play()` | – | – | – | – | 17 |
-| Input read by name, short / 40-char, per read | – | – | – | – | 6.1 / 8.0 |
+| Input read by name, short / 40-char, per read | – | – | – | – | 6.2 / 8.0 |
+| Input read through a handle, per read | – | – | – | – | 0.59 |
 | Input read through a pointer resolved once, per read | – | – | – | – | 0.6 |
 | Heap allocations per tick | 0 | 0 | 0 | 0 | 0 |
 
@@ -84,7 +85,8 @@ to four pinned runs.
 - **The clock read is the largest fixed cost.** `play()` pays it once and
   `tick(stage)` once per call, which is why ticking the three PID stages
   one by one costs more than one `play()`.
-- **Input reads by name dominate.** Hashing the name on every read is the
-  largest part of what Piper adds over D: of the ~96 ns in the PID loop,
-  8 reads take ~56 ns, 2 `has_input()` ~7 ns, 8 dispatches ~15 ns and one
-  clock read ~17 ns.
+- **A read through a handle costs what a pointer costs**, about a tenth of a
+  read by name. The built-in steps read through handles, so Piper stays
+  within ~1.4 ns per step of plain virtual calls in the chain.
+- **PID loop**: of the ~38 ns over D, one clock read (~17 ns), 8 dispatches
+  (~15 ns) and 8 input reads (~5 ns) add up to ~37 ns.

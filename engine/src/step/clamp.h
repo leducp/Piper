@@ -18,7 +18,7 @@ namespace piper::engine::step
 
         void declare_io() override
         {
-            declare_input<T>("in");
+            in_ = declare_input<T>("in");
             declare_output<T>("out", out_);
         }
 
@@ -30,7 +30,7 @@ namespace piper::engine::step
 
         void compute(HashedString) override
         {
-            T const v = input<T>("in");
+            T const v = input(in_);
             if (v < min_)
             {
                 out_ = min_;
@@ -46,9 +46,10 @@ namespace piper::engine::step
         }
 
     private:
-        T out_{};
-        T min_{};
-        T max_{};
+        InputRef<T> in_;
+        T           out_{};
+        T           min_{};
+        T           max_{};
     };
 }
 

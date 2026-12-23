@@ -20,6 +20,7 @@ namespace piper_bench
     using piper::NodeType;
     using piper::Point;
     using piper::engine::HashedString;
+    using piper::engine::InputRef;
     using piper::engine::Step;
 
     class NoopStep final : public Step
@@ -31,6 +32,7 @@ namespace piper_bench
     enum class ReadBy
     {
         Name,
+        Handle,
         Pointer,   // resolved on the first compute()
     };
 
@@ -42,10 +44,11 @@ namespace piper_bench
 
         void declare_io() override
         {
+            handles_.clear();
             pointers_.clear();
             for (auto const& n : names_)
             {
-                declare_input<double>(n);
+                handles_.push_back(declare_input<double>(n));
             }
             declare_output<double>("out", out_);
         }
@@ -70,6 +73,13 @@ namespace piper_bench
                     acc += input<double>(n);
                 }
             }
+            else if constexpr (By == ReadBy::Handle)
+            {
+                for (auto h : handles_)
+                {
+                    acc += input(h);
+                }
+            }
             else
             {
                 for (double const* p : pointers_)
@@ -81,9 +91,10 @@ namespace piper_bench
         }
 
     private:
-        std::vector<std::string>   names_;
-        std::vector<double const*> pointers_;
-        double                     out_{0.0};
+        std::vector<std::string>      names_;
+        std::vector<InputRef<double>> handles_;
+        std::vector<double const*>    pointers_;
+        double                        out_{0.0};
     };
 
     std::string long_pin_name(std::size_t k)
@@ -278,6 +289,7 @@ namespace piper_bench
         print_columns();
         bench_reads<ReadBy::Name>   (reg, opt, "input(name), short names",   false);
         bench_reads<ReadBy::Name>   (reg, opt, "input(name), 40-char names", true);
+        bench_reads<ReadBy::Handle> (reg, opt, "input(handle)",             false);
         bench_reads<ReadBy::Pointer>(reg, opt, "pointers resolved once",     false);
 
         bench_direct_calls(reg, opt);

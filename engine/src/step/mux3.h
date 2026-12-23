@@ -19,32 +19,36 @@ namespace piper::engine::step
 
         void declare_io() override
         {
-            declare_input<T>("in0");
-            declare_input<T>("in1");
-            declare_input<T>("in2");
-            declare_input<int32_t>("select");
+            in0_    = declare_input<T>("in0");
+            in1_    = declare_input<T>("in1");
+            in2_    = declare_input<T>("in2");
+            select_ = declare_input<int32_t>("select");
             declare_output<T>("out", out_);
         }
 
         void compute(HashedString) override
         {
-            int32_t const sel = input<int32_t>("select");
+            int32_t const sel = input(select_);
             if (sel <= 0)
             {
-                out_ = input<T>("in0");
+                out_ = input(in0_);
             }
             else if (sel == 1)
             {
-                out_ = input<T>("in1");
+                out_ = input(in1_);
             }
             else
             {
-                out_ = input<T>("in2");
+                out_ = input(in2_);
             }
         }
 
     private:
-        T out_{};
+        InputRef<T>       in0_;
+        InputRef<T>       in1_;
+        InputRef<T>       in2_;
+        InputRef<int32_t> select_;
+        T                 out_{};
     };
 }
 

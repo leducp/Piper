@@ -15,18 +15,20 @@ namespace piper::engine::step
 
         void declare_io() override
         {
-            declare_input<T>("a");
-            declare_input<T>("b");
+            a_ = declare_input<T>("a");
+            b_ = declare_input<T>("b");
             declare_output<T>("out", out_);
         }
 
         void compute(HashedString) override
         {
-            out_ = static_cast<T>(input<T>("a") * input<T>("b"));
+            out_ = static_cast<T>(input(a_) * input(b_));
         }
 
     private:
-        T out_{};
+        InputRef<T> a_;
+        InputRef<T> b_;
+        T           out_{};
     };
 }
 
