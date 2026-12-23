@@ -23,6 +23,9 @@ namespace piper::studio
     // Empty box when they do not overlap.
     Box intersect(Box const& a, Box const& b);
 
+    // Point of `box` closest to `p`.
+    Point nearest(Box const& box, Point p);
+
     // Canvas to mini-map: map = offset + canvas * scale.
     struct MapTransform
     {

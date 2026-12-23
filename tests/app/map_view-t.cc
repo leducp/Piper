@@ -58,3 +58,14 @@ TEST(MapView, MergeAndIntersect)
     EXPECT_FLOAT_EQ(none.width(), 0.0f);
     EXPECT_FLOAT_EQ(none.height(), 0.0f);
 }
+
+TEST(MapView, NearestStaysInTheBox)
+{
+    Box const box{ Point{ 0.0f, 0.0f }, Point{ 10.0f, 20.0f } };
+    Point const inside = nearest(box, Point{ 4.0f, 5.0f });
+    EXPECT_FLOAT_EQ(inside.x, 4.0f);
+    EXPECT_FLOAT_EQ(inside.y, 5.0f);
+    Point const outside = nearest(box, Point{ -3.0f, 1.0e9f });
+    EXPECT_FLOAT_EQ(outside.x, 0.0f);
+    EXPECT_FLOAT_EQ(outside.y, 20.0f);
+}

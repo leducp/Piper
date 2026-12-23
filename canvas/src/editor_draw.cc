@@ -288,19 +288,22 @@ namespace piper::canvas
 
     void Editor::draw_grid(ImDrawList* draw_list, ImVec2 const& origin, ImVec2 const& canvas_min, ImVec2 const& canvas_max)
     {
-        float  const spacing    = style_.grid_spacing;
-        for (float x = std::floor(canvas_min.x / spacing) * spacing;
-             x < canvas_max.x;
-             x += spacing)
+        // Counted: far from the origin, adding the spacing no longer changes a float.
+        float const spacing = style_.grid_spacing;
+        float const left    = std::floor(canvas_min.x / spacing) * spacing;
+        float const top     = std::floor(canvas_min.y / spacing) * spacing;
+        int const   columns = int(std::ceil((canvas_max.x - left) / spacing));
+        int const   rows    = int(std::ceil((canvas_max.y - top) / spacing));
+        for (int i = 0; i < columns; ++i)
         {
+            float  const x = left + float(i) * spacing;
             ImVec2 const a = transform_.to_screen({ x, canvas_min.y }, origin);
             ImVec2 const b = transform_.to_screen({ x, canvas_max.y }, origin);
             draw_list->AddLine(a, b, style_.grid_line);
         }
-        for (float y = std::floor(canvas_min.y / spacing) * spacing;
-             y < canvas_max.y;
-             y += spacing)
+        for (int i = 0; i < rows; ++i)
         {
+            float  const y = top + float(i) * spacing;
             ImVec2 const a = transform_.to_screen({ canvas_min.x, y }, origin);
             ImVec2 const b = transform_.to_screen({ canvas_max.x, y }, origin);
             draw_list->AddLine(a, b, style_.grid_line);
