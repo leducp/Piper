@@ -354,7 +354,9 @@ namespace piper::studio
         std::vector<OverlayNode> nodes;
         for (canvas::Node const& cn : doc.adapter.nodes())
         {
-            if (cn.shape != canvas::Shape::Rect)
+            // A label shows only its errors.
+            if (cn.shape != canvas::Shape::Rect
+                and doc.problems.of(Diagnostic::Severity::Error, NodeId(cn.id.v)).empty())
             {
                 continue;
             }
@@ -491,7 +493,7 @@ namespace piper::studio
                 tip  = "Disabled in profile " + doc.active_profile
                      + " — not run, outputs hold their last value";
             }
-            else if (not doc.adapter.observed(n.id))
+            else if (not doc.adapter.observed(n.id) and doc.graph.find_label(n.id) == nullptr)
             {
                 tag = "idle";
                 tip = "Running — nothing observed depends on it in profile " + doc.active_profile;

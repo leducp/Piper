@@ -34,6 +34,8 @@ namespace piper::studio
             case Diagnostic::Kind::DuplicateExternalName:
             case Diagnostic::Kind::UnwiredInput:
             case Diagnostic::Kind::TimestepMismatch:
+            case Diagnostic::Kind::BuildFailed:
+            case Diagnostic::Kind::MissingStep:
             {
                 return false;
             }

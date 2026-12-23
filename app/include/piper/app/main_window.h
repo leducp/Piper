@@ -237,6 +237,7 @@ namespace piper::studio
         void draw_log();
         void draw_status_bar(Document& doc);
         void select_and_centre(Document& doc, NodeId id);
+        void select_and_centre(Document& doc, Link const& link);
         std::string inspector_blocker() const;
         void toggle_inspector();
 

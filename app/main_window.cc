@@ -1736,6 +1736,8 @@ namespace piper::studio
         doc.engine->set_clock([timeline] { return timeline->time(); });
         doc.live_timeline.restart(wall_now());
         auto const r = doc.engine->build(doc.graph, step_registry_);
+        doc.build_problems.clear();
+        doc.lint_dirty = true;
         if (not r.ok)
         {
             std::string msg = failure;
@@ -1746,6 +1748,8 @@ namespace piper::studio
                 separator = "; ";
             }
             log(Diagnostic::Severity::Error, msg);
+            doc.build_problems          = build_problems(r, doc.graph);
+            doc.build_problems_revision = doc.command_stack.execution_revision();
             stop_live_engine(doc);
             return false;
         }
@@ -2100,9 +2104,18 @@ namespace piper::studio
             {
                 problems.push_back(std::move(*d));
             }
+            // An unknown type is a load error already.
+            if (step_registry_.find(n.type) == nullptr and registry_.find(n.type) != nullptr)
+            {
+                add(Diagnostic::Kind::MissingStep, n, {}, "no step is built in for type '" + n.type + "': the studio cannot run it");
+            }
         }
 
         std::ranges::move(still_applying(doc.load_diagnostics, doc.graph, registry_), std::back_inserter(problems));
+        if (doc.build_problems_revision == doc.command_stack.execution_revision())
+        {
+            add_build_problems(problems, doc.build_problems);
+        }
         doc.problems.assign(std::move(problems));
 
         std::unordered_set<std::string> keys;

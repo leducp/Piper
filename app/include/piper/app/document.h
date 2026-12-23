@@ -117,7 +117,11 @@ namespace piper::studio
         // Load diagnostics describing the graph, kept until the next load;
         // the others go to the session log.
         std::vector<Diagnostic>     load_diagnostics;
-        // Lints and the load_diagnostics that still hold: what the canvas,
+        // What stopped the last engine build; it holds while the graph's
+        // execution revision is the one built.
+        std::vector<Diagnostic>     build_problems;
+        std::size_t                 build_problems_revision{0};
+        // Lints, and the load and build problems that still hold: what the canvas,
         // Check, the Run gate and the status bar show.
         ProblemList                 problems;
         // Canvas callouts by problem key: errors dismissed with the

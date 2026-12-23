@@ -1254,6 +1254,12 @@ namespace piper::canvas
         }
     }
 
+    void Editor::select_link(LinkId id)
+    {
+        set_selection({});
+        selected_link_ = id;
+    }
+
     ImVec2 Editor::screen_to_canvas(ImVec2 const& screen) const
     {
         return transform_.to_canvas(screen, last_origin_);

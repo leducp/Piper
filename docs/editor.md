@@ -114,6 +114,9 @@ press `F3`, to open **Check**. Problems are grouped by severity; the count
 buttons at the top show or hide each group. Click a problem to select and
 centre its node. Problems follow the current graph: a problem found on load,
 such as a link between pins of different types, disappears once you fix it.
+When the engine does not build, its errors join the problems until you edit what
+runs or a build succeeds; clicking a cycle selects one of its wires. Info
+lists the nodes whose type the studio has no step for.
 
 In **Edit**, each error also gets a one-line callout in free space next to
 its node; hover it for the full text. **Fix** works when the fix is

@@ -75,6 +75,8 @@ namespace
             case piper::Diagnostic::Kind::DuplicateExternalName: { return "duplicate-external-name"; }
             case piper::Diagnostic::Kind::UnwiredInput:          { return "unwired-input"; }
             case piper::Diagnostic::Kind::TimestepMismatch:      { return "timestep-mismatch"; }
+            case piper::Diagnostic::Kind::BuildFailed:           { return "build-failed"; }
+            case piper::Diagnostic::Kind::MissingStep:           { return "missing-step"; }
         }
         return "unknown";
     }
