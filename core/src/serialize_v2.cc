@@ -1,5 +1,7 @@
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -106,16 +108,10 @@ namespace piper::v2
     {
         if (is_numeric_data_type(data_type))
         {
-            try
+            json parsed = json::parse(value, nullptr, false);
+            if (parsed.is_number())
             {
-                json parsed = json::parse(value);
-                if (parsed.is_number())
-                {
-                    return parsed;
-                }
-            }
-            catch (json::parse_error const&)
-            {
+                return parsed;
             }
             return value;
         }
@@ -333,6 +329,51 @@ namespace piper::v2
         return serialize_bundle({ PipelineRef{ name, &g } });
     }
 
+    // `point` is kept when the field is missing or malformed; only the latter is reported.
+    void parse_point(json const& entry, char const* field, std::string const& owner,
+                     Point& point, std::vector<Diagnostic>& diags)
+    {
+        auto const it = entry.find(field);
+        if (it == entry.end())
+        {
+            return;
+        }
+        if (it->is_array() and it->size() == 2 and it->at(0).is_number() and it->at(1).is_number())
+        {
+            constexpr double limit = std::numeric_limits<float>::max();
+            double const x = it->at(0).get<double>();
+            double const y = it->at(1).get<double>();
+            if (std::abs(x) <= limit and std::abs(y) <= limit)
+            {
+                point = Point{ float(x), float(y) };
+                return;
+            }
+        }
+        diags.push_back(schema_error(owner + " has malformed '" + field + "' (expected [x, y])"));
+    }
+
+    // A malformed entry is reported and the others are still read.
+    template<typename F>
+    void for_each_entry(json const& owner, char const* field, std::vector<Diagnostic>& diags, F const& read)
+    {
+        auto const it = owner.find(field);
+        if (it == owner.end() or not it->is_array())
+        {
+            return;
+        }
+        for (auto const& entry : *it)
+        {
+            try
+            {
+                read(entry);
+            }
+            catch (json::exception const& e)
+            {
+                diags.push_back(schema_error(std::string("malformed entry in '") + field + "': " + e.what()));
+            }
+        }
+    }
+
     // `diags` gets what is wrong in a node that is kept.
     result<Node, Diagnostic> parse_node(json const& node_json, std::vector<Diagnostic>& diags)
     {
@@ -350,20 +391,7 @@ namespace piper::v2
             out.note  = node_json.value("note",  std::string{});
             out.modes = node_json.value("modes", std::vector<std::string>{ "enable" });
 
-            if (auto pos_it = node_json.find("pos"); pos_it != node_json.end())
-            {
-                if (pos_it->is_array() and pos_it->size() == 2)
-                {
-                    out.pos.x = pos_it->at(0).get<float>();
-                    out.pos.y = pos_it->at(1).get<float>();
-                }
-                else
-                {
-                    diags.push_back(schema_error(
-                        "node " + std::to_string(out.id)
-                        + " has malformed 'pos' (expected [x, y])"));
-                }
-            }
+            parse_point(node_json, "pos", "node " + std::to_string(out.id), out.pos, diags);
 
             if (auto attrs_it = node_json.find("attrs"); attrs_it != node_json.end() and attrs_it->is_array())
             {
@@ -589,39 +617,36 @@ namespace piper::v2
             default_profile = it->get<std::string>();
         }
 
-        if (auto it = doc.find("stages"); it != doc.end() and it->is_array())
+        for_each_entry(doc, "stages", result.diagnostics, [&](json const& stage_json)
         {
-            for (auto const& stage_json : *it)
+            if (not stage_json.contains("name"))
             {
-                if (not stage_json.contains("name"))
+                result.diagnostics.push_back(schema_error("stage missing 'name'"));
+                return;
+            }
+            Stage s;
+            s.name = stage_json.at("name").get<std::string>();
+            if (auto color_it = stage_json.find("color"); color_it != stage_json.end() and color_it->is_string())
+            {
+                auto parsed = parse_rgba(color_it->get<std::string>());
+                if (parsed.has_value())
                 {
-                    result.diagnostics.push_back(schema_error("stage missing 'name'"));
-                    continue;
+                    s.color = *parsed;
                 }
-                Stage s;
-                s.name = stage_json.at("name").get<std::string>();
-                if (auto color_it = stage_json.find("color"); color_it != stage_json.end() and color_it->is_string())
+                else
                 {
-                    auto parsed = parse_rgba(color_it->get<std::string>());
-                    if (parsed.has_value())
-                    {
-                        s.color = *parsed;
-                    }
-                    else
-                    {
-                        result.diagnostics.push_back(schema_error(
-                            "stage '" + s.name + "' has malformed color"));
-                    }
-                }
-                if (result.graph.add_stage(s))
-                {
-                    Diagnostic d;
-                    d.kind    = Diagnostic::Kind::DuplicateStageName;
-                    d.message = "duplicate stage name '" + s.name + "'";
-                    result.diagnostics.push_back(d);
+                    result.diagnostics.push_back(schema_error(
+                        "stage '" + s.name + "' has malformed color"));
                 }
             }
-        }
+            if (result.graph.add_stage(s))
+            {
+                Diagnostic d;
+                d.kind    = Diagnostic::Kind::DuplicateStageName;
+                d.message = "duplicate stage name '" + s.name + "'";
+                result.diagnostics.push_back(d);
+            }
+        });
 
         if (auto it = doc.find("nodes"); it != doc.end() and it->is_array())
         {
@@ -703,6 +728,54 @@ namespace piper::v2
                 }
             }
         }
+
+        for_each_entry(doc, "labels", result.diagnostics, [&](json const& lj)
+        {
+            Label l;
+            if (lj.contains("id"))
+            {
+                l.id = lj.at("id").get<LabelId>();
+            }
+            if (l.id == invalid_label_id)
+            {
+                result.diagnostics.push_back(schema_error("label missing 'id'"));
+                return;
+            }
+            std::string kind_str{"in"};
+            if (auto kit = lj.find("kind"); kit != lj.end() and kit->is_string())
+            {
+                kind_str = kit->get<std::string>();
+            }
+            l.kind = LabelKind::In;
+            if (kind_str == "out") { l.kind = LabelKind::Out; }
+            if (auto nit = lj.find("name"); nit != lj.end() and nit->is_string())
+            {
+                l.name = nit->get<std::string>();
+            }
+            parse_point(lj, "pos", "label " + std::to_string(l.id), l.pos, result.diagnostics);
+            if (auto cit = lj.find("color"); cit != lj.end() and cit->is_string())
+            {
+                auto parsed = parse_rgba(cit->get<std::string>());
+                if (parsed.has_value())
+                {
+                    l.color = *parsed;
+                }
+                else
+                {
+                    result.diagnostics.push_back(schema_error(
+                        "label '" + l.name + "' has malformed color"));
+                }
+            }
+            if (max_node_id < l.id)
+            {
+                max_node_id = l.id;
+            }
+            if (result.graph.insert_label(l))
+            {
+                result.diagnostics.push_back(schema_error(
+                    "duplicate label id " + std::to_string(l.id)));
+            }
+        });
 
         if (auto it = doc.find("links"); it != doc.end() and it->is_array())
         {
@@ -828,64 +901,58 @@ namespace piper::v2
         }
 
         std::vector<Profile> profiles;
-        if (auto it = doc.find("profiles"); it != doc.end() and it->is_array())
+        for_each_entry(doc, "profiles", result.diagnostics, [&](json const& profile_json)
         {
-            for (auto const& profile_json : *it)
+            if (not profile_json.contains("name"))
             {
-                if (not profile_json.contains("name"))
-                {
-                    result.diagnostics.push_back(schema_error("profile missing 'name'"));
-                    continue;
-                }
-                Profile m;
-                m.name = profile_json.at("name").get<std::string>();
+                result.diagnostics.push_back(schema_error("profile missing 'name'"));
+                return;
+            }
+            Profile m;
+            m.name = profile_json.at("name").get<std::string>();
 
-                if (auto pn_it = profile_json.find("per_node"); pn_it != profile_json.end() and pn_it->is_array())
+            for_each_entry(profile_json, "per_node", result.diagnostics, [&](json const& entry)
+            {
+                if (not entry.contains("node") or not entry.contains("mode"))
                 {
-                    for (auto const& entry : *pn_it)
-                    {
-                        if (not entry.contains("node") or not entry.contains("mode"))
-                        {
-                            result.diagnostics.push_back(schema_error(
-                                "profile '" + m.name + "' per_node entry missing 'node' or 'mode'"));
-                            continue;
-                        }
-                        NodeId nid       = entry.at("node").get<NodeId>();
-                        std::string mode = entry.at("mode").get<std::string>();
-
-                        if (result.graph.find_node(nid) == nullptr)
-                        {
-                            Diagnostic d;
-                            d.kind    = Diagnostic::Kind::OrphanProfileReference;
-                            d.message = "profile '" + m.name + "' references unknown node "
-                                        + std::to_string(nid);
-                            d.node_id = nid;
-                            result.diagnostics.push_back(d);
-                        }
-                        m.per_node[nid] = mode;
-                    }
+                    result.diagnostics.push_back(schema_error(
+                        "profile '" + m.name + "' per_node entry missing 'node' or 'mode'"));
+                    return;
                 }
+                NodeId nid       = entry.at("node").get<NodeId>();
+                std::string mode = entry.at("mode").get<std::string>();
 
-                bool duplicate = false;
-                for (auto const& existing : profiles)
-                {
-                    if (existing.name == m.name)
-                    {
-                        duplicate = true;
-                        break;
-                    }
-                }
-                if (duplicate)
+                if (result.graph.find_node(nid) == nullptr)
                 {
                     Diagnostic d;
-                    d.kind    = Diagnostic::Kind::DuplicateProfileName;
-                    d.message = "duplicate profile name '" + m.name + "'";
+                    d.kind    = Diagnostic::Kind::OrphanProfileReference;
+                    d.message = "profile '" + m.name + "' references unknown node "
+                                + std::to_string(nid);
+                    d.node_id = nid;
                     result.diagnostics.push_back(d);
-                    continue;
                 }
-                profiles.push_back(std::move(m));
+                m.per_node[nid] = mode;
+            });
+
+            bool duplicate = false;
+            for (auto const& existing : profiles)
+            {
+                if (existing.name == m.name)
+                {
+                    duplicate = true;
+                    break;
+                }
             }
-        }
+            if (duplicate)
+            {
+                Diagnostic d;
+                d.kind    = Diagnostic::Kind::DuplicateProfileName;
+                d.message = "duplicate profile name '" + m.name + "'";
+                result.diagnostics.push_back(d);
+                return;
+            }
+            profiles.push_back(std::move(m));
+        });
 
         bool const has_profiles = not profiles.empty();
         result.graph.replace_profiles(std::move(profiles), default_profile);
@@ -909,108 +976,43 @@ namespace piper::v2
         check_stage_references(result.graph, result.diagnostics);
 
         AnnotationId max_annotation_id = invalid_annotation_id;
-        if (auto it = doc.find("annotations"); it != doc.end() and it->is_array())
+        for_each_entry(doc, "annotations", result.diagnostics, [&](json const& an)
         {
-            for (auto const& an : *it)
+            Annotation a;
+            if (an.contains("id"))
             {
-                Annotation a;
-                if (an.contains("id"))
+                a.id = an.at("id").get<AnnotationId>();
+            }
+            if (a.id == invalid_annotation_id)
+            {
+                result.diagnostics.push_back(schema_error("annotation missing 'id'"));
+                return;
+            }
+            std::string const owner = "annotation " + std::to_string(a.id);
+            parse_point(an, "pos", owner, a.pos, result.diagnostics);
+            parse_point(an, "size", owner, a.size, result.diagnostics);
+            if (auto cit = an.find("color"); cit != an.end() and cit->is_string())
+            {
+                auto parsed = parse_rgba(cit->get<std::string>());
+                if (parsed.has_value())
                 {
-                    a.id = an.at("id").get<AnnotationId>();
-                }
-                if (a.id == invalid_annotation_id)
-                {
-                    result.diagnostics.push_back(schema_error("annotation missing 'id'"));
-                    continue;
-                }
-                if (auto pit = an.find("pos"); pit != an.end() and pit->is_array() and pit->size() == 2)
-                {
-                    a.pos.x = pit->at(0).get<float>();
-                    a.pos.y = pit->at(1).get<float>();
-                }
-                if (auto sit = an.find("size"); sit != an.end() and sit->is_array() and sit->size() == 2)
-                {
-                    a.size.x = sit->at(0).get<float>();
-                    a.size.y = sit->at(1).get<float>();
-                }
-                if (auto cit = an.find("color"); cit != an.end() and cit->is_string())
-                {
-                    auto parsed = parse_rgba(cit->get<std::string>());
-                    if (parsed.has_value())
-                    {
-                        a.color = *parsed;
-                    }
-                }
-                if (auto tit = an.find("text"); tit != an.end() and tit->is_string())
-                {
-                    a.text = tit->get<std::string>();
-                }
-                if (a.id > max_annotation_id)
-                {
-                    max_annotation_id = a.id;
-                }
-                if (result.graph.insert_annotation(a))
-                {
-                    result.diagnostics.push_back(schema_error(
-                        "duplicate annotation id " + std::to_string(a.id)));
+                    a.color = *parsed;
                 }
             }
-        }
-
-        if (auto it = doc.find("labels"); it != doc.end() and it->is_array())
-        {
-            for (auto const& lj : *it)
+            if (auto tit = an.find("text"); tit != an.end() and tit->is_string())
             {
-                Label l;
-                if (lj.contains("id"))
-                {
-                    l.id = lj.at("id").get<LabelId>();
-                }
-                if (l.id == invalid_label_id)
-                {
-                    result.diagnostics.push_back(schema_error("label missing 'id'"));
-                    continue;
-                }
-                std::string kind_str{"in"};
-                if (auto kit = lj.find("kind"); kit != lj.end() and kit->is_string())
-                {
-                    kind_str = kit->get<std::string>();
-                }
-                l.kind = LabelKind::In;
-                if (kind_str == "out") { l.kind = LabelKind::Out; }
-                if (auto nit = lj.find("name"); nit != lj.end() and nit->is_string())
-                {
-                    l.name = nit->get<std::string>();
-                }
-                if (auto pit = lj.find("pos"); pit != lj.end() and pit->is_array() and pit->size() == 2)
-                {
-                    l.pos.x = pit->at(0).get<float>();
-                    l.pos.y = pit->at(1).get<float>();
-                }
-                if (auto cit = lj.find("color"); cit != lj.end() and cit->is_string())
-                {
-                    auto parsed = parse_rgba(cit->get<std::string>());
-                    if (parsed.has_value())
-                    {
-                        l.color = *parsed;
-                    }
-                    else
-                    {
-                        result.diagnostics.push_back(schema_error(
-                            "label '" + l.name + "' has malformed color"));
-                    }
-                }
-                if (max_node_id < l.id)
-                {
-                    max_node_id = l.id;
-                }
-                if (result.graph.insert_label(l))
-                {
-                    result.diagnostics.push_back(schema_error(
-                        "duplicate label id " + std::to_string(l.id)));
-                }
+                a.text = tit->get<std::string>();
             }
-        }
+            if (a.id > max_annotation_id)
+            {
+                max_annotation_id = a.id;
+            }
+            if (result.graph.insert_annotation(a))
+            {
+                result.diagnostics.push_back(schema_error(
+                    "duplicate annotation id " + std::to_string(a.id)));
+            }
+        });
 
         result.graph.reserve_ids_above(max_node_id, max_link_id);
         result.graph.reserve_annotation_id_above(max_annotation_id);
@@ -1034,23 +1036,19 @@ namespace piper::v2
         return result;
     }
 
-    BundleLoadResult deserialize_bundle(std::string_view     jsonstr,
-                                         NodeRegistry const& registry)
+    json parse_document(std::string_view text)
     {
         json doc;
+        int  version = 0;
         try
         {
-            doc = json::parse(jsonstr);
+            doc     = json::parse(text);
+            version = doc.value("version", 0);
         }
-        catch (json::parse_error const& e)
+        catch (json::exception const& e)
         {
             throw std::runtime_error(std::string("malformed JSON: ") + e.what());
         }
-
-        int version = doc.value("version", 0);
-        // parse_pipeline_body picks up legacy label_in/label_out node
-        // entries and promotes them to first-class Labels regardless of
-        // the version integer.
         if (version < min_supported_version or version > format_version)
         {
             throw std::runtime_error(
@@ -1058,6 +1056,43 @@ namespace piper::v2
                 + " (supported: " + std::to_string(min_supported_version)
                 + ".." + std::to_string(format_version) + ")");
         }
+        return doc;
+    }
+
+    std::vector<std::string> split_bundle(std::string_view jsonstr)
+    {
+        json const doc = parse_document(jsonstr);
+        json pipelines = json::array({ doc });
+        if (auto const it = doc.find("pipelines"); it != doc.end() and it->is_array())
+        {
+            pipelines = *it;
+        }
+        std::vector<std::string> bundles;
+        for (json const& pipeline_json : pipelines)
+        {
+            json const single = { { "version", format_version }, { "pipelines", json::array({ pipeline_json }) } };
+            bundles.push_back(single.dump());
+        }
+        return bundles;
+    }
+
+    std::string join_bundles(std::vector<std::string> const& bundles)
+    {
+        json pipelines = json::array();
+        for (std::string const& bundle : bundles)
+        {
+            json const doc = json::parse(bundle);
+            json const& entries = doc.at("pipelines");
+            pipelines.insert(pipelines.end(), entries.begin(), entries.end());
+        }
+        json const joined = { { "version", format_version }, { "pipelines", pipelines } };
+        return joined.dump(2);
+    }
+
+    BundleLoadResult deserialize_bundle(std::string_view     jsonstr,
+                                         NodeRegistry const& registry)
+    {
+        json const doc = parse_document(jsonstr);
 
         BundleLoadResult result;
 
@@ -1194,24 +1229,7 @@ namespace piper::v2
 
     RegistryLoadResult deserialize_registry(std::string_view jsonstr)
     {
-        json doc;
-        try
-        {
-            doc = json::parse(jsonstr);
-        }
-        catch (json::parse_error const& e)
-        {
-            throw std::runtime_error(std::string("malformed JSON: ") + e.what());
-        }
-
-        int version = doc.value("version", 0);
-        if (version < min_supported_version or version > format_version)
-        {
-            throw std::runtime_error(
-                "unsupported V2 format version " + std::to_string(version)
-                + " (supported: " + std::to_string(min_supported_version)
-                + ".." + std::to_string(format_version) + ")");
-        }
+        json const doc = parse_document(jsonstr);
 
         RegistryLoadResult result;
 

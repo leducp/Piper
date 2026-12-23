@@ -15,7 +15,7 @@ namespace piper::studio
         {
             return nullptr;
         }
-        auto const file = saved->find(settings_file_key(doc.loaded_path));
+        auto const file = saved->find(settings_file_key(doc.file->path));
         if (file == saved->end())
         {
             return nullptr;
@@ -30,7 +30,7 @@ namespace piper::studio
 
     void MainWindow::save_probes(Document const& doc)
     {
-        if (doc.loaded_path.empty())
+        if (doc.file->path.empty())
         {
             return;
         }
@@ -41,13 +41,13 @@ namespace piper::studio
         }
         Settings s;
         s.probes.emplace();
-        (*s.probes)[settings_file_key(doc.loaded_path)][doc.pipeline_name] = std::move(pins);
+        (*s.probes)[settings_file_key(doc.file->path)][doc.pipeline_name] = std::move(pins);
         store_settings(s);
     }
 
     void MainWindow::save_timing(Document const& doc)
     {
-        if (doc.loaded_path.empty())
+        if (doc.file->path.empty())
         {
             return;
         }
@@ -59,7 +59,7 @@ namespace piper::studio
         }
         Settings s;
         s.timing.emplace();
-        (*s.timing)[settings_file_key(doc.loaded_path)][doc.pipeline_name] = std::move(timing);
+        (*s.timing)[settings_file_key(doc.file->path)][doc.pipeline_name] = std::move(timing);
         store_settings(s);
     }
 

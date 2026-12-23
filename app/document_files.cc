@@ -3,8 +3,7 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
-#include <fstream>
-#include <sstream>
+#include <memory>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -13,12 +12,12 @@
 #include <imgui.h>
 #include <portable-file-dialogs.h>
 
-#include "piper/app/autosave.h"
 #include "piper/app/load_diagnostics.h"
 #include "piper/app/main_window.h"
 #include "piper/app/node_packs.h"
 #include "piper/app/settings.h"
 #include "piper/app/ui.h"
+#include "piper/file.h"
 #include "piper/serialize_v2.h"
 
 namespace piper::studio
@@ -149,7 +148,7 @@ namespace piper::studio
     {
         auto picked = pfd::open_file(
             "Open Piper file",
-            dialog_start_dir(doc.loaded_path),
+            dialog_start_dir(doc.file->path),
             { "Piper graphs", "*.piper *.json", "All files", "*" }).result();
         if (not picked.empty())
         {
@@ -159,118 +158,167 @@ namespace piper::studio
 
     std::error_code MainWindow::load_file(std::string const& path)
     {
-        std::string const blocker = open_file_blocker(path);
-        if (not blocker.empty())
+        std::shared_ptr<PipelineFile> file;
+        if (Document const* shown = find_document(documents_, path))
         {
-            log(Diagnostic::Severity::Error, "Could not open " + path + ": " + blocker);
-            return std::make_error_code(std::errc::no_such_file_or_directory);
+            file = shown->file;
+            log(Diagnostic::Severity::Info, "'" + path + "' is already open");
         }
-        std::ifstream f(path);
-        if (not f.is_open())
+        else
         {
-            log(Diagnostic::Severity::Error, "Could not open " + path);
-            return std::make_error_code(std::errc::io_error);
+            result<PipelineFile> read = read_pipelines(path);
+            if (not read)
+            {
+                return read.error();
+            }
+            file       = std::make_shared<PipelineFile>(std::move(*read));
+            file->path = path;
         }
-        std::ostringstream buf;
-        buf << f.rdbuf();
-        piper::v2::BundleLoadResult bundle;
+        if (std::error_code const error = open_tabs(file, path))
+        {
+            return error;
+        }
+        touch_recent_file(path);
+        return {};
+    }
+
+    std::error_code MainWindow::recover_autosave(std::string const& path)
+    {
+        result<PipelineFile> read = read_pipelines(path);
+        if (not read)
+        {
+            return read.error();
+        }
+        auto const file = std::make_shared<PipelineFile>(std::move(*read));
+        if (std::error_code const error = open_tabs(file, path))
+        {
+            return error;
+        }
+        for (auto const& doc : documents_)
+        {
+            if (doc->file == file)
+            {
+                doc->dirty         = true;
+                doc->autosave_path = path;
+            }
+        }
+        return {};
+    }
+
+    result<PipelineFile> MainWindow::read_pipelines(std::string const& path)
+    {
+        result<std::string> const text = read_file(path);
+        if (not text)
+        {
+            log(Diagnostic::Severity::Error, "Could not open " + path + ": " + text.error().message());
+            return std::unexpected(text.error());
+        }
         try
         {
-            bundle = v2::deserialize_bundle(buf.str(), registry_);
+            return PipelineFile{ {}, v2::split_bundle(*text) };
         }
         catch (std::exception const& e)
         {
             std::fprintf(stderr, "load failed: %s\n", e.what());
             log(Diagnostic::Severity::Error,
                 std::string{"Load failed: "} + e.what());
-            return std::make_error_code(std::errc::invalid_argument);
+            return std::unexpected(std::make_error_code(std::errc::invalid_argument));
         }
+    }
 
-        if (bundle.pipelines.empty())
+    std::error_code MainWindow::open_tabs(std::shared_ptr<PipelineFile> const& file, std::string const& source)
+    {
+        int shown = -1;
+        for (std::size_t i = 0; i < file->pipelines.size(); ++i)
         {
-            std::fprintf(stderr, "load: %s contained no pipelines\n", path.c_str());
-            log(Diagnostic::Severity::Warning,
-                std::string{"'"} + path + "' contained no pipelines");
+            auto const tab = std::find_if(documents_.begin(), documents_.end(),
+                [&](auto const& doc) { return doc->file == file and doc->file_index == i; });
+            if (tab != documents_.end())
+            {
+                if (shown < 0)
+                {
+                    shown = int(tab - documents_.begin());
+                }
+                continue;
+            }
+            v2::BundleLoadResult bundle = v2::deserialize_bundle(file->pipelines[i], registry_);
             for (auto const& d : bundle.diagnostics)
-            {
-                log(d.severity(), path + ": " + d.message);
-            }
-            return std::make_error_code(std::errc::invalid_argument);
-        }
-
-        // The first pipeline reuses the active untitled doc (so opening
-        // a file on startup doesn't leave an empty tab). Extra pipelines
-        // always open as new tabs.
-        bool first = true;
-        for (auto& p : bundle.pipelines)
-        {
-            Document* target = nullptr;
-            if (first)
-            {
-                Document* a = active();
-                bool const reusable = (a != nullptr
-                                       and a->loaded_path.empty()
-                                       and a->graph.nodes().empty()
-                                       and not a->dirty);
-                if (reusable)
-                {
-                    target = a;
-                }
-                first = false;
-            }
-            if (target == nullptr)
-            {
-                target = &add_untitled_document();
-            }
-
-            stop_live_engine(*target);
-            target->graph         = std::move(p.graph);
-            target->load_diagnostics.clear();
-            for (auto const& d : p.diagnostics)
-            {
-                if (describes_graph(d.kind))
-                {
-                    target->load_diagnostics.push_back(d);
-                }
-            }
-            target->problems.assign({});
-            target->lint_dirty    = true;
-            target->loaded_path   = path;
-            target->pipeline_name = std::move(p.name);
-            target->dirty         = false;
-            target->command_stack.clear();
-            target->selection.clear();
-            target->current_stage.clear();
-            target->active_profile = target->graph.default_profile_name();
-            target->adapter.set_current_stage(target->current_stage);
-            target->adapter.set_active_profile(target->active_profile);
-            target->adapter.rebuild();
-            target->editor.request_fit({}, 1.0f);
-            restore_file_settings(*target);
-
-            std::string source = path;
-            if (not target->pipeline_name.empty())
-            {
-                source += " [" + target->pipeline_name + "]";
-            }
-            for (auto const& d : p.diagnostics)
             {
                 log(d.severity(), source + ": " + d.message);
             }
+            for (v2::Pipeline& pipeline : bundle.pipelines)
+            {
+                open_pipeline(std::move(pipeline), file, i, source);
+                shown = active_doc_idx_;
+            }
         }
-        for (auto const& d : bundle.diagnostics)
+        if (shown < 0)
         {
-            log(d.severity(), path + ": " + d.message);
+            std::fprintf(stderr, "load: %s contained no pipelines\n", source.c_str());
+            log(Diagnostic::Severity::Warning, "'" + source + "' contained no pipelines");
+            return std::make_error_code(std::errc::invalid_argument);
         }
-        touch_recent_file(path);
+        active_doc_idx_ = shown;
         return {};
+    }
+
+    void MainWindow::open_pipeline(v2::Pipeline pipeline, std::shared_ptr<PipelineFile> const& file,
+                                   std::size_t index, std::string const& source)
+    {
+        // An empty untitled tab is reused, so opening a file on startup
+        // doesn't leave one behind.
+        Document*  target   = active();
+        bool const reusable = (target != nullptr
+                               and target->file->path.empty()
+                               and target->graph.nodes().empty()
+                               and not target->dirty);
+        if (not reusable)
+        {
+            target = &add_untitled_document();
+        }
+
+        stop_live_engine(*target);
+        target->graph         = std::move(pipeline.graph);
+        target->load_diagnostics.clear();
+        for (auto const& d : pipeline.diagnostics)
+        {
+            if (describes_graph(d.kind))
+            {
+                target->load_diagnostics.push_back(d);
+            }
+        }
+        target->problems.assign({});
+        target->lint_dirty    = true;
+        target->file          = file;
+        target->file_index    = index;
+        target->pipeline_name = std::move(pipeline.name);
+        target->dirty         = false;
+        target->command_stack.clear();
+        target->selection.clear();
+        target->current_stage.clear();
+        target->active_profile = target->graph.default_profile_name();
+        target->adapter.set_current_stage(target->current_stage);
+        target->adapter.set_active_profile(target->active_profile);
+        target->adapter.rebuild();
+        target->editor.request_fit({}, 1.0f);
+        restore_file_settings(*target);
+
+        std::string origin = source;
+        if (not target->pipeline_name.empty())
+        {
+            origin += " [" + target->pipeline_name + "]";
+        }
+        for (auto const& d : pipeline.diagnostics)
+        {
+            log(d.severity(), origin + ": " + d.message);
+        }
     }
 
     std::error_code MainWindow::save(Document& doc)
     {
-        if (not doc.loaded_path.empty())
+        if (not doc.file->path.empty())
         {
-            return save_to(doc, doc.loaded_path);
+            return save_to(doc, doc.file->path);
         }
         return save_as(doc);
     }
@@ -279,7 +327,7 @@ namespace piper::studio
     {
         auto picked = pfd::save_file(
             "Save Piper file as",
-            dialog_start_dir(doc.loaded_path),
+            dialog_start_dir(doc.file->path),
             { "Piper graphs", "*.piper", "All files", "*" }).result();
         if (picked.empty())
         {
@@ -306,88 +354,27 @@ namespace piper::studio
 
     std::error_code MainWindow::save_to(Document& doc, std::string const& path)
     {
-        // Save all tabs sharing this path to keep the bundle intact.
-        // The current document comes first, followed by siblings in tab order.
-        std::vector<v2::PipelineRef> refs;
-        refs.reserve(documents_.size());
-        refs.push_back({ doc.pipeline_name, &doc.graph });
-        for (auto& other : documents_)
+        if (std::error_code const error = save_document(documents_, doc, path))
         {
-            if (other.get() == &doc)
+            std::string reason = error.message();
+            if (error == std::errc::device_or_resource_busy)
             {
-                continue;
+                reason = "it is open in another tab";
             }
-            if (other->loaded_path == path)
+            log(Diagnostic::Severity::Error, "Could not save " + path + ": " + reason);
+            return error;
+        }
+        log(Diagnostic::Severity::Info, "Saved " + std::filesystem::path{ path }.filename().string());
+        for (auto const& tab : documents_)
+        {
+            if (tab->file == doc.file)
             {
-                refs.push_back({ other->pipeline_name, &other->graph });
+                tab->probes.prune_dormant();
+                save_probes(*tab);
+                save_timing(*tab);
             }
         }
-
-        std::string const json = v2::serialize_bundle(refs);
-        std::filesystem::path const target{path};
-        std::filesystem::path const tmp_path = target.string() + ".tmp";
-        std::filesystem::path const bak_path = target.string() + ".bak";
-
-        {
-            std::ofstream f(tmp_path);
-            if (not f.is_open())
-            {
-                log(Diagnostic::Severity::Error, "Save failed: could not open " + tmp_path.string() + " for writing");
-                return std::make_error_code(std::errc::io_error);
-            }
-            f << json;
-            if (not f)
-            {
-                log(Diagnostic::Severity::Error, "Save failed: could not write " + tmp_path.string());
-                return std::make_error_code(std::errc::io_error);
-            }
-        }
-
-        std::error_code ec;
-        if (std::filesystem::exists(target, ec))
-        {
-            // Best-effort: replace previous backup with the soon-to-be-
-            // overwritten file. Failure here is non-fatal.
-            std::filesystem::remove(bak_path, ec);
-            std::filesystem::rename(target, bak_path, ec);
-            if (ec)
-            {
-                log(Diagnostic::Severity::Warning,
-                    "No backup of " + target.string() + " before saving: " + ec.message());
-                ec.clear();
-            }
-        }
-        std::filesystem::rename(tmp_path, target, ec);
-        if (ec)
-        {
-            std::string const msg = "rename " + tmp_path.string() + " -> "
-                                  + target.string() + " failed: " + ec.message();
-            std::fprintf(stderr, "%s\n", msg.c_str());
-            log(Diagnostic::Severity::Error, "Save failed: " + ec.message());
-            return ec;
-        }
-
-        log(Diagnostic::Severity::Info, "Saved " + target.filename().string());
-        doc.loaded_path = path;
-        doc.dirty       = false;
-        doc.probes.prune_dormant();
-        save_probes(doc);
-        save_timing(doc);
-        autosave_remove(doc);
         touch_recent_file(path);
-        // Sibling tabs that contributed to the bundle also become clean
-        // (their on-disk content matches their in-memory graph again).
-        for (auto& other : documents_)
-        {
-            if (other.get() == &doc)
-            {
-                continue;
-            }
-            if (other->loaded_path == path)
-            {
-                other->dirty = false;
-            }
-        }
         return {};
     }
 
@@ -395,7 +382,7 @@ namespace piper::studio
     {
         auto picked = pfd::open_file(
             "Load node types JSON",
-            dialog_start_dir(doc.loaded_path),
+            dialog_start_dir(doc.file->path),
             { "Node packs", "*.json", "All files", "*" }).result();
         if (picked.empty())
         {

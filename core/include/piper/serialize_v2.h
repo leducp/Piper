@@ -53,6 +53,13 @@ namespace piper::v2
     // Convenience: writes a one-entry bundle.
     std::string serialize(Graph const& g, std::string const& name = {});
 
+    // One bundle per pipeline of the file, in file order, those that cannot be
+    // loaded included. Throws like deserialize_bundle.
+    std::vector<std::string> split_bundle(std::string_view json);
+
+    // The reverse: `bundles` come from split_bundle() or serialize().
+    std::string join_bundles(std::vector<std::string> const& bundles);
+
     // Throws std::runtime_error only on malformed JSON or unsupported
     // version. All structural drift is reported via per-pipeline
     // diagnostics (or top-level diagnostics for bundle-shape errors).

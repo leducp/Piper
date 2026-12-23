@@ -15,7 +15,8 @@ namespace piper_settings_test
 
     struct SettingsFile : ::testing::Test
     {
-        std::filesystem::path dir{ std::filesystem::path(::testing::TempDir()) / "piper_settings_test" };
+        std::filesystem::path dir{ std::filesystem::path(::testing::TempDir())
+                                   / (std::string("piper_settings_") + ::testing::UnitTest::GetInstance()->current_test_info()->name()) };
         std::string           path{ (dir / "settings.json").string() };
 
         void SetUp() override    { std::filesystem::remove_all(dir); }
@@ -103,5 +104,18 @@ namespace piper_settings_test
         Settings const loaded = load_settings(path);
         EXPECT_FALSE(loaded.timing.has_value());
         EXPECT_EQ(loaded.probes->at("/a").at("p"), Pins{ "1:out" });
+    }
+
+    TEST_F(SettingsFile, FullDiskIsReportedAndLeavesTheFile)
+    {
+        if (not std::filesystem::exists("/dev/full"))
+        {
+            GTEST_SKIP() << "no /dev/full";
+        }
+        save("/a", "main", Pins{ "1:out" });
+        std::filesystem::create_symlink("/dev/full", path + ".tmp");
+        // Otherwise the file is now /dev/full, which never ends.
+        ASSERT_TRUE(save_settings(Settings{}, path));
+        EXPECT_EQ(load_settings(path).probes->at("/a").at("main"), Pins{ "1:out" });
     }
 }

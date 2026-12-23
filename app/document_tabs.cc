@@ -31,7 +31,7 @@ namespace piper::studio
     std::string MainWindow::tab_title(Document const& doc, int idx) const
     {
         std::string title;
-        if (doc.loaded_path.empty())
+        if (doc.file->path.empty())
         {
             title = "untitled-" + std::to_string(idx + 1);
             if (not doc.pipeline_name.empty())
@@ -42,28 +42,17 @@ namespace piper::studio
         }
         else
         {
-            title = std::filesystem::path(doc.loaded_path).filename().string();
+            title = std::filesystem::path(doc.file->path).filename().string();
             if (title.empty())
             {
-                title = doc.loaded_path;
+                title = doc.file->path;
             }
             // Append the pipeline name when this file holds more than
             // one pipeline (so the user can distinguish siblings).
-            if (not doc.pipeline_name.empty())
+            if (doc.file->pipelines.size() > 1 and not doc.pipeline_name.empty())
             {
-                int siblings = 0;
-                for (auto const& other : documents_)
-                {
-                    if (other->loaded_path == doc.loaded_path)
-                    {
-                        ++siblings;
-                    }
-                }
-                if (siblings > 1)
-                {
-                    title += " : ";
-                    title += doc.pipeline_name;
-                }
+                title += " : ";
+                title += doc.pipeline_name;
             }
         }
         if (doc.dirty)
@@ -142,9 +131,9 @@ namespace piper::studio
             {
                 Document& cd = *documents_[confirm_close_idx_];
                 std::string label{"untitled"};
-                if (not cd.loaded_path.empty())
+                if (not cd.file->path.empty())
                 {
-                    label = std::filesystem::path(cd.loaded_path).filename().string();
+                    label = std::filesystem::path(cd.file->path).filename().string();
                 }
                 ImGui::Text("'%s' has unsaved changes.", label.c_str());
                 ImGui::Separator();
@@ -247,9 +236,9 @@ namespace piper::studio
             {
                 if (not d->dirty) { continue; }
                 std::string label{"untitled"};
-                if (not d->loaded_path.empty())
+                if (not d->file->path.empty())
                 {
-                    label = std::filesystem::path(d->loaded_path).filename().string();
+                    label = std::filesystem::path(d->file->path).filename().string();
                 }
                 ImGui::BulletText("%s", label.c_str());
             }
@@ -265,6 +254,10 @@ namespace piper::studio
             ImGui::SameLine();
             if (ImGui::Button("Discard and quit"))
             {
+                for (auto const& d : documents_)
+                {
+                    autosave_remove(*d);
+                }
                 running_ = false;
                 ImGui::CloseCurrentPopup();
             }
@@ -359,13 +352,9 @@ namespace piper::studio
             {
                 std::string const fname =
                     std::filesystem::path(to_open).filename().string();
-                if (not load_file(to_open))
+                if (not recover_autosave(to_open))
                 {
-                    log(Diagnostic::Severity::Info, "Recovered " + fname);
-                    // Only drop the autosave once its contents are safely
-                    // loaded -- a failed load must keep the sole copy.
-                    std::error_code ec;
-                    std::filesystem::remove(to_open, ec);
+                    log(Diagnostic::Severity::Info, "Recovered " + fname + ": save it to keep it");
                     autosave_pending_.erase(
                         std::remove(autosave_pending_.begin(), autosave_pending_.end(), to_open),
                         autosave_pending_.end());

@@ -13,7 +13,7 @@ namespace piper::studio
     // nor HOME is set in the environment.
     std::string autosave_dir();
 
-    // Atomic-ish: serialize, write to <path>.tmp, rename to <path>.
+    // Writes to `doc.autosave_path`, or to a new file when it is empty.
     // Updates `doc.autosave_path` and `doc.last_autosave_at` on success.
     // A failure leaves doc unchanged.
     std::error_code autosave_write(Document& doc);

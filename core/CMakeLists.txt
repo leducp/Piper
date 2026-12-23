@@ -9,6 +9,7 @@ set(PIPER_CORE_SRCS
     ${CMAKE_CURRENT_SOURCE_DIR}/src/diagnostic.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/diagnostic_helpers.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/errors.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/file.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/graph.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modes.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/observed.cc

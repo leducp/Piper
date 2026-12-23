@@ -20,7 +20,7 @@ piper-migrate <input.json> [-o <output.piper>] [--dry-run] [--strict]
 | Code | Meaning |
 |---   |---      |
 | `0`  | Success. Output written (unless `--dry-run`). |
-| `1`  | Critical diagnostic (currently: any unknown node type) -- the V1 file references a node type the registry does not know, so a partial conversion would lose data. No output written. |
+| `1`  | Critical diagnostic (currently: any unknown node type) -- the V1 file references a node type the registry does not know, so a partial conversion would lose data. No output written.<br>Also when the input holds no V1 pipeline, the output is the input itself, or a file cannot be read or written. |
 | `2`  | `--strict` was set and at least one diagnostic fired. No output written. |
 
 ## What gets translated

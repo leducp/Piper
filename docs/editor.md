@@ -9,6 +9,18 @@ stages every 2 s** steps through them; it only changes the display. When a
 narrow window has no room for them, profile and stage move to the toolbar's
 **...** menu.
 
+## Files, tabs and recovery
+
+A file with several pipelines opens one tab each. Closing a tab does not
+remove its pipeline from the file; opening the file again brings it back.
+**Save** and **Save As...** write the whole file: open tabs as they are now,
+the other pipelines as last saved. The version before the save is kept as
+`<file>.bak`.
+
+Unsaved work is autosaved every 30 seconds. After a crash, the next start
+offers it: it opens as an untitled tab, and its autosave stays until you save
+or discard it.
+
 ## Pick a workspace
 
 The toolbar tabs switch the panels around the canvas. The canvas, its

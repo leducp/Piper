@@ -1,11 +1,11 @@
 #include <chrono>
-#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
+#include <string>
 
 #include "piper/app/autosave.h"
 
+#include "piper/file.h"
 #include "piper/serialize_v2.h"
 
 namespace piper::studio
@@ -38,32 +38,21 @@ namespace piper::studio
         {
             return ec;
         }
-        std::string const path = dir + "/session-" + std::to_string(doc.session_id) + ".piper";
-        std::string const tmp  = path + ".tmp";
-        std::string const json = piper::v2::serialize(doc.graph, doc.pipeline_name);
+        std::string path = doc.autosave_path;
+        if (path.empty())
         {
-            std::ofstream f(tmp);
-            if (not f.is_open())
+            // Unique among running editors and the files waiting for recovery.
+            auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
+            do
             {
-                return std::make_error_code(std::errc::io_error);
+                path = dir + "/session-" + std::to_string(stamp) + "-" + std::to_string(doc.session_id) + ".piper";
+                ++stamp;
             }
-            f << json;
-            // close() flushes; a failed flush (e.g. disk full) sets
-            // failbit. Checking after close catches a truncated write
-            // before it renames over the last good autosave.
-            f.close();
-            if (not f)
-            {
-                std::filesystem::remove(tmp, ec);
-                return std::make_error_code(std::errc::io_error);
-            }
+            while (std::filesystem::exists(path, ec));
         }
-        std::filesystem::rename(tmp, path, ec);
-        if (ec)
+        if (std::error_code const error = write_file(path, v2::serialize(doc.graph, doc.pipeline_name)))
         {
-            std::error_code ignored;
-            std::filesystem::remove(tmp, ignored);
-            return ec;
+            return error;
         }
         doc.autosave_path    = path;
         doc.last_autosave_at = std::chrono::steady_clock::now();
