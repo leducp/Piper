@@ -23,8 +23,12 @@ multiple stages are necessary.
 ```
 cmake --build build -j
 ./build/examples/filter_demo/filter_demo                   # writes ./filter_demo.csv
-python examples/filter_demo/plot.py filter_demo.csv        # writes ./filter_demo.png
+python examples/common/plot.py filter_demo.csv             # writes ./filter_demo.png
 ```
+
+`examples/common/runner.cc` is the host: it loads the graph, builds the
+engine, finds the probes by name and ticks. `am_radio` and `pid_demo` use
+it too.
 
 ## What to look for
 

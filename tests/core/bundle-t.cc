@@ -5,23 +5,11 @@
 
 using namespace piper;
 
-namespace
+NodeType make_dummy()
 {
-    NodeType make_dummy()
-    {
-        NodeType nt;
-        nt.type = "Dummy";
-        return nt;
-    }
-}
-
-TEST(Bundle, EmptySingleSerializeRoundTrips)
-{
-    NodeRegistry r;
-    Graph g;
-    auto loaded = v2::deserialize(v2::serialize(g), r);
-    EXPECT_TRUE(loaded.diagnostics.empty());
-    EXPECT_EQ(loaded.graph.nodes().size(), 0u);
+    NodeType nt;
+    nt.type = "Dummy";
+    return nt;
 }
 
 TEST(Bundle, SingleSerializeProducesPipelinesArray)
@@ -62,16 +50,6 @@ TEST(Bundle, MultipleSerializeAndDeserialize)
     EXPECT_EQ(bundle.pipelines[1].graph.nodes().size(), 2u);
 }
 
-TEST(Bundle, DeserializeFromString)
-{
-    NodeRegistry r;
-    r.add(make_dummy());
-    Graph g;
-    g.add_node(make_dummy(), "n", "", Point{});
-    auto loaded = v2::deserialize(v2::serialize(g, "first"), r);
-    ASSERT_EQ(loaded.graph.nodes().size(), 1u);
-}
-
 TEST(Bundle, DeserializeFirstFromMulti)
 {
     NodeRegistry r;
@@ -83,6 +61,6 @@ TEST(Bundle, DeserializeFirstFromMulti)
     std::string text = v2::serialize_bundle({{ "first", &a }, { "second", &b }});
 
     auto loaded = v2::deserialize(text, r);
-    EXPECT_EQ(loaded.graph.nodes().size(), 1u);
+    ASSERT_EQ(loaded.graph.nodes().size(), 1u);
     EXPECT_EQ(loaded.graph.nodes()[0].name, "a");
 }

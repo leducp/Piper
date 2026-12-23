@@ -1,40 +1,15 @@
-#include <gtest/gtest.h>
+#include "engine_rig.h"
 
-#include "piper/builtin_nodes.h"
-#include "piper/graph.h"
-#include "piper/registry.h"
-#include "piper/stage.h"
-
-#include "piper/engine/builtin_steps.h"
-#include "piper/engine/engine.h"
-#include "piper/engine/registry.h"
-
-using piper::Graph;
-using piper::NodeRegistry;
-using piper::Point;
 using piper::engine::BuildDiagnostic;
-using piper::engine::Engine;
-using piper::engine::StepRegistry;
 
 TEST(EngineBuild, MissingFactoryEmitsDiagnostic)
 {
-    NodeRegistry nr;
-    piper::register_builtin_nodes(nr);
+    piper_engine_test::EngineRig rig;
+    rig.steps = {};
+    auto const src = rig.add("constant<float>", "src");
 
-    Graph g;
-    g.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
-
-    auto const* cf = nr.find("constant<float>");
-    auto cf_id = g.add_node(*cf, "src", "control", Point{ 0.0f, 0.0f });
-    g.set_attr_value(cf_id, "value", "0.0");
-
-    StepRegistry sr;  // intentionally empty -- no factory for "constant<float>"
-
-    Engine e;
-    auto res = e.build(g, sr);
-
-    EXPECT_FALSE(res.ok);
-    ASSERT_EQ(res.diagnostics.size(), 1u);
-    EXPECT_EQ(res.diagnostics[0].kind, BuildDiagnostic::Kind::UnknownStepFactory);
-    EXPECT_EQ(res.diagnostics[0].node_id, cf_id);
+    EXPECT_FALSE(rig.build());
+    ASSERT_EQ(rig.diagnostics.size(), 1u);
+    EXPECT_EQ(rig.diagnostics[0].kind, BuildDiagnostic::Kind::UnknownStepFactory);
+    EXPECT_EQ(rig.diagnostics[0].node_id, src);
 }

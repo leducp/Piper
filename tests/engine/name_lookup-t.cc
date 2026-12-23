@@ -1,33 +1,15 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
-#include <memory>
 #include <string>
 #include <string_view>
 
-#include "piper/builtin_nodes.h"
-#include "piper/graph.h"
-#include "piper/node_type.h"
-#include "piper/registry.h"
-#include "piper/stage.h"
-
-#include "piper/engine/builtin_steps.h"
-#include "piper/engine/engine.h"
-#include "piper/engine/registry.h"
-#include "piper/engine/step.h"
-
 #include "alloc_counter.h"
+#include "engine_rig.h"
 
 using piper::AttributeSpec;
-using piper::Graph;
-using piper::NodeId;
-using piper::NodeType;
-using piper::PinRef;
-using piper::Point;
-using piper::engine::Engine;
 using piper::engine::HashedString;
 using piper::engine::Step;
-using piper::engine::StepRegistry;
 
 namespace piper_engine_test
 {
@@ -63,34 +45,20 @@ namespace piper_engine_test
         double out_{0.0};
     };
 
-    struct LongNameRig
+    struct LongNameRig : EngineRig
     {
-        Graph        graph;
-        StepRegistry steps;
-        Engine       engine;
-        NodeId       step_id{piper::invalid_node_id};
+        piper::NodeId step_id{piper::invalid_node_id};
 
         LongNameRig()
         {
-            piper::NodeRegistry nodes;
-            piper::register_builtin_nodes(nodes);
-            piper::engine::register_builtin_steps(steps);
-            steps.add("long_names", [] { return std::make_shared<LongNames>(); });
-
-            graph.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
-
-            NodeType nt;
-            nt.type       = "long_names";
-            nt.category   = "test";
-            nt.attributes = {
+            add_step<LongNames>("long_names");
+            auto const source = add("constant<double>", "source", { { "value", "2.5" } });
+            step_id = add(make_type("long_names", {
                 { std::string{ long_input },  "double", AttributeSpec::Role::Input,  "" },
                 { std::string{ long_output }, "double", AttributeSpec::Role::Output, "" },
                 { std::string{ long_member }, "double", AttributeSpec::Role::Member, "4.25" },
-            };
-            auto const source = graph.add_node(*nodes.find("constant<double>"), "source", "control", Point{ 0.0f, 0.0f });
-            graph.set_attr_value(source, "value", "2.5");
-            step_id = graph.add_node(nt, "long", "control", Point{ 1.0f, 0.0f });
-            EXPECT_TRUE(graph.add_link(PinRef{ source, "out" }, PinRef{ step_id, std::string{ long_input } }, "double"));
+            }), "long");
+            link({ source, "out" }, { step_id, std::string{ long_input } });
         }
 
         LongNames& step()
@@ -103,7 +71,7 @@ namespace piper_engine_test
 TEST(NameLookup, LongPinAndMemberNames)
 {
     piper_engine_test::LongNameRig rig;
-    ASSERT_TRUE(rig.engine.build(rig.graph, rig.steps).ok);
+    ASSERT_TRUE(rig.build());
 
     rig.engine.tick("control");
 
@@ -118,7 +86,7 @@ TEST(NameLookup, LongPinAndMemberNames)
 TEST(NameLookup, TickWithLongNamesDoesNotAllocate)
 {
     piper_engine_test::LongNameRig rig;
-    ASSERT_TRUE(rig.engine.build(rig.graph, rig.steps).ok);
+    ASSERT_TRUE(rig.build());
     HashedString const control{ "control" };
     rig.engine.tick(control);
 

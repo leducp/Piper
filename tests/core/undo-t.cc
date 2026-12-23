@@ -6,19 +6,10 @@
 #include "piper/commands.h"
 #include "piper/graph.h"
 
-using namespace piper;
+#include "test_helpers.h"
 
-NodeType make_simple()
-{
-    NodeType nt;
-    nt.type = "Simple";
-    nt.attributes = {
-        { "in",  "float", AttributeSpec::Role::Input,  ""    },
-        { "out", "float", AttributeSpec::Role::Output, ""    },
-        { "k",   "float", AttributeSpec::Role::Member, "1.0" },
-    };
-    return nt;
-}
+using namespace piper;
+using piper::fixtures::make_adder;
 
 // ---- CommandStack mechanics ----
 
@@ -34,7 +25,7 @@ TEST(CommandStack, EmptyOnConstruction)
 TEST(CommandStack, PushAppliesAndAddsToUndo)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     CommandStack stack;
 
     stack.push(std::make_unique<AddNodeCommand>(type, "n", "", Point{}), g);
@@ -46,7 +37,7 @@ TEST(CommandStack, PushAppliesAndAddsToUndo)
 TEST(CommandStack, UndoReverts)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     CommandStack stack;
 
     stack.push(std::make_unique<AddNodeCommand>(type, "n", "", Point{}), g);
@@ -59,7 +50,7 @@ TEST(CommandStack, UndoReverts)
 TEST(CommandStack, RedoReapplies)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     CommandStack stack;
 
     stack.push(std::make_unique<AddNodeCommand>(type, "n", "", Point{}), g);
@@ -73,7 +64,7 @@ TEST(CommandStack, RedoReapplies)
 TEST(CommandStack, NewPushClearsRedoStack)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     CommandStack stack;
 
     stack.push(std::make_unique<AddNodeCommand>(type, "a", "", Point{}), g);
@@ -105,7 +96,7 @@ TEST(CommandStack, ExecutionRevisionIgnoresLayoutEdits)
 {
     Graph g;
     CommandStack stack;
-    auto add = std::make_unique<AddNodeCommand>(make_simple(), "n", "", Point{});
+    auto add = std::make_unique<AddNodeCommand>(make_adder(), "n", "", Point{});
     AddNodeCommand const* added = add.get();
     stack.push(std::move(add), g);
     NodeId const id = added->node_id();
@@ -142,7 +133,7 @@ TEST(CommandStack, ClearChangesTheRevisions)
 TEST(CommandStack, ClearEmptiesBothStacks)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     CommandStack stack;
 
     stack.push(std::make_unique<AddNodeCommand>(type, "a", "", Point{}), g);
@@ -159,7 +150,7 @@ TEST(CommandStack, ClearEmptiesBothStacks)
 TEST(AddNodeCommand, AddRevertReaddRestoresExactId)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     CommandStack stack;
 
     auto cmd = std::make_unique<AddNodeCommand>(type, "n", "control", Point{ 5, 5 });
@@ -182,7 +173,7 @@ TEST(AddNodeCommand, AddRevertReaddRestoresExactId)
 TEST(AddNodeCommand, AttrEditsBetweenApplyAndRevertSurviveRedo)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     CommandStack stack;
 
     auto cmd = std::make_unique<AddNodeCommand>(type, "n", "", Point{});
@@ -208,13 +199,13 @@ TEST(AddNodeCommand, AttrEditsBetweenApplyAndRevertSurviveRedo)
 TEST(DeleteNodeCommand, RestoresNodeAndIncidentLinks)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     auto a = g.add_node(type, "a", "", {});
     auto b = g.add_node(type, "b", "", {});
     auto c = g.add_node(type, "c", "", {});
-    EXPECT_TRUE(g.add_link({ a, "out" }, { b, "in" }, "float"));
-    EXPECT_TRUE(g.add_link({ b, "out" }, { c, "in" }, "float"));
-    EXPECT_TRUE(g.add_link({ a, "out" }, { c, "in" }, "float"));
+    EXPECT_TRUE(g.add_link({ a, "out" }, { b, "a" }, "float"));
+    EXPECT_TRUE(g.add_link({ b, "out" }, { c, "a" }, "float"));
+    EXPECT_TRUE(g.add_link({ a, "out" }, { c, "a" }, "float"));
     ASSERT_EQ(g.links().size(), 3u);
 
     CommandStack stack;
@@ -233,7 +224,7 @@ TEST(DeleteNodeCommand, RestoresNodeAndIncidentLinks)
 TEST(MoveNodeCommand, ApplyRevertRoundTrip)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     auto id = g.add_node(type, "n", "", Point{ 10, 10 });
     CommandStack stack;
 
@@ -254,7 +245,7 @@ TEST(MoveNodeCommand, ApplyRevertRoundTrip)
 TEST(RenameNodeCommand, ApplyRevertRoundTrip)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     auto id = g.add_node(type, "old", "", {});
     CommandStack stack;
 
@@ -273,7 +264,7 @@ TEST(RenameNodeCommand, ApplyRevertRoundTrip)
 TEST(SetNodeStageCommand, ApplyRevertRoundTrip)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     auto id = g.add_node(type, "n", "control", {});
     CommandStack stack;
 
@@ -282,6 +273,9 @@ TEST(SetNodeStageCommand, ApplyRevertRoundTrip)
 
     stack.undo(g);
     EXPECT_EQ(g.find_node(id)->stage, "control");
+
+    stack.redo(g);
+    EXPECT_EQ(g.find_node(id)->stage, "feedback");
 }
 
 // ---- CreateLinkCommand ----
@@ -289,12 +283,12 @@ TEST(SetNodeStageCommand, ApplyRevertRoundTrip)
 TEST(CreateLinkCommand, ApplyRevertRoundTripPreservesId)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     auto a = g.add_node(type, "a", "", {});
     auto b = g.add_node(type, "b", "", {});
     CommandStack stack;
 
-    auto cmd = std::make_unique<CreateLinkCommand>(PinRef{ a, "out" }, PinRef{ b, "in" }, "float");
+    auto cmd = std::make_unique<CreateLinkCommand>(PinRef{ a, "out" }, PinRef{ b, "a" }, "float");
     CreateLinkCommand* cmd_ptr = cmd.get();
     stack.push(std::move(cmd), g);
     LinkId const original = cmd_ptr->link_id();
@@ -312,10 +306,10 @@ TEST(CreateLinkCommand, ApplyRevertRoundTripPreservesId)
 TEST(DeleteLinkCommand, RestoresExactLink)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     auto a = g.add_node(type, "a", "", {});
     auto b = g.add_node(type, "b", "", {});
-    auto link_id = *g.add_link({ a, "out" }, { b, "in" }, "float");
+    auto link_id = *g.add_link({ a, "out" }, { b, "a" }, "float");
     CommandStack stack;
 
     stack.push(std::make_unique<DeleteLinkCommand>(link_id), g);
@@ -332,7 +326,7 @@ TEST(DeleteLinkCommand, RestoresExactLink)
 TEST(SetAttributeValueCommand, ApplyRevertRoundTrip)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     auto id = g.add_node(type, "n", "", {});
     CommandStack stack;
 
@@ -348,7 +342,7 @@ TEST(SetAttributeValueCommand, ApplyRevertRoundTrip)
 TEST(SetAttributeStagesCommand, ApplyRevertRoundTrip)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     auto id = g.add_node(type, "n", "", {});
     CommandStack stack;
 
@@ -360,23 +354,10 @@ TEST(SetAttributeStagesCommand, ApplyRevertRoundTrip)
     EXPECT_TRUE(g.find_node(id)->find_attr("out")->stages.empty());
 }
 
-TEST(SetNodeStageCommand, RedoRestoresNewStage)
-{
-    Graph g;
-    auto type = make_simple();
-    auto id = g.add_node(type, "n", "control", {});
-    CommandStack stack;
-
-    stack.push(std::make_unique<SetNodeStageCommand>(id, "feedback"), g);
-    stack.undo(g);
-    stack.redo(g);
-    EXPECT_EQ(g.find_node(id)->stage, "feedback");
-}
-
 TEST(DeleteNodeCommand, NodeWithNoIncidentLinks)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     auto id = g.add_node(type, "alone", "", {});
     CommandStack stack;
 
@@ -389,32 +370,6 @@ TEST(DeleteNodeCommand, NodeWithNoIncidentLinks)
 }
 
 // ---- Composite / group coalescing ----
-
-TEST(CommandStack, GroupCoalescesMultiplePushes)
-{
-    Graph g;
-    auto type = make_simple();
-    auto id = g.add_node(type, "n", "", Point{ 0, 0 });
-    CommandStack stack;
-
-    // Simulate a drag: many small MoveNodeCommands inside one group.
-    stack.open_group();
-    stack.push(std::make_unique<MoveNodeCommand>(id, Point{ 10, 10 }), g);
-    stack.push(std::make_unique<MoveNodeCommand>(id, Point{ 20, 20 }), g);
-    stack.push(std::make_unique<MoveNodeCommand>(id, Point{ 30, 30 }), g);
-    stack.close_group();
-
-    EXPECT_EQ(stack.undo_size(), 1u);   // one composite, not three
-    Point const final_pos{ 30, 30 };
-    EXPECT_EQ(g.find_node(id)->pos, final_pos);
-
-    stack.undo(g);
-    Point const original{ 0, 0 };
-    EXPECT_EQ(g.find_node(id)->pos, original);
-
-    stack.redo(g);
-    EXPECT_EQ(g.find_node(id)->pos, final_pos);
-}
 
 TEST(CommandStack, EmptyGroupIsNotPushed)
 {
@@ -430,7 +385,7 @@ TEST(CommandStack, NestedGroupRequiresMatchingClosesToCommit)
 {
     // Symmetric open/close -- only the outermost close commits.
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     auto id = g.add_node(type, "n", "", {});
     CommandStack stack;
 
@@ -460,7 +415,7 @@ TEST(CommandStack, CompositeRevertRunsInReverseOrder)
     // Add two nodes + a link in a group. Reverting the composite
     // must remove the link first, then the nodes.
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     CommandStack stack;
 
     stack.open_group();
@@ -474,7 +429,7 @@ TEST(CommandStack, CompositeRevertRunsInReverseOrder)
     stack.push(std::move(b_cmd), g);
     NodeId const b = b_ptr->node_id();
 
-    stack.push(std::make_unique<CreateLinkCommand>(PinRef{ a, "out" }, PinRef{ b, "in" }, "float"), g);
+    stack.push(std::make_unique<CreateLinkCommand>(PinRef{ a, "out" }, PinRef{ b, "a" }, "float"), g);
     stack.close_group();
     ASSERT_EQ(g.nodes().size(), 2u);
     ASSERT_EQ(g.links().size(), 1u);
@@ -493,7 +448,7 @@ TEST(CommandStack, CompositeRevertRunsInReverseOrder)
 TEST(CommandStack, ClearMidGroupDiscardsPending)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     auto id = g.add_node(type, "n", "", {});
     CommandStack stack;
 
@@ -508,10 +463,85 @@ TEST(CommandStack, ClearMidGroupDiscardsPending)
 
 // ---- Coalescing via try_merge ----
 
+TEST(CommandStack, GroupMergesIntoItsLastCommand)
+{
+    struct Edit final : Command
+    {
+        Edit(int& count) : reverts{ count } {}
+        void apply(Graph&) override {}
+        void revert(Graph&) override { ++reverts; }
+        bool try_merge(Command const&) override { return true; }
+
+        int& reverts;
+    };
+    Graph g;
+    CommandStack stack;
+    int reverts = 0;
+    {
+        ScopedGroup group{ stack };
+        for (int i = 0; i < 3; ++i)
+        {
+            stack.push(std::make_unique<Edit>(reverts), g);
+        }
+    }
+    stack.undo(g);
+    EXPECT_EQ(reverts, 1);
+}
+
+TEST(CommandStack, OnlyEditsOfTheSameFieldMerge)
+{
+    using Stages = std::vector<std::string>;
+    EXPECT_TRUE(MoveNodeCommand(1, Point{}).try_merge(MoveNodeCommand(1, Point{ 1, 1 })));
+    EXPECT_TRUE(SetAttributeValueCommand(1, "k", "1").try_merge(SetAttributeValueCommand(1, "k", "12")));
+    EXPECT_TRUE(SetAttributeStagesCommand(1, "out", Stages{ "a" }).try_merge(SetAttributeStagesCommand(1, "out", Stages{})));
+    EXPECT_TRUE(SetAnnotationPosCommand(1, Point{}).try_merge(SetAnnotationPosCommand(1, Point{ 1, 1 })));
+    EXPECT_TRUE(SetAnnotationSizeCommand(1, Point{}).try_merge(SetAnnotationSizeCommand(1, Point{ 1, 1 })));
+    EXPECT_TRUE(SetAnnotationColorCommand(1, rgba{}).try_merge(SetAnnotationColorCommand(1, rgba{ 1 })));
+
+    EXPECT_FALSE(MoveNodeCommand(1, Point{}).try_merge(MoveNodeCommand(2, Point{})));
+    EXPECT_FALSE(SetAttributeValueCommand(1, "k", "1").try_merge(SetAttributeValueCommand(1, "a", "1")));
+    EXPECT_FALSE(SetAnnotationPosCommand(1, Point{}).try_merge(SetAnnotationSizeCommand(1, Point{})));
+    EXPECT_FALSE(RenameNodeCommand(1, "x").try_merge(RenameNodeCommand(1, "xy")));
+}
+
+TEST(CommandStack, GroupClearsRedoStack)
+{
+    Graph g;
+    auto type = make_adder();
+    CommandStack stack;
+
+    stack.push(std::make_unique<AddNodeCommand>(type, "a", "", Point{}), g);
+    stack.undo(g);
+    ASSERT_TRUE(stack.can_redo());
+    {
+        ScopedGroup group{ stack };
+        stack.push(std::make_unique<AddNodeCommand>(type, "b", "", Point{}), g);
+    }
+    EXPECT_FALSE(stack.can_redo());
+}
+
+TEST(CommandStack, TwoAttributesEditedInAGroupAreBothRestored)
+{
+    Graph g;
+    auto id = g.add_node(make_adder(), "n", "", {});
+    CommandStack stack;
+    {
+        ScopedGroup group{ stack };
+        stack.push(std::make_unique<SetAttributeValueCommand>(id, "k", "2"), g);
+        stack.push(std::make_unique<SetAttributeValueCommand>(id, "a", "3"), g);
+    }
+    EXPECT_EQ(g.find_node(id)->find_attr("k")->value, "2");
+    EXPECT_EQ(g.find_node(id)->find_attr("a")->value, "3");
+
+    stack.undo(g);
+    EXPECT_EQ(g.find_node(id)->find_attr("k")->value, "1.0");
+    EXPECT_EQ(g.find_node(id)->find_attr("a")->value, "");
+}
+
 TEST(MoveNodeCommand, MergesWithinGroup)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     auto id = g.add_node(type, "n", "", Point{ 0, 0 });
     CommandStack stack;
 
@@ -536,7 +566,7 @@ TEST(MoveNodeCommand, MergesWithinGroup)
 TEST(MoveNodeCommand, DoesNotMergeAcrossDifferentNodes)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     auto a = g.add_node(type, "a", "", {});
     auto b = g.add_node(type, "b", "", {});
     CommandStack stack;
@@ -556,53 +586,12 @@ TEST(MoveNodeCommand, DoesNotMergeAcrossDifferentNodes)
     EXPECT_EQ(g.find_node(b)->pos, b_orig);
 }
 
-TEST(SetAttributeValueCommand, MergesWithinGroup)
-{
-    Graph g;
-    auto type = make_simple();
-    auto id = g.add_node(type, "n", "", {});
-    CommandStack stack;
-
-    stack.open_group();
-    stack.push(std::make_unique<SetAttributeValueCommand>(id, "k", "1"), g);
-    stack.push(std::make_unique<SetAttributeValueCommand>(id, "k", "12"), g);
-    stack.push(std::make_unique<SetAttributeValueCommand>(id, "k", "123"), g);
-    stack.close_group();
-
-    EXPECT_EQ(stack.undo_size(), 1u);
-    EXPECT_EQ(g.find_node(id)->find_attr("k")->value, "123");
-
-    stack.undo(g);
-    EXPECT_EQ(g.find_node(id)->find_attr("k")->value, "1.0");   // original spec default
-}
-
-TEST(SetAttributeStagesCommand, MergesWithinGroup)
-{
-    Graph g;
-    auto type = make_simple();
-    auto id = g.add_node(type, "n", "", {});
-    CommandStack stack;
-
-    stack.open_group();
-    stack.push(std::make_unique<SetAttributeStagesCommand>(
-        id, "out", std::vector<std::string>{ "control" }), g);
-    stack.push(std::make_unique<SetAttributeStagesCommand>(
-        id, "out", std::vector<std::string>{ "control", "feedback" }), g);
-    stack.close_group();
-
-    EXPECT_EQ(stack.undo_size(), 1u);
-    EXPECT_EQ(g.find_node(id)->find_attr("out")->stages.size(), 2u);
-
-    stack.undo(g);
-    EXPECT_TRUE(g.find_node(id)->find_attr("out")->stages.empty());
-}
-
 // ---- ScopedGroup ----
 
 TEST(ScopedGroup, OpensAndClosesAutomatically)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     auto id = g.add_node(type, "n", "", Point{ 0, 0 });
     CommandStack stack;
 
@@ -621,7 +610,7 @@ TEST(ScopedGroup, OpensAndClosesAutomatically)
 TEST(CommandStack, MaxUndoCapEvictsOldestEntries)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     auto id = g.add_node(type, "n", "", {});
     CommandStack stack;
 
@@ -647,7 +636,7 @@ TEST(CommandStack, MaxUndoCapEvictsOldestEntries)
 TEST(CommandStack, MaxUndoZeroIsUnbounded)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     auto id = g.add_node(type, "n", "", {});
     CommandStack stack;
 
@@ -667,7 +656,7 @@ TEST(MoveNodeCommand, DoubleApplyDoesNotStompOldPos)
     // without an intervening revert, the second apply must not
     // overwrite the captured old_pos.
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     auto id = g.add_node(type, "n", "", Point{ 0, 0 });
 
     auto cmd = std::make_unique<MoveNodeCommand>(id, Point{ 10, 10 });
@@ -684,7 +673,7 @@ TEST(MoveNodeCommand, DoubleApplyDoesNotStompOldPos)
 TEST(CommandStack, MixedSequenceUndoRedo)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     CommandStack stack;
 
     auto add1 = std::make_unique<AddNodeCommand>(type, "a", "", Point{ 0, 0 });
@@ -697,7 +686,7 @@ TEST(CommandStack, MixedSequenceUndoRedo)
     stack.push(std::move(add2), g);
     NodeId const b = add2_ptr->node_id();
 
-    stack.push(std::make_unique<CreateLinkCommand>(PinRef{ a, "out" }, PinRef{ b, "in" }, "float"), g);
+    stack.push(std::make_unique<CreateLinkCommand>(PinRef{ a, "out" }, PinRef{ b, "a" }, "float"), g);
     stack.push(std::make_unique<RenameNodeCommand>(a, "alpha"), g);
 
     EXPECT_EQ(g.nodes().size(), 2u);
@@ -854,7 +843,7 @@ TEST(StageCommands, NewStagesTakeTheNextFreeColour)
 TEST(SetNodeNoteCommand, ApplyRevertRoundTrip)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     auto id   = g.add_node(type, "n", "", Point{});
     CommandStack stack;
 
@@ -871,7 +860,7 @@ TEST(SetNodeNoteCommand, ApplyRevertRoundTrip)
 TEST(SetNodeNoteCommand, EmptyNoteRoundTrip)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     auto id   = g.add_node(type, "n", "", Point{});
     CommandStack stack;
     g.set_node_note(id, "initial");
@@ -1044,7 +1033,7 @@ TEST(LabelCommands, DeleteRestoresAtOriginalIndex)
 TEST(LabelCommands, DeleteCascadesAndRestoresIncidentLinks)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     auto src  = g.add_node(type, "src", "", Point{});
     auto in   = g.add_label(LabelKind::In, "tap", Point{});
     EXPECT_TRUE(g.add_link({ src, "out" }, { in, label_pin_name }, "float"));
@@ -1091,12 +1080,92 @@ TEST(LabelCommands, MoveRoundTrip)
     EXPECT_EQ(g.find_label(id)->pos, orig);
 }
 
+TEST(LabelCommands, SetColorReachesEveryLabelOfTheName)
+{
+    rgba const red{ 0xFF0000FFu };
+    rgba const green{ 0x00FF00FFu };
+    rgba const blue{ 0x0000FFFFu };
+    Graph g;
+    auto source = g.add_label(LabelKind::In,  "tap",   Point{});
+    auto sink   = g.add_label(LabelKind::Out, "tap",   Point{});
+    auto other  = g.add_label(LabelKind::In,  "other", Point{});
+    g.set_label_color(source, red);
+    g.set_label_color(sink,   green);
+    g.set_label_color(other,  red);
+
+    CommandStack stack;
+    stack.push(std::make_unique<SetLabelColorCommand>(sink, blue), g);
+    EXPECT_EQ(g.find_label(source)->color, blue);
+    EXPECT_EQ(g.find_label(sink)->color,   blue);
+    EXPECT_EQ(g.find_label(other)->color,  red);
+
+    stack.undo(g);
+    EXPECT_EQ(g.find_label(source)->color, red);
+    EXPECT_EQ(g.find_label(sink)->color,   green);
+
+    stack.redo(g);
+    EXPECT_EQ(g.find_label(source)->color, blue);
+    EXPECT_EQ(g.find_label(sink)->color,   blue);
+}
+
+TEST(LabelCommands, SetColorOfAnUnnamedLabelLeavesTheOthers)
+{
+    rgba const red{ 0xFF0000FFu };
+    Graph g;
+    auto one = g.add_label(LabelKind::In, "", Point{});
+    auto two = g.add_label(LabelKind::In, "", Point{});
+    rgba const before = g.find_label(two)->color;
+    CommandStack stack;
+
+    stack.push(std::make_unique<SetLabelColorCommand>(one, red), g);
+    EXPECT_EQ(g.find_label(one)->color, red);
+    EXPECT_EQ(g.find_label(two)->color, before);
+}
+
+TEST(LabelCommands, SetColorMergesWhileDraggingThePicker)
+{
+    Graph g;
+    auto id = g.add_label(LabelKind::In, "tap", Point{});
+    rgba const before = g.find_label(id)->color;
+    rgba const last{ 0x0000FFFFu };
+
+    SetLabelColorCommand first(id, rgba{ 0xFF0000FFu });
+    first.apply(g);
+    EXPECT_TRUE(first.try_merge(SetLabelColorCommand(id, last)));
+    EXPECT_FALSE(first.try_merge(SetLabelColorCommand(id + 1, rgba{})));
+    EXPECT_FALSE(first.try_merge(MoveLabelCommand(id, Point{})));
+    first.revert(g);
+    EXPECT_EQ(g.find_label(id)->color, before);
+    first.apply(g);
+    EXPECT_EQ(g.find_label(id)->color, last);
+}
+
 // ---- Profile / per-node mode commands ----
+
+TEST(ProfileCommands, AddProfileRoundTrip)
+{
+    Graph g;
+    Profile run;
+    run.name = "run";
+    CommandStack stack;
+
+    stack.push(std::make_unique<AddProfileCommand>(run), g);
+    ASSERT_EQ(g.profiles().size(), 2u);
+    EXPECT_EQ(g.profiles().back().name, "run");
+
+    stack.undo(g);
+    ASSERT_EQ(g.profiles().size(), 1u);
+    EXPECT_EQ(g.profiles().back().name, "default");
+
+    stack.redo(g);
+    ASSERT_EQ(g.profiles().size(), 2u);
+    EXPECT_EQ(g.profiles().back().name, "run");
+}
 
 TEST(ProfileCommands, RemoveProfileRestoresFullEntry)
 {
     Graph g;
-    NodeType nt = make_simple();
+    NodeType nt = make_adder();
     auto a = g.add_node(nt, "a", "", Point{});
     auto b = g.add_node(nt, "b", "", Point{});
 
@@ -1154,7 +1223,7 @@ TEST(ProfileCommands, SetDefaultProfileRestoresPrevious)
 TEST(ProfileCommands, SetNodeModeRestoresPrevious)
 {
     Graph g;
-    NodeType nt = make_simple();
+    NodeType nt = make_adder();
     auto a = g.add_node(nt, "a", "", Point{});
 
     Profile mp;
@@ -1176,7 +1245,7 @@ TEST(ProfileCommands, SetNodeModeRestoresPrevious)
 TEST(ProfileCommands, SetNodeModeEmptyErases)
 {
     Graph g;
-    NodeType nt = make_simple();
+    NodeType nt = make_adder();
     auto a = g.add_node(nt, "a", "", Point{});
 
     Profile mp;
@@ -1195,21 +1264,21 @@ TEST(ProfileCommands, SetNodeModeEmptyErases)
 TEST(CommandStack, SetPinFlipSideRoundTripsThroughUndo)
 {
     Graph g;
-    auto type = make_simple();
+    auto type = make_adder();
     CommandStack stack;
 
     stack.push(std::make_unique<AddNodeCommand>(type, "n", "", Point{}), g);
     NodeId const id = g.nodes().front().id;
-    EXPECT_FALSE(g.find_node(id)->find_attr("in")->flip_side);
+    EXPECT_FALSE(g.find_node(id)->find_attr("a")->flip_side);
 
-    stack.push(std::make_unique<SetPinFlipSideCommand>(id, "in", true), g);
-    EXPECT_TRUE(g.find_node(id)->find_attr("in")->flip_side);
+    stack.push(std::make_unique<SetPinFlipSideCommand>(id, "a", true), g);
+    EXPECT_TRUE(g.find_node(id)->find_attr("a")->flip_side);
 
     stack.undo(g);
-    EXPECT_FALSE(g.find_node(id)->find_attr("in")->flip_side);
+    EXPECT_FALSE(g.find_node(id)->find_attr("a")->flip_side);
 
     stack.redo(g);
-    EXPECT_TRUE(g.find_node(id)->find_attr("in")->flip_side);
+    EXPECT_TRUE(g.find_node(id)->find_attr("a")->flip_side);
 }
 
 TEST(ProfileCommands, AddNodeSetsFirstModeInEveryProfile)
@@ -1221,7 +1290,7 @@ TEST(ProfileCommands, AddNodeSetsFirstModeInEveryProfile)
         mp.name = name;
         g.add_profile(mp);
     }
-    NodeType nt = make_simple();
+    NodeType nt = make_adder();
     nt.modes    = { "tight", "loose" };
 
     CommandStack stack;
@@ -1246,7 +1315,7 @@ TEST(ProfileCommands, AddNodeSetsFirstModeInEveryProfile)
 TEST(ProfileCommands, DeleteNodeRemovesAndRestoresModes)
 {
     Graph g;
-    auto const id = g.add_node(make_simple(), "a", "", Point{});
+    auto const id = g.add_node(make_adder(), "a", "", Point{});
     Profile mp;
     mp.name         = "run";
     mp.per_node[id] = "disable";
@@ -1262,10 +1331,27 @@ TEST(ProfileCommands, DeleteNodeRemovesAndRestoresModes)
     EXPECT_EQ(g.profiles()[1].per_node.at(id), "disable");
 }
 
+TEST(ModeCommands, SetNodeModesRestoresTheList)
+{
+    using Modes = std::vector<std::string>;
+    Graph g;
+    auto const id = g.add_node(make_adder(), "a", "", Point{});
+    CommandStack stack;
+
+    stack.push(std::make_unique<SetNodeModesCommand>(id, Modes{ "tight", "loose" }), g);
+    EXPECT_EQ(g.find_node(id)->modes, (Modes{ "tight", "loose" }));
+
+    stack.undo(g);
+    EXPECT_EQ(g.find_node(id)->modes, Modes{ "enable" });
+
+    stack.redo(g);
+    EXPECT_EQ(g.find_node(id)->modes, (Modes{ "tight", "loose" }));
+}
+
 TEST(ModeCommands, RemoveNodeModeRestoresPositionAndOverloads)
 {
     Graph g;
-    NodeType nt = make_simple();
+    NodeType nt = make_adder();
     auto const id = g.add_node(nt, "a", "", Point{});
     g.add_node_mode(id, "tight", std::size_t(-1));
     g.add_node_mode(id, "loose", std::size_t(-1));
@@ -1284,7 +1370,7 @@ TEST(ModeCommands, RemoveNodeModeRestoresPositionAndOverloads)
 TEST(ModeCommands, RenameAndAddNodeModeUndo)
 {
     Graph g;
-    auto const id = g.add_node(make_simple(), "a", "", Point{});
+    auto const id = g.add_node(make_adder(), "a", "", Point{});
     Profile p;
     p.name         = "run";
     p.per_node[id] = "enable";
@@ -1305,7 +1391,7 @@ TEST(ModeCommands, RenameAndAddNodeModeUndo)
 TEST(ModeCommands, SetModeOverloadRestoresPreviousOrNone)
 {
     Graph g;
-    auto const id = g.add_node(make_simple(), "a", "", Point{});
+    auto const id = g.add_node(make_adder(), "a", "", Point{});
 
     CommandStack stack;
     stack.push(std::make_unique<SetModeOverloadCommand>(id, "k", "enable", std::string{ "2" }), g);
@@ -1324,7 +1410,7 @@ TEST(ModeCommands, SetModeOverloadRestoresPreviousOrNone)
 TEST(ModeCommands, UndoRenameKeepsEntriesThatAlreadyUsedTheNewName)
 {
     Graph g;
-    auto const id = g.add_node(make_simple(), "a", "", Point{});
+    auto const id = g.add_node(make_adder(), "a", "", Point{});
     g.add_node_mode(id, "tight", std::size_t(-1));
     Profile p;
     p.name         = "run";

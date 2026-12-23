@@ -174,12 +174,10 @@ class TestRoundTrip(unittest.TestCase):
 
     def test_unknown_type_fires_diagnostic(self):
         g = piper.Graph()
-        text = piper.v2.serialize(g, "x")  # empty
-        empty_reg = piper.NodeRegistry()  # no builtins
-        loaded = piper.v2.deserialize(text, empty_reg)
-        # An empty graph round-trips with zero diagnostics even against
-        # an empty registry.
-        self.assertEqual(len(loaded.diagnostics), 0)
+        node = g.add_node(self.reg.find("constant<float>"), "k", "", piper.Point(0, 0))
+        loaded = piper.v2.deserialize(piper.v2.serialize(g), piper.NodeRegistry())
+        self.assertEqual([(d.kind, d.node_id) for d in loaded.diagnostics],
+                         [(piper.Diagnostic.Kind.UnknownNodeType, node)])
 
 
 class TestStagesAndModes(unittest.TestCase):

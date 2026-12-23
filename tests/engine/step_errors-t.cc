@@ -4,21 +4,10 @@
 #include <system_error>
 #include <vector>
 
-#include "piper/graph.h"
-#include "piper/node_type.h"
-#include "piper/profile.h"
-#include "piper/stage.h"
+#include "engine_rig.h"
 
-#include "piper/engine/engine.h"
-#include "piper/engine/registry.h"
-#include "piper/engine/step.h"
-
-using piper::Graph;
-using piper::Point;
 using piper::Profile;
-using piper::engine::Engine;
 using piper::engine::HashedString;
-using piper::engine::StepRegistry;
 
 namespace piper_engine_test
 {
@@ -50,24 +39,17 @@ namespace piper_engine_test
     };
 
     // first [read], failing [read], last [write], in run order.
-    struct FailingPipeline
+    struct FailingPipeline : EngineRig
     {
-        Graph        graph;
-        StepRegistry steps;
-        Engine       engine;
         std::vector<std::shared_ptr<FailingStep>> made;
         std::vector<piper::NodeId>                ids;
 
-        FailingPipeline()
+        FailingPipeline() : EngineRig({ "read", "write" })
         {
             steps.add("failing", [this] { return made.emplace_back(std::make_shared<FailingStep>()); });
-            graph.add_stage(piper::Stage{ "read",  0xFFFFFFFFu });
-            graph.add_stage(piper::Stage{ "write", 0xFFFFFFFFu });
-            piper::NodeType nt;
-            nt.type = "failing";
             for (char const* stage : { "read", "read", "write" })
             {
-                ids.push_back(graph.add_node(nt, "f", stage, Point{}));
+                ids.push_back(add(make_type("failing", {}), "f", {}, stage));
                 graph.add_node_mode(ids.back(), "other", std::size_t(-1));
             }
             Profile other;
@@ -86,7 +68,7 @@ TEST(EngineErrors, ATickStopsAtTheFailingStep)
     piper_engine_test::FailingPipeline p;
     EXPECT_EQ(p.engine.tick("read"), piper::engine::EngineError::NotBuilt);
     EXPECT_EQ(p.engine.play(),       piper::engine::EngineError::NotBuilt);
-    ASSERT_TRUE(p.engine.build(p.graph, p.steps).ok);
+    ASSERT_TRUE(p.build());
     EXPECT_FALSE(p.engine.play());
     EXPECT_EQ(p.engine.failed_node(), piper::invalid_node_id);
 
@@ -108,7 +90,7 @@ TEST(EngineErrors, ATickStopsAtTheFailingStep)
 TEST(EngineErrors, AFailingModeChangeStopsTheEngine)
 {
     piper_engine_test::FailingPipeline p;
-    ASSERT_TRUE(p.engine.build(p.graph, p.steps).ok);
+    ASSERT_TRUE(p.build());
     p.made[2]->fail_mode = true;
     EXPECT_EQ(p.engine.set_profile("other"), std::errc::broken_pipe);
     EXPECT_EQ(p.engine.failed_node(), p.ids[2]);

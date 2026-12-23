@@ -2,26 +2,26 @@
   "version": 3,
   "types": [
     {
-      "type": "clamp<float>",
+      "type": "deadband<float>",
       "library": "user",
       "category": "math",
-      "help": "Clamps `in` to [min, max].",
+      "help": "0 while |in| < width, `in` otherwise.",
       "attributes": [
-        { "name": "in",  "data_type": "float", "role": "input"  },
-        { "name": "min", "data_type": "float", "role": "member", "default_value": "0" },
-        { "name": "max", "data_type": "float", "role": "member", "default_value": "1" },
-        { "name": "out", "data_type": "float", "role": "output" }
+        { "name": "in",    "data_type": "float", "role": "input"  },
+        { "name": "width", "data_type": "float", "role": "member", "default_value": "0.1" },
+        { "name": "out",   "data_type": "float", "role": "output" }
       ]
     },
     {
-      "type": "multiply<float>",
+      "type": "rate_limiter<float>",
       "library": "user",
-      "category": "math",
-      "help": "Returns `a * b`.",
+      "category": "control",
+      "help": "Follows `in` by at most `rate` per second.",
       "attributes": [
-        { "name": "a",   "data_type": "float", "role": "input"  },
-        { "name": "b",   "data_type": "float", "role": "input"  },
-        { "name": "out", "data_type": "float", "role": "output" }
+        { "name": "in",   "data_type": "float", "role": "input"  },
+        { "name": "rate", "data_type": "float", "role": "member", "default_value": "1" },
+        { "name": "dt",   "data_type": "float", "role": "member", "default_value": "0.001" },
+        { "name": "out",  "data_type": "float", "role": "output" }
       ]
     },
     {

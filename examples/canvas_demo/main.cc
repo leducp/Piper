@@ -27,10 +27,7 @@ constexpr ImU32    body_color = IM_COL32(0x2A, 0x2A, 0x2A, 0xFF);
 constexpr uint32_t float_tag  = 0x00666CD9u;
 constexpr uint32_t int_tag    = 0x00465E12u;
 
-// Pastel color from a stable integer index using golden-ratio hue
-// cycling (RTM convention). Storing the index -- not the color --
-// lets reload reproduce colors deterministically. Real Piper would
-// keep this in core/ alongside the type registry.
+// Pastel color from a stable integer index, by golden-ratio hue cycling.
 ImU32 pastel_from_index(int idx, float saturation = 0.45f, float value = 0.92f)
 {
     constexpr float golden = 0.61803398875f;

@@ -53,8 +53,9 @@ The editor opens to a low-pass filter demo
 (`examples/filter_demo/README.md`). For a multi-stage motor-control
 walkthrough see `docs/motor_control_walkthrough.md`.
 
-`filter_demo`, `am_radio`, `pid_demo` and `multi_rate_demo` each have a runner
-binary and a plot script under `examples/<name>/`. `examples/signals/` is an
+`filter_demo`, `am_radio`, `pid_demo` and `multi_rate_demo` each build a program
+that writes a CSV file to plot; the README of the example has the commands.
+`examples/signals/` is an
 editor-only tour of the built-in generators.
 
 ## User guide

@@ -6,23 +6,14 @@
 #include <utility>
 #include <vector>
 
-#include "piper/graph.h"
-#include "piper/node_type.h"
-#include "piper/stage.h"
-
 #include "piper/engine/clock.h"
-#include "piper/engine/engine.h"
-#include "piper/engine/registry.h"
-#include "piper/engine/step.h"
 
-using piper::Graph;
+#include "engine_rig.h"
+
 using piper::NodeId;
-using piper::NodeType;
-using piper::Point;
 using piper::engine::Engine;
 using piper::engine::nanoseconds;
 using piper::engine::Step;
-using piper::engine::StepRegistry;
 using namespace std::chrono_literals;
 
 namespace piper_engine_test
@@ -47,29 +38,16 @@ namespace piper_engine_test
     };
 
     // Two recorders, one per stage.
-    struct ClockRig
+    struct ClockRig : EngineRig
     {
-        Graph        graph;
-        StepRegistry steps;
-        Engine       engine;
-        NodeId       first_id{piper::invalid_node_id};
-        NodeId       second_id{piper::invalid_node_id};
+        NodeId first_id{piper::invalid_node_id};
+        NodeId second_id{piper::invalid_node_id};
 
-        ClockRig()
+        ClockRig() : EngineRig({ "first", "second" })
         {
-            graph.add_stage(piper::Stage{ "first",  0xFFFFFFFFu });
-            graph.add_stage(piper::Stage{ "second", 0xFFFFFFFFu });
-            NodeType nt;
-            nt.type     = "time_recorder";
-            nt.category = "test";
-            first_id  = graph.add_node(nt, "a", "first",  Point{ 0.0f, 0.0f });
-            second_id = graph.add_node(nt, "b", "second", Point{ 1.0f, 0.0f });
-            steps.add("time_recorder", [] { return std::make_shared<TimeRecorder>(); });
-        }
-
-        void build()
-        {
-            ASSERT_TRUE(engine.build(graph, steps).ok);
+            add_step<TimeRecorder>("time_recorder");
+            first_id  = add(make_type("time_recorder", {}), "a", {}, "first");
+            second_id = add(make_type("time_recorder", {}), "b", {}, "second");
         }
 
         TimeRecorder const& recorder(NodeId id)
@@ -89,7 +67,7 @@ TEST(EngineClock, PlayReadsTheClockOnce)
     piper_engine_test::ClockRig rig;
     int reads = 0;
     rig.engine.set_clock([&reads] { ++reads; return nanoseconds{ reads * 1ms }; });
-    rig.build();
+    ASSERT_TRUE(rig.build());
     reads = 0;
 
     rig.engine.play();
@@ -104,7 +82,7 @@ TEST(EngineClock, TickReadsTheClockOncePerKnownStage)
     piper_engine_test::ClockRig rig;
     int reads = 0;
     rig.engine.set_clock([&reads] { ++reads; return nanoseconds{ reads * 1ms }; });
-    rig.build();
+    ASSERT_TRUE(rig.build());
     reads = 0;
 
     rig.engine.tick("first");
@@ -120,11 +98,11 @@ TEST(EngineClock, ClockSurvivesRebuild)
     piper_engine_test::ClockRig rig;
     nanoseconds time{ 42s };
     rig.engine.set_clock([&time] { return time; });
-    rig.build();
+    ASSERT_TRUE(rig.build());
     rig.engine.play();
 
     time = 43s;
-    rig.build();
+    ASSERT_TRUE(rig.build());
     rig.engine.play();
     EXPECT_EQ(rig.engine.now(), 43s);
     EXPECT_EQ(rig.seen(rig.first_id), std::vector<nanoseconds>{ 43s });
@@ -136,7 +114,7 @@ TEST(EngineClock, BuildReadsTheClockOnce)
     int reads = 0;
     rig.engine.set_clock([&reads] { ++reads; return nanoseconds{ reads * 1s }; });
 
-    rig.build();
+    ASSERT_TRUE(rig.build());
     EXPECT_EQ(reads, 1);
     EXPECT_EQ(rig.engine.now(), 1s);
     EXPECT_EQ(rig.recorder(rig.first_id).declared_at,  1s);
@@ -144,7 +122,7 @@ TEST(EngineClock, BuildReadsTheClockOnce)
     EXPECT_EQ(rig.recorder(rig.second_id).mode_set_at, 1s);
 
     rig.engine.play();
-    rig.build();
+    ASSERT_TRUE(rig.build());
     EXPECT_EQ(reads, 3);
     EXPECT_EQ(rig.recorder(rig.first_id).declared_at, 3s);
     EXPECT_EQ(rig.recorder(rig.first_id).mode_set_at, 3s);
@@ -176,7 +154,7 @@ TEST(EngineClock, MovedEngineKeepsItsClockAndProfile)
 TEST(EngineClock, DefaultsToMonotonicClock)
 {
     piper_engine_test::ClockRig rig;
-    rig.build();
+    ASSERT_TRUE(rig.build());
 
     auto const before = piper::engine::monotonic_now();
     rig.engine.play();

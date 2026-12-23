@@ -2,25 +2,14 @@
 
 #include <memory>
 
-#include "piper/attribute.h"
-#include "piper/graph.h"
-#include "piper/node_type.h"
-#include "piper/stage.h"
-
-#include "piper/engine/engine.h"
-#include "piper/engine/registry.h"
-#include "piper/engine/step.h"
+#include "engine_rig.h"
 
 using piper::AttributeSpec;
-using piper::Graph;
 using piper::NodeType;
-using piper::PinRef;
-using piper::Point;
 using piper::engine::Engine;
 using piper::engine::EngineError;
 using piper::engine::hash_name;
 using piper::engine::Step;
-using piper::engine::StepRegistry;
 
 namespace piper_engine_test
 {
@@ -83,35 +72,25 @@ namespace piper_engine_test
         double last_{0.0};
     };
 
-    NodeType device_meta()
+    NodeType shared_device_type()
     {
-        NodeType nt;
-        nt.type       = "shared_device";
-        nt.category   = "test";
-        nt.attributes = {
+        return make_type("shared_device", {
             { "measured", "double", AttributeSpec::Role::Output, "" },
             { "command",  "double", AttributeSpec::Role::Input,  "", true },
-        };
-        return nt;
+        });
     }
 
-    NodeType source_meta()
+    // The device is shared between rigs.
+    struct DeviceRig : EngineRig
     {
-        NodeType nt;
-        nt.type       = "test_source";
-        nt.category   = "test";
-        nt.attributes = { { "out", "double", AttributeSpec::Role::Output, "" } };
-        return nt;
-    }
-
-    NodeType sink_meta()
-    {
-        NodeType nt;
-        nt.type       = "test_sink";
-        nt.category   = "test";
-        nt.attributes = { { "in", "double", AttributeSpec::Role::Input, "" } };
-        return nt;
-    }
+        DeviceRig(std::shared_ptr<SharedDeviceStep> const& device, std::vector<std::string> const& stages)
+            : EngineRig(stages)
+        {
+            steps.add("shared_device", [device] { return device; });
+            add_step<SourceStep>("test_source");
+            add_step<SinkStep>("test_sink");
+        }
+    };
 }
 
 // The second build must preserve the first engine's wiring. Interleaved
@@ -122,67 +101,43 @@ TEST(EngineSharedStep, OneLiveInstanceServesTwoEngines)
 
     auto device = std::make_shared<SharedDeviceStep>();
 
-    StepRegistry sr;
-    sr.add("shared_device", [device] { return device; });
-    sr.add("test_source",   [] { return std::make_shared<SourceStep>(); });
-    sr.add("test_sink",     [] { return std::make_shared<SinkStep>(); });
-
     // Control pipeline: source(control) -> device.command[write].
-    Graph control;
-    control.add_stage(piper::Stage{ "read",    0xFFFFFFFFu });
-    control.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
-    control.add_stage(piper::Stage{ "write",   0xFFFFFFFFu });
-    auto src_id  = control.add_node(source_meta(), "source", "control", Point{ 0.f, 0.f });
-    auto dev_a   = control.add_node(device_meta(), "device", "read",    Point{ 1.f, 0.f });
-    ASSERT_FALSE(control.set_attr_stages(dev_a, "command", { "write" }));
-    EXPECT_TRUE(control.add_link(PinRef{ src_id, "out" }, PinRef{ dev_a, "command" }, "double"));
+    DeviceRig control(device, { "read", "control", "write" });
+    auto const src_id = control.add(make_type("test_source", { { "out", "double", AttributeSpec::Role::Output, "" } }),
+                                    "source", {}, "control");
+    auto const dev_a = control.add(shared_device_type(), "device");
+    ASSERT_FALSE(control.graph.set_attr_stages(dev_a, "command", { "write" }));
+    control.link({ src_id, "out" }, { dev_a, "command" });
 
     // Monitor pipeline: device.measured[read] -> sink(control).
-    Graph monitor;
-    monitor.add_stage(piper::Stage{ "read",    0xFFFFFFFFu });
-    monitor.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
-    auto dev_b  = monitor.add_node(device_meta(), "device", "read",    Point{ 0.f, 1.f });
-    auto snk_id = monitor.add_node(sink_meta(),   "sink",   "control", Point{ 1.f, 1.f });
-    EXPECT_TRUE(monitor.add_link(PinRef{ dev_b, "measured" }, PinRef{ snk_id, "in" }, "double"));
+    DeviceRig monitor(device, { "read", "control" });
+    auto const dev_b  = monitor.add(shared_device_type(), "device");
+    auto const snk_id = monitor.add(make_type("test_sink", { { "in", "double", AttributeSpec::Role::Input, "" } }),
+                                    "sink", {}, "control");
+    monitor.link({ dev_b, "measured" }, { snk_id, "in" });
 
-    Engine control_engine;
-    auto res_a = control_engine.build(control, sr);
-    std::string build_error_a;
-    if (not res_a.diagnostics.empty())
-    {
-        build_error_a = res_a.diagnostics.front().message;
-    }
-    ASSERT_TRUE(res_a.ok) << build_error_a;
+    ASSERT_TRUE(control.build());
+    ASSERT_TRUE(monitor.build());
+    EXPECT_EQ(control.engine.step_for(dev_a), device.get());
+    EXPECT_EQ(monitor.engine.step_for(dev_b), device.get());
 
-    Engine monitor_engine;
-    auto res_b = monitor_engine.build(monitor, sr);
-    std::string build_error_b;
-    if (not res_b.diagnostics.empty())
-    {
-        build_error_b = res_b.diagnostics.front().message;
-    }
-    ASSERT_TRUE(res_b.ok) << build_error_b;
-
-    EXPECT_EQ(control_engine.step_for(dev_a), device.get());
-    EXPECT_EQ(monitor_engine.step_for(dev_b), device.get());
-
-    auto* source = dynamic_cast<SourceStep*>(control_engine.step_for(src_id));
-    auto* sink   = dynamic_cast<SinkStep*>(monitor_engine.step_for(snk_id));
+    auto* source = dynamic_cast<SourceStep*>(control.engine.step_for(src_id));
+    auto* sink   = dynamic_cast<SinkStep*>(monitor.engine.step_for(snk_id));
     ASSERT_NE(source, nullptr);
     ASSERT_NE(sink,   nullptr);
 
     // Cycle 1: command 3.5 through the control pipeline, observe it in
     // the monitor pipeline on the next read.
     source->set(3.5);
-    control_engine.play();                     // write: device.state <- 3.5
+    control.engine.play();                     // write: device.state <- 3.5
     EXPECT_DOUBLE_EQ(device->state(), 3.5);    // control wiring survives the monitor build
-    monitor_engine.play();                     // read: measured <- state; sink sees it
+    monitor.engine.play();                     // read: measured <- state; sink sees it
     EXPECT_DOUBLE_EQ(sink->last(), 3.5);       // monitor wiring resolved
 
     // Cycle 2: interleaved ticks keep resolving against the right engine.
     source->set(-1.25);
-    control_engine.play();
-    monitor_engine.play();
+    control.engine.play();
+    monitor.engine.play();
     EXPECT_DOUBLE_EQ(device->state(), -1.25);
     EXPECT_DOUBLE_EQ(sink->last(), -1.25);
 }
@@ -194,23 +149,17 @@ TEST(EngineSharedStep, OutputLookupStaysInItsEngine)
     using namespace piper_engine_test;
 
     auto device = std::make_shared<SharedDeviceStep>();
-    StepRegistry sr;
-    sr.add("shared_device", [device] { return device; });
-
-    Graph g;
-    g.add_stage(piper::Stage{ "read", 0xFFFFFFFFu });
-    auto const dev = g.add_node(device_meta(), "device", "read", Point{});
+    DeviceRig rig(device, { "read" });
+    auto const dev = rig.add(shared_device_type(), "device");
     // A distinct id for the device in the second engine.
-    Graph other;
-    other.add_stage(piper::Stage{ "read", 0xFFFFFFFFu });
-    other.add_node(source_meta(), "unused", "", Point{});
-    auto const other_dev = other.add_node(device_meta(), "device", "read", Point{});
-    sr.add("test_source", [] { return std::make_shared<SourceStep>(); });
+    DeviceRig other(device, { "read" });
+    other.add("constant<double>", "unused");
+    auto const other_dev = other.add(shared_device_type(), "device");
 
-    Engine a;
-    ASSERT_TRUE(a.build(g, sr).ok);
+    Engine& a = rig.engine;
+    ASSERT_TRUE(rig.build());
     auto b = std::make_unique<Engine>();
-    ASSERT_TRUE(b->build(other, sr).ok);
+    ASSERT_TRUE(b->build(other.graph, other.steps).ok);
 
     a.play();
     b->play();

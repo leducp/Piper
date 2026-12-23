@@ -11,8 +11,11 @@
 #include "piper/registry.h"
 #include "piper/serialize_v2.h"
 
+#include "test_helpers.h"
+
 using namespace piper;
 using nlohmann::json;
+using piper::fixtures::of_kind;
 
 namespace piper_load_recovery_test
 {
@@ -30,19 +33,6 @@ namespace piper_load_recovery_test
                            { "id": 2, "type": "low_pass<float>", "name": "b", "pos": [3, 4] } ] })");
             pipeline.update(json::parse(extra));
             return v2::deserialize(json{ { "version", 3 }, { "pipelines", { pipeline } } }.dump(), registry);
-        }
-
-        static int schema_errors(std::vector<Diagnostic> const& diagnostics)
-        {
-            int count = 0;
-            for (Diagnostic const& d : diagnostics)
-            {
-                if (d.kind == Diagnostic::Kind::SchemaError)
-                {
-                    ++count;
-                }
-            }
-            return count;
         }
     };
 
@@ -89,7 +79,7 @@ namespace piper_load_recovery_test
                        { "id": 2, "type": "low_pass<float>", "pos": [null, null] } ],
             "labels":      [ { "id": 3, "name": "l", "pos": [0, -1e300] } ],
             "annotations": [ { "id": 1, "pos": [1e300, 0], "size": ["w", 1] } ] })");
-        EXPECT_EQ(schema_errors(loaded.diagnostics), 5);
+        EXPECT_EQ(of_kind(loaded.diagnostics, Diagnostic::Kind::SchemaError).size(), 5u);
         ASSERT_EQ(loaded.graph.nodes().size(), 2u);
         EXPECT_EQ(loaded.graph.nodes()[0].pos.x, 0.0f);
         ASSERT_EQ(loaded.graph.labels().size(), 1u);
@@ -111,7 +101,7 @@ namespace piper_load_recovery_test
             SCOPED_TRACE(extra);
             v2::LoadResult loaded;
             ASSERT_NO_THROW(loaded = load(extra));
-            EXPECT_EQ(schema_errors(loaded.diagnostics), 1);
+            EXPECT_EQ(of_kind(loaded.diagnostics, Diagnostic::Kind::SchemaError).size(), 1u);
             EXPECT_EQ(loaded.graph.nodes().size(), 2u);
             EXPECT_NE(v2::serialize(loaded.graph).find("\"ok\""), std::string::npos);
         }
