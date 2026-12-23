@@ -1,10 +1,7 @@
 #include <gtest/gtest.h>
 
-#include <atomic>
 #include <cstddef>
-#include <cstdlib>
 #include <memory>
-#include <new>
 #include <string>
 #include <string_view>
 
@@ -19,6 +16,8 @@
 #include "piper/engine/registry.h"
 #include "piper/engine/step.h"
 
+#include "alloc_counter.h"
+
 using piper::AttributeSpec;
 using piper::Graph;
 using piper::NodeId;
@@ -29,58 +28,6 @@ using piper::engine::Engine;
 using piper::engine::HashedString;
 using piper::engine::Step;
 using piper::engine::StepRegistry;
-
-namespace piper_engine_test
-{
-    std::atomic<bool>        count_allocations{false};
-    std::atomic<std::size_t> allocations{0};
-}
-
-// Replaces the global allocator for the whole test binary; counts only while armed.
-void* operator new(std::size_t size)
-{
-    if (piper_engine_test::count_allocations.load(std::memory_order_relaxed))
-    {
-        piper_engine_test::allocations.fetch_add(1, std::memory_order_relaxed);
-    }
-    if (size == 0)
-    {
-        size = 1;
-    }
-    void* p = std::malloc(size);
-    if (p == nullptr)
-    {
-        throw std::bad_alloc{};
-    }
-    return p;
-}
-
-void* operator new(std::size_t size, std::nothrow_t const&) noexcept
-{
-    try
-    {
-        return ::operator new(size);
-    }
-    catch (...)
-    {
-        return nullptr;
-    }
-}
-
-void operator delete(void* p) noexcept
-{
-    std::free(p);
-}
-
-void operator delete(void* p, std::size_t) noexcept
-{
-    std::free(p);
-}
-
-void operator delete(void* p, std::nothrow_t const&) noexcept
-{
-    std::free(p);
-}
 
 namespace piper_engine_test
 {
@@ -173,11 +120,10 @@ TEST(NameLookup, TickWithLongNamesDoesNotAllocate)
     HashedString const control{ "control" };
     rig.engine.tick(control);
 
-    piper_engine_test::allocations = 0;
-    piper_engine_test::count_allocations = true;
+    std::size_t const before = piper::fixtures::allocation_count();
     rig.engine.tick(control);
-    piper_engine_test::count_allocations = false;
+    std::size_t const after = piper::fixtures::allocation_count();
 
-    EXPECT_EQ(piper_engine_test::allocations.load(), 0u);
+    EXPECT_EQ(after - before, 0u);
     EXPECT_TRUE(rig.step().wired);
 }
