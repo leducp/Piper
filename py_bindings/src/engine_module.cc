@@ -1,5 +1,7 @@
 #include <cctype>
+#include <atomic>
 #include <memory>
+#include <stdint.h>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -14,6 +16,7 @@
 #include <nanobind/trampoline.h>
 
 #include "piper/engine/builtin_steps.h"
+#include "piper/engine/clock.h"
 #include "piper/engine/diagnostic.h"
 #include "piper/engine/engine.h"
 #include "piper/engine/registry.h"
@@ -43,6 +46,15 @@ struct PyStep : eng::Step
     {
         NB_OVERRIDE(on_mode_change, new_mode);
     }
+};
+
+// Simulated time for Python hosts. The engine shares the value, not a
+// Python object: a stored lambda that reaches the engine through module
+// globals forms a cycle the garbage collector cannot see.
+struct PyManualClock
+{
+    // Atomic: tick() releases the GIL, so another thread may set the time.
+    std::shared_ptr<std::atomic<int64_t>> time{ std::make_shared<std::atomic<int64_t>>(0) };
 };
 
 // Python-side name fragment for a scalar T: the canonical pin tag
@@ -219,6 +231,18 @@ void bind_engine(nb::module_ m)
                  return std::string{"HashedString('"} + std::string{s.name} + "')";
              });
 
+    nb::class_<PyManualClock>(m, "ManualClock")
+        .def(nb::init<>())
+        .def_prop_rw("time",
+                     [](PyManualClock const& c) { return c.time->load(std::memory_order_relaxed); },
+                     [](PyManualClock& c, int64_t t) { c.time->store(t, std::memory_order_relaxed); },
+                     "Integer nanoseconds.");
+
+    m.def("monotonic_now", [] { return eng::monotonic_now().count(); },
+          "Monotonic clock, integer nanoseconds.");
+    m.def("since_unix_epoch", [] { return eng::since_unix_epoch().count(); },
+          "Wall clock since the Unix epoch, integer nanoseconds.");
+
     m.def("hash_name",
           [](std::string_view name) { return eng::hash_name(name); },
           "name"_a,
@@ -240,6 +264,8 @@ void bind_engine(nb::module_ m)
              },
              "name"_a)
         .def("on_mode_change", &eng::Step::on_mode_change, "new_mode"_a)
+        .def("now", [](eng::Step const& s) { return s.now().count(); },
+             "Tick time in integer nanoseconds on the engine's clock.")
         .def("current_mode",
              [](eng::Step const& s) { return std::string{ s.current_mode().name }; })
         .def("supported_modes",
@@ -289,6 +315,23 @@ void bind_engine(nb::module_ m)
                          self.set_name(std::move(name));
                      })
         .def("build", &eng::Engine::build, "graph"_a, "step_registry"_a)
+        .def("set_clock",
+             [](eng::Engine& self, PyManualClock const& clock) {
+                 self.set_clock([time = clock.time] {
+                     return eng::nanoseconds{ time->load(std::memory_order_relaxed) };
+                 });
+             },
+             "clock"_a, "Read Step.now() from a ManualClock the host advances.")
+        .def("set_clock",
+             [](eng::Engine& self, std::function<int64_t()> clock) {
+                 self.set_clock([clock = std::move(clock)] { return eng::nanoseconds{ clock() }; });
+             },
+             "clock"_a,
+             "Install the source of Step.now(), a callable returning integer "
+             "nanoseconds. The engine keeps a reference: a callable that reaches "
+             "the engine is never collected, use a ManualClock for simulated time.")
+        .def("now", [](eng::Engine const& self) { return self.now().count(); },
+             "Time of the latest tick, in integer nanoseconds.")
         .def("tick",
              [](eng::Engine& self, std::string_view stage) {
                  eng::HashedString const s{stage};   // hashes once per call

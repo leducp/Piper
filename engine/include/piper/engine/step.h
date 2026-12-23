@@ -17,6 +17,7 @@
 #include "piper/node.h"
 #include "piper/vec.h"
 
+#include "piper/engine/clock.h"
 #include "piper/engine/hashed_string.h"
 
 namespace piper::engine
@@ -110,6 +111,8 @@ namespace piper::engine
         // string_view points into mode_buf.
         std::string                                   mode_buf;
         HashedString                                  current_mode{};
+        // Owning Engine's tick time; null until build() wires it.
+        nanoseconds const*                            now{nullptr};
     };
 
     class Step
@@ -199,6 +202,10 @@ namespace piper::engine
 
         // The node's modes, without "disable". Valid after build().
         std::vector<HashedString> const& supported_modes() const;
+
+        // Time on the engine's clock (Engine::set_clock), read once when the
+        // current tick started: every step of a tick sees the same value.
+        nanoseconds now() const;
 
         // Inside declare_io(): declare the C++ type expected by an
         // input pin. Engine checks it against the upstream producer's
