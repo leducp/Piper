@@ -73,6 +73,8 @@ add_executable(piper_editor
     ${CMAKE_CURRENT_SOURCE_DIR}/panels/mode_picker.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/panels/profiles_panel.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/panels/stages_panel.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/scope.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/scope_capture.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/session_log.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/settings.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/theme_loader.cc

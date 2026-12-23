@@ -54,6 +54,18 @@ namespace piper
                               rgba::from_components(0x2F, 0x35, 0x3C, 0xFF),
                               rgba::from_components(0x12, 0x14, 0x17, 0xE1) };
 
+        // Scope channels, in channel order; the palette repeats past the last one.
+        std::array<rgba, 8> channels{
+            rgba::from_components(0x9C, 0xE6, 0x55, 0xFF),
+            rgba::from_components(0xFF, 0xCC, 0x40, 0xFF),
+            rgba::from_components(0x66, 0xCC, 0xFF, 0xFF),
+            rgba::from_components(0xFF, 0x80, 0x80, 0xFF),
+            rgba::from_components(0xC0, 0x9C, 0xFF, 0xFF),
+            rgba::from_components(0xFF, 0xB0, 0x60, 0xFF),
+            rgba::from_components(0x5E, 0xE0, 0xC0, 0xFF),
+            rgba::from_components(0xF0, 0x8C, 0xD8, 0xFF),
+        };
+
         float                window_rounding{8.0f};
         float                popup_rounding{6.0f};
         float                frame_rounding{5.0f};

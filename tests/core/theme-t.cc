@@ -182,6 +182,22 @@ TEST(Theme, UiTokensLoad)
     EXPECT_EQ(ui.window_rounding,     defaults.window_rounding);
 }
 
+TEST(Theme, ScopeChannelColorsLoad)
+{
+    auto loaded = load_theme_from_string(R"({"version": 3, "ui": {"channels": ["#102030FF", "#405060FF"]}})");
+    EXPECT_TRUE(loaded.diagnostics.empty());
+    EXPECT_EQ(loaded.theme.ui.channels[0].value, 0x102030FFu);
+    EXPECT_EQ(loaded.theme.ui.channels[1].value, 0x405060FFu);
+    EXPECT_EQ(loaded.theme.ui.channels[2], UiTheme{}.channels[2]);
+
+    auto malformed = load_theme_from_string(R"({"version": 3, "ui": {"channels": ["nope"]}})");
+    EXPECT_TRUE(any_of_kind(malformed.diagnostics, Diagnostic::Kind::SchemaError));
+    auto too_many = load_theme_from_string(
+        R"({"version": 3, "ui": {"channels": ["#000000FF", "#000000FF", "#000000FF", "#000000FF",
+                                              "#000000FF", "#000000FF", "#000000FF", "#000000FF", "#000000FF"]}})");
+    EXPECT_TRUE(any_of_kind(too_many.diagnostics, Diagnostic::Kind::SchemaError));
+}
+
 TEST(Theme, UnknownUiKeyFiresSchemaError)
 {
     auto colour = load_theme_from_string(R"({"version": 3, "ui": {"colors": {"pannel": "#202224FF"}}})");
@@ -237,6 +253,7 @@ TEST(Theme, DataThemeJsonMatchesUiDefaults)
     EXPECT_EQ(ui.panel,          defaults.panel);
     EXPECT_EQ(ui.accent,         defaults.accent);
     EXPECT_EQ(ui.tone_info.fill, defaults.tone_info.fill);
+    EXPECT_EQ(ui.channels,       defaults.channels);
     EXPECT_EQ(ui.tone_idle.fill, defaults.tone_idle.fill);
     EXPECT_EQ(ui.item_spacing,   defaults.item_spacing);
 }

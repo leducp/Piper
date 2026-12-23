@@ -27,6 +27,11 @@ run, the mouse and the keyboard.
   external names) rebuilds the engine: its state, its clock and the capture
   start over. Layout edits (moving nodes, colours, notes, annotations, node
   names) leave the run alone; `Command::affects_execution()` tells them apart.
+- The scope keeps one `double` per channel and base tick for 20 to 25 s: about
+  50 MB for 25 channels at 10 kHz, as much again while a capture is frozen.
+  `scope_capture` holds the acquisition and has no ImGui dependency; `scope.cc`
+  draws it with ImPlot, from per-column min/max traces that are recomputed only
+  when the picture changes.
 - All app shortcuts use `ImGui::Shortcut` with `RouteAlways` so ImGui's
   default keyboard navigation never claims them first.
 
@@ -39,7 +44,8 @@ within a frame. See `docs/v2_format.md` for the full schema.
 
 The `ui` section styles the studio chrome: `colors`
 (surfaces, text, accent and status colours), `tones` (text, border
-and fill of the ok / warn / bad / info / idle pills and boxes) and
+and fill of the ok / warn / bad / info / idle pills and boxes),
+`channels` (up to eight scope channel colours, in channel order) and
 `metrics` (rounding, padding, spacing, borders). Unknown keys under `ui` are
 reported in the log, as are metrics out of range (e.g.
 `disabled_alpha` outside 0 to 1, a negative padding), which keep

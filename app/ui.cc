@@ -32,7 +32,12 @@ namespace piper::studio::ui
             tone_of(theme.tone_ok), tone_of(theme.tone_warn), tone_of(theme.tone_bad),
             tone_of(theme.tone_info), tone_of(theme.tone_idle),
             theme.label_width,
+            {},
         };
+        for (std::size_t i = 0; i < palette_.channels.size(); ++i)
+        {
+            palette_.channels[i] = to_imu32(theme.channels[i]);
+        }
         Palette const& p = palette_;
 
         style.WindowRounding    = scaled(theme.window_rounding);
@@ -250,12 +255,29 @@ namespace piper::studio::ui
         return clicked;
     }
 
+    constexpr float small_padding = 7.0f;
+
     bool small_button(char const* label, Look look, std::string_view reason, std::string_view tooltip)
     {
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{ scaled(7.0f), scaled(2.0f) });
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{ scaled(small_padding), scaled(2.0f) });
         bool const clicked = button(label, look, reason, tooltip);
         ImGui::PopStyleVar();
         return clicked;
+    }
+
+    float small_button_width(char const* label)
+    {
+        return ImGui::CalcTextSize(label, nullptr, true).x + 2.0f * scaled(small_padding);
+    }
+
+    bool small_toggle(char const* label, bool selected, std::string_view tooltip, std::string_view reason)
+    {
+        Look look = Look::plain;
+        if (selected)
+        {
+            look = Look::primary;
+        }
+        return small_button(label, look, reason, tooltip);
     }
 
     void begin_greyed(std::string_view reason)
@@ -301,6 +323,16 @@ namespace piper::studio::ui
         drawing->AddRect(at, end, colours.border, size.y / 2.0f);
         drawing->AddText(ImVec2{ at.x + padding.x, at.y + padding.y }, colours.text, text, std::strstr(text, "##"));
         return clicked;
+    }
+
+    void tag(ImDrawList* drawing, ImVec2 centre, char const* text, ImU32 fill)
+    {
+        ImVec2 const size = ImGui::CalcTextSize(text);
+        float const pad   = scaled(3.0f);
+        ImVec2 const min{ centre.x - size.x / 2.0f, centre.y - size.y / 2.0f };
+        drawing->AddRectFilled(ImVec2{ min.x - pad, min.y }, ImVec2{ min.x + size.x + pad, min.y + size.y }, fill,
+                               scaled(2.0f));
+        drawing->AddText(min, palette_.view, text);
     }
 
     void muted(char const* text)

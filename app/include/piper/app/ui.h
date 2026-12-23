@@ -1,6 +1,7 @@
 #ifndef PIPER_APP_UI_H
 #define PIPER_APP_UI_H
 
+#include <array>
 #include <string_view>
 
 #include <imgui.h>
@@ -40,6 +41,7 @@ namespace piper::studio::ui
         ToneColours tone_info;
         ToneColours tone_idle;
         float label_width;
+        std::array<ImU32, 8> channels;
     };
 
     // Sets the palette and the ImGui chrome; sizes are multiplied by scale.
@@ -74,6 +76,9 @@ namespace piper::studio::ui
                 std::string_view tooltip = {}, ImVec2 size = ImVec2{ 0.0f, 0.0f });
     bool small_button(char const* label, Look look = Look::plain, std::string_view reason = {},
                       std::string_view tooltip = {});
+    float small_button_width(char const* label);
+    // One choice of a group of small buttons.
+    bool small_toggle(char const* label, bool selected, std::string_view tooltip, std::string_view reason = {});
 
     // Pair each begin_greyed with end_greyed: the reason becomes the last item's tooltip.
     void begin_greyed(std::string_view reason);
@@ -82,6 +87,8 @@ namespace piper::studio::ui
 
     void dot(Tone tone);
     bool pill(char const* text, Tone tone, bool clickable = false);
+    // Text on a filled box centred at `centre`.
+    void tag(ImDrawList* drawing, ImVec2 centre, char const* text, ImU32 fill);
     void muted(char const* text);
     void note(char const* text);
     void section(char const* title, char const* aside = nullptr);

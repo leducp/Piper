@@ -25,6 +25,10 @@
             "info": { "text": "#BCD7FBFF", "border": "#24466EFF", "fill": "#16263AFF" },
             "idle": { "text": "#E8EAEDFF", "border": "#2F353CFF", "fill": "#121417E1" }
         },
+        "channels": [
+            "#9CE655FF", "#FFCC40FF", "#66CCFFFF", "#FF8080FF",
+            "#C09CFFFF", "#FFB060FF", "#5EE0C0FF", "#F08CD8FF"
+        ],
         "metrics": {
             "window_rounding": 8.0,
             "popup_rounding":  6.0,
