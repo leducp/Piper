@@ -33,6 +33,7 @@ option(BUILD_TESTS        "Build tests"             ${BUILD_TESTS_DEFAULT})
 option(BUILD_PY_BINDINGS  "Build Python bindings"   ${BUILD_PY_BINDINGS_DEFAULT})
 option(BUILD_APP          "Build the editor app"    ON)
 option(BUILD_EXAMPLES     "Build example binaries"  ${BUILD_EXAMPLES_DEFAULT})
+option(BUILD_BENCHMARKS   "Build benchmarks"        OFF)
 
 add_subdirectory(core)
 add_subdirectory(engine)
@@ -60,4 +61,8 @@ endif()
 
 if (BUILD_TESTS)
     add_subdirectory(tests)
+endif()
+
+if (BUILD_BENCHMARKS)
+    add_subdirectory(benchmarks)
 endif()
