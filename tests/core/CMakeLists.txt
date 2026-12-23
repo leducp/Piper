@@ -5,6 +5,11 @@ add_executable(piper_core_test
     bundle-t.cc
     builtin_nodes-t.cc
     color-t.cc
+    command_stack-t.cc
+    commands_labels-t.cc
+    commands_modes-t.cc
+    commands_nodes-t.cc
+    commands_stages-t.cc
     diagnostics-t.cc
     errors-t.cc
     example_load-t.cc
@@ -18,7 +23,6 @@ add_executable(piper_core_test
     roundtrip-t.cc
     theme-t.cc
     typecheck-t.cc
-    undo-t.cc
 )
 target_link_libraries(piper_core_test PRIVATE
     piper_core
