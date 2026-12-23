@@ -2,16 +2,19 @@
 
 `piper::engine::Engine` turns a `Graph` into steps wired directly to each
 other's memory, then runs them when the host calls `tick()` or `play()`.
-Everything that needs strings or graph searches happens once, in
-`build()`. A tick compares 64-bit stage hashes, skips disabled steps and
-walks precomputed lists to call `compute()`.
+The graph is resolved once, in `build()`: names, types, stages and run
+order. A tick compares 64-bit stage hashes, skips disabled steps and
+walks precomputed lists to call `compute()`; the only string work left is
+a step looking up a pin or a member by name.
 
 ## Build: from graph to wired steps
 
 `Engine::build(graph, step_registry)` resolves the graph in eight passes.
 It keeps going after an error, so one build reports every problem it can
 find. If any error was found, `BuildResult::ok` is false and the engine
-ignores `tick()` and `play()` until the next successful build.
+ignores `tick()` and `play()` until the next successful build. The clock
+is read once at the start, so `Step::now()` is valid in `declare_io()`
+and `on_mode_change()`.
 
 ```mermaid
 flowchart LR
@@ -49,9 +52,10 @@ flowchart LR
    from the type the input declared is `TypeMismatchAtLink`.
 5. **Index external I/O.** Every named external attribute is indexed by
    its external name, pointing at the field the step declared for it.
-   A missing or mistyped declaration, or an external name used twice in
-   the same direction, is `ExternalIoConflict`: inputs and outputs are
-   separate namespaces, so an input and an output may share a name.
+   A declaration that does not match the node's attributes, or an
+   external name used twice in the same direction, is
+   `ExternalIoConflict`: inputs and outputs are separate namespaces, so
+   an input and an output may share a name.
 6. **Active stages.** A step runs on its node's stage and on every stage
    listed on one of its pins. A pin naming a stage the graph does not
    have is `UnknownStageOnPin`. A step with no stage is reported as
@@ -176,7 +180,7 @@ that changed its mode.
 | `ModeChangeFailed` | `on_mode_change()` threw for one of the node's modes |
 | `UnresolvedInput` | a link names a pin the step did not declare, or a required input is unwired |
 | `TypeMismatchAtLink` | producer and consumer declared different C++ types |
-| `ExternalIoConflict` | external attribute not declared, declared with another type, or an external name used twice in the same direction |
+| `ExternalIoConflict` | external attribute not declared by the step, declared with another type or also as a linkable pin; external declared by the step but absent from the node; or an external name used twice in the same direction |
 | `UnknownStageOnPin` | a pin lists a stage the graph does not have |
 | `NodeNeverScheduled` | the node runs on no stage (reported, not an error) |
 | `CycleDetected` | a cycle among the links active on one stage |
