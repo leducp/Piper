@@ -20,6 +20,7 @@ nav = [
     { "V2 file format" = "v2_format.md" },
     { "Type system" = "type_system.md" },
     { "Architecture" = "architecture.md" },
+    { "How the engine works" = "engine.md" },
     { "Motor-control walkthrough" = "motor_control_walkthrough.md" },
   ] },
 ]

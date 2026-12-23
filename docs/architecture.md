@@ -125,12 +125,15 @@ would duplicate the editor.
 
 ## Engine execution model
 
+How `build()` resolves a graph and how steps share data without copies
+is described in [How the engine works](engine.md).
+
 `Engine::play()` runs each stage once per tick, in the order they
 appear in `graph.stages()`. Within a stage, the engine builds a
-Kahn topological sort over the links between *same-stage* nodes
-(`engine.cc`, "Per-stage topo sort"). Producer steps always run
-before same-stage consumers, so a consumer reads the current
-tick's value. A cycle inside one stage is a build error
+Kahn topological sort over the links whose two pins are both active
+on that stage (`engine.cc`, "Per-stage topo sort"). Producer steps
+always run before consumers linked to them on the same stage, so
+such a consumer reads the current tick's value. A cycle inside one stage is a build error
 (`CycleDetected`).
 
 Across stages, what a consumer sees depends on tick order:
