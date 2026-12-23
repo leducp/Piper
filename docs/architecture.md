@@ -128,7 +128,7 @@ is described in [How the engine works](engine.md).
 `Engine::play()` runs each stage once per tick, in the order they
 appear in `graph.stages()`. Within a stage, the engine builds a
 Kahn topological sort over the links whose two pins are both active
-on that stage (`engine.cc`, "Per-stage topo sort"). Producer steps
+on that stage (`Engine::order_steps()`). Producer steps
 always run before consumers linked to them on the same stage, so
 such a consumer reads the current tick's value. A cycle inside one stage is a build error
 (`CycleDetected`).

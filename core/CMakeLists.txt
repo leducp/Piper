@@ -4,18 +4,29 @@ set(PIPER_CORE_SRCS
     ${CMAKE_CURRENT_SOURCE_DIR}/src/builtin_nodes.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/color.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/command_stack.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/commands.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/commands_composite.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/commands_labels.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/commands_modes.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/commands_nodes.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/commands_stages.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/connect.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/diagnostic.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/diagnostic_helpers.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/errors.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/file.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/graph.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/graph_labels.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/graph_modes.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/graph_stages.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modes.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/observed.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/registry.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rgba_io.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/serialize_v2.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/serialize_checks.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/serialize_document.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/serialize_loader.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/serialize_registry.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/serialize_writer.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/theme.cc
 )
 

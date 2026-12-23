@@ -151,8 +151,21 @@ namespace piper::engine
         // Destroys the blocks. A step may outlive its own.
         void release_steps();
 
+        // The steps of build(), in order.
+        void snapshot_stages(piper::Graph const& graph);
+        void create_steps(piper::Graph const& graph, StepRegistry const& step_reg, BuildResult& result);
+        void wire_links(std::vector<piper::Link> const& links, BuildResult& result);
+        // By the names saved in the attributes.
+        void index_external_io(piper::Graph const& graph, BuildResult& result);
+        void find_active_stages(piper::Graph const& graph, BuildResult& result);
+        // Per-stage topological sort (Kahn).
+        void order_steps(std::vector<piper::Link> const& links, BuildResult& result);
+        void load_profiles(piper::Graph const& graph, BuildResult& result);
+
         // Reports an error that makes the build fail.
         static void fail(BuildResult& result, BuildDiagnostic diagnostic);
+        // stage_data_.size() when the graph has no such stage.
+        std::size_t stage_index(std::string_view name) const;
 
         // Internal direct-dispatch tick. Bypasses the hash compare
         // since play() already knows the index.
