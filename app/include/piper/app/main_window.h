@@ -34,6 +34,10 @@ namespace piper::studio
 
     enum class CheckTab { Problems, Log };
 
+    // Directory a native file dialog opens at: that of `reference`, else the
+    // working directory.
+    std::string dialog_start_dir(std::string const& reference);
+
     class MainWindow
     {
     public:
@@ -105,6 +109,9 @@ namespace piper::studio
         // through the document's command stack.
         void process_editor_events(Document& doc);
 
+        // Body of the canvas popup; `hovered` is invalid on empty canvas.
+        void draw_context_menu(Document& doc, canvas::NodeId hovered, ImVec2 const& canvas_pos);
+
         // Tab title shown in the tab bar: file basename or "untitled-N",
         // with a trailing "*" when dirty.
         std::string tab_title(Document const& doc, int idx) const;
@@ -113,6 +120,11 @@ namespace piper::studio
         // dirty docs. The actual erase happens in process_pending_close.
         void request_close(int idx);
         void process_pending_close();
+        // Quits, or asks first when a document is dirty.
+        void resolve_quit_request();
+        void draw_tabs();
+        void draw_confirm_close();
+        void draw_confirm_quit();
 
         void try_load_theme();
         void poll_theme_reload();
@@ -159,6 +171,17 @@ namespace piper::studio
         void distribute_selection(Document& doc, bool horizontal);
 
         void poll_autosave();
+        void draw_autosave_recovery();
+
+        void draw_font_picker();
+        void draw_shortcuts();
+        void draw_about();
+
+        // Commits or reverts the edits left open in every document but `shown`.
+        void settle_hidden_popups(Document const& shown);
+        void draw_annotation_popup(Document& doc);
+        void draw_node_popup(Document& doc);
+        void draw_label_popup(Document& doc);
 
         // Studio actions (studio_actions.cc): the keyboard, the menus and the
         // command palette run the same ones.
@@ -169,6 +192,8 @@ namespace piper::studio
         void toggle_snap();
         // Lists only `group` when it is not empty; closes the palette when it already shows it.
         void open_palette(std::string const& group);
+        // Draws the open palette and runs the action picked in it.
+        void run_palette(Document& doc);
 
         // Walk every open doc and clear UnknownNodeType diagnostics
         // whose type now resolves in the current registry, and mark
@@ -180,7 +205,7 @@ namespace piper::studio
         // MRU list maintenance: prepend `path`, dedupe, truncate to 10,
         // persist to settings.
         void touch_recent_file(std::string const& path);
-
+        void draw_recent_menu(bool recent_was_open);
 
         // Displayed-stage navigation on the active document; the cycle
         // advances it every 2 s.
@@ -225,7 +250,8 @@ namespace piper::studio
         void export_scope(Document const& doc);
         void draw_stage_timing(Document& doc);
 
-        // Workspace layout (workspace.cc).
+        // Workspace layout.
+        void draw_menu_bar(Document const& doc);
         void select_profile(Document& doc, std::string const& name);
         void draw_profile_combo(Document& doc, float width);
         void draw_stage_menu(Document& doc);

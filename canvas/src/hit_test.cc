@@ -42,6 +42,14 @@ namespace piper::canvas
         return std::nullopt;
     }
 
+    Aabb make_aabb(ImVec2 const& a, ImVec2 const& b)
+    {
+        return Aabb{
+            ImVec2{ std::min(a.x, b.x), std::min(a.y, b.y) },
+            ImVec2{ std::max(a.x, b.x), std::max(a.y, b.y) },
+        };
+    }
+
     std::vector<std::size_t> nodes_in_box(std::span<Node const>  nodes,
                                           Aabb const&            box,
                                           LayoutMetrics const&   metrics)
