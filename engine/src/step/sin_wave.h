@@ -20,7 +20,7 @@ namespace piper::engine::step
 
         void declare_io() override
         {
-            declare_input<T>("dt_in", /*optional=*/true);
+            dt_in_ = declare_input<T>("dt_in", /*optional=*/true);
             declare_output<T>("out", out_);
         }
 
@@ -34,19 +34,20 @@ namespace piper::engine::step
 
         void compute(HashedString) override
         {
-            double const dt = resolve_dt<T>(dt_member_);
+            double const dt = resolve_dt(dt_in_, dt_member_);
             double const angle = 2.0 * std::numbers::pi_v<double> * frequency_ * t_ + phase_;
             out_ = static_cast<T>(amplitude_ * std::sin(angle));
             t_ += dt;
         }
 
     private:
-        T      out_{};
-        double t_{0.0};
-        double frequency_{1.0};
-        double amplitude_{1.0};
-        double phase_{0.0};
-        double dt_member_{0.001};
+        InputRef<T> dt_in_;
+        T           out_{};
+        double      t_{0.0};
+        double      frequency_{1.0};
+        double      amplitude_{1.0};
+        double      phase_{0.0};
+        double      dt_member_{0.001};
     };
 }
 

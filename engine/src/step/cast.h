@@ -21,17 +21,18 @@ namespace piper::engine::step
 
         void declare_io() override
         {
-            declare_input<From>("in");
+            in_ = declare_input<From>("in");
             declare_output<To>("out", out_);
         }
 
         void compute(HashedString) override
         {
-            out_ = static_cast<To>(input<From>("in"));
+            out_ = static_cast<To>(input(in_));
         }
 
     private:
-        To out_{};
+        InputRef<From> in_;
+        To             out_{};
     };
 }
 

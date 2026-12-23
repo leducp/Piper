@@ -88,6 +88,11 @@ The engine calls `on_mode_change()` during setup to check each available
 mode. Use it to prepare settings, as the demo does when it parses the
 factor. Put the work that should happen on each tick in `compute()`.
 
+`input<float>("in")` finds the pin by name on every tick. To skip that
+lookup, keep the handle `declare_input()` returns and read with
+`input(handle)`, as the built-in steps do; see
+[How the engine works](engine.md#data-flow-without-copies).
+
 ### Connect the description to the implementation
 
 The node registry holds the description. The step registry tells the engine
