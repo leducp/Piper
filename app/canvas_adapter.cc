@@ -7,6 +7,7 @@
 
 #include "piper/app/theme_loader.h"
 #include "piper/attribute.h"
+#include "piper/canvas/cull.h"
 #include "piper/node.h"
 #include "piper/node_type.h"
 #include "piper/observed.h"
@@ -75,75 +76,63 @@ namespace piper::studio
         return IM_COL32(r, g, b, a);
     }
 
-    bool attr_active_in_stage(piper::Node const&       node,
-                              piper::Attribute const&  attr,
-                              std::string const&       current)
+    rgba pin_colour(piper::Graph const& graph, piper::Theme const& theme, piper::Node const& node,
+                    piper::Attribute const& attr, ColourBy colour_by, std::string const& displayed)
     {
-        if (current.empty()) { return true; }
-        if (attr.stages.empty())
+        if (colour_by == ColourBy::rate)
         {
-            return node.stage == current;
-        }
-        for (auto const& s : attr.stages)
-        {
-            if (s == current) { return true; }
-        }
-        return false;
-    }
-
-    bool node_active_in_stage(piper::Node const& node,
-                              std::string const& current)
-    {
-        if (current.empty()) { return true; }
-        if (node.stage == current) { return true; }
-        for (auto const& a : node.attrs)
-        {
-            if (not piper::is_pin(a.role)) { continue; }
-            for (auto const& s : a.stages)
+            std::optional<rgba> const c = stage_colour(graph, pin_stage(node, attr, displayed));
+            if (c.has_value())
             {
-                if (s == current) { return true; }
-            }
-        }
-        return false;
-    }
-
-    // A pin is tinted by its stage color: the per-pin stage override
-    // when set (preferring the displayed stage if the pin is live in
-    // it), otherwise the node's stage. Falls back to the data-type
-    // color when the pin has no stage or the stage is not in the graph.
-    rgba pin_stage_color(piper::Graph const&      graph,
-                         piper::Theme const&      theme,
-                         piper::Node const&       node,
-                         piper::Attribute const&  attr,
-                         std::string const&       current)
-    {
-        std::string_view stage_name = node.stage;
-        if (not attr.stages.empty())
-        {
-            stage_name = attr.stages.front();
-            if (not current.empty())
-            {
-                for (auto const& s : attr.stages)
-                {
-                    if (s == current)
-                    {
-                        stage_name = current;
-                        break;
-                    }
-                }
-            }
-        }
-        if (not stage_name.empty())
-        {
-            for (auto const& gs : graph.stages())
-            {
-                if (gs.name == stage_name)
-                {
-                    return gs.color;
-                }
+                return *c;
             }
         }
         return color_for_type(theme, attr.data_type);
+    }
+
+    rgba wire_colour(piper::Graph const& graph, piper::Theme const& theme, piper::Link const& link,
+                     ColourBy colour_by, std::string const& displayed)
+    {
+        if (colour_by == ColourBy::rate)
+        {
+            std::optional<rgba> const c = stage_colour(graph, wire_stage(graph, link, displayed));
+            if (c.has_value())
+            {
+                return *c;
+            }
+        }
+        std::string data_type = link.data_type;
+        if (piper::Node const* from = graph.find_node(link.from.node); from != nullptr)
+        {
+            if (piper::Attribute const* attr = from->find_attr(link.from.attr); attr != nullptr)
+            {
+                data_type = attr->data_type;
+            }
+        }
+        if (data_type.empty() or data_type == "any")
+        {
+            return rgba::from_components(0xC0, 0xC0, 0xC0, 0xFF);
+        }
+        return color_for_type(theme, data_type);
+    }
+
+    StagedPin staged_pin(piper::Graph const& graph, piper::Theme const& theme, piper::Node const& node,
+                         piper::Attribute const& attr, canvas::Pin const& pin)
+    {
+        std::vector<std::string_view> const stages = pin_stages(node, attr);
+        StagedPin staged;
+        staged.pin     = pin.id;
+        staged.on_left = canvas::pin_on_left(pin.kind, pin.flip_side);
+        staged.tip     = node.name + "." + attr.name + " runs on " + join_stages(stages);
+        if (not node.stage.empty())
+        {
+            staged.tip += "; " + node.name + " runs on " + node.stage;
+        }
+        for (std::string_view const stage : stages)
+        {
+            staged.colours.push_back(to_imu32(stage_colour(graph, stage).value_or(theme.ui.dim)));
+        }
+        return staged;
     }
 
     canvas::Connect PiperCanvasGraph::can_connect(canvas::Pin const& a,
@@ -216,6 +205,7 @@ namespace piper::studio
         inputs_.clear();
         outputs_.clear();
         header_bands_.clear();
+        staged_pins_.clear();
         forward_.clear();
         reverse_.clear();
         next_pin_id_ = 1;
@@ -260,12 +250,7 @@ namespace piper::studio
                     }
                 }
 
-                rgba c = color_for_type(theme_, a.data_type);
-                if (color_pins_by_stage_)
-                {
-                    c = pin_stage_color(graph_, theme_, n, a, current_stage_);
-                }
-                ImU32 pin_rgb = to_imu32(c);
+                ImU32 pin_rgb = to_imu32(pin_colour(graph_, theme_, n, a, colour_by_, current_stage_));
                 if (not active)
                 {
                     pin_rgb = darken(pin_rgb, 0.5f);
@@ -279,6 +264,10 @@ namespace piper::studio
                 pin.type_tag = type_tag_of(a.data_type);
                 pin.optional = optional;
                 pin.flip_side = a.flip_side;
+                if (staged_elsewhere(n, a))
+                {
+                    staged_pins_.push_back(staged_pin(graph_, theme_, n, a, pin));
+                }
 
                 if (a.role == AttributeSpec::Role::Output)
                 {
@@ -355,7 +344,7 @@ namespace piper::studio
             for (auto const& gs : graph_.stages())
             {
                 bool used = (n.stage == gs.name);
-                if (not used)
+                if (not used and colour_by_ == ColourBy::type)
                 {
                     for (auto const& a : n.attrs)
                     {
@@ -462,8 +451,7 @@ namespace piper::studio
             mirror_nodes_.push_back(cn);
         }
 
-        ImU32 const default_link = IM_COL32(0xC0, 0xC0, 0xC0, 0xFF);
-        ImU32 const idle_link    = (to_imu32(theme_.ui.dim) & ~IM_COL32_A_MASK) | IM_COL32(0, 0, 0, 0x90);
+        ImU32 const idle_link = (to_imu32(theme_.ui.dim) & ~IM_COL32_A_MASK) | IM_COL32(0, 0, 0, 0x90);
         for (auto const& l : graph_.links())
         {
             canvas::PinId const from = ref_to_pin_id(l.from);
@@ -475,14 +463,21 @@ namespace piper::studio
             ImU32 color = idle_link;
             if (observed_.count(l.from.node) > 0 and observed_.count(l.to.node) > 0)
             {
-                color = default_link;
+                color = to_imu32(wire_colour(graph_, theme_, l, colour_by_, current_stage_));
+                piper::Node const* consumer = graph_.find_node(l.to.node);
+                piper::Attribute const* attr = nullptr;
+                if (consumer != nullptr)
+                {
+                    attr = consumer->find_attr(l.to.attr);
+                }
+                if (attr != nullptr and not attr_active_in_stage(*consumer, *attr, current_stage_))
+                {
+                    color = darken(color, 0.5f);
+                }
             }
-            mirror_links_.push_back(canvas::Link{
-                canvas::LinkId{ l.id },
-                from,
-                to,
-                color,
-            });
+            canvas::Link link{ canvas::LinkId{ l.id }, from, to, color };
+            link.dashed = not previous_tick_stages(graph_, l, current_stage_).empty();
+            mirror_links_.push_back(link);
         }
     }
 }

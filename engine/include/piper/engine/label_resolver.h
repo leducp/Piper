@@ -1,6 +1,7 @@
 #ifndef PIPER_ENGINE_LABEL_RESOLVER_H
 #define PIPER_ENGINE_LABEL_RESOLVER_H
 
+#include <string>
 #include <vector>
 
 #include "piper/engine/diagnostic.h"
@@ -9,6 +10,16 @@
 
 namespace piper::engine
 {
+    // The link feeding a label cluster, or why it has none.
+    struct LabelSource
+    {
+        piper::Link const*         upstream{nullptr};
+        std::string                error;
+        std::vector<piper::NodeId> labels;   // the labels at fault
+    };
+
+    LabelSource find_label_source(piper::Graph const& graph, std::string const& name);
+
     // Lowers each label cluster into synthetic Links that bypass the
     // labels and connect their upstream producer pin straight to each
     // downstream consumer pin. Returns the union of:

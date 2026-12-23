@@ -29,6 +29,7 @@
 #include "piper/app/panels/mode_picker.h"
 #include "piper/app/node_packs.h"
 #include "piper/app/project_license.h"
+#include "piper/app/rate_view.h"
 #include "piper/app/settings.h"
 #include "piper/app/bundled_theme.h"
 #include "piper/app/theme_loader.h"
@@ -427,23 +428,13 @@ namespace piper::studio
         wire_document_callbacks(*doc);
         doc->editor.set_style(canvas_style_);
         doc->editor.set_layout(canvas_layout_);
-        doc->adapter.set_color_pins_by_stage(color_pins_by_stage_);
+        doc->adapter.set_colour_by(colour_by_);
         doc->adapter.rebuild();
         Document& ref = *doc;
         documents_.push_back(std::move(doc));
         active_doc_idx_ = int(documents_.size()) - 1;
         ++next_untitled_id_;
         return ref;
-    }
-
-    ImU32 to_im_alpha(rgba c, float alpha_mul)
-    {
-        uint32_t r = c.r();
-        uint32_t g = c.g();
-        uint32_t b = c.b();
-        uint32_t a = uint32_t(float(c.a()) * alpha_mul);
-        if (a > 255u) { a = 255u; }
-        return IM_COL32(r, g, b, a);
     }
 
     // Visit named external I/O attributes of the requested role.
@@ -733,8 +724,8 @@ namespace piper::studio
                         tl.x + a.size.x * zoom,
                         tl.y + a.size.y * zoom,
                     };
-                    ImU32 const fill   = to_im_alpha(a.color, 1.0f);
-                    ImU32 const border = to_im_alpha(a.color.with_alpha(0xFF), 1.0f);
+                    ImU32 const fill   = to_imu32(a.color);
+                    ImU32 const border = to_imu32(a.color.with_alpha(0xFF));
                     draw_list->AddRectFilled(tl, br, fill, 4.0f);
                     draw_list->AddRect(tl, br, border, 4.0f, 0, 1.5f * zoom);
                     if (not a.text.empty())
@@ -1522,20 +1513,6 @@ namespace piper::studio
         {
             log(severity, std::move(message));
         });
-    }
-
-    std::string format_rate(double hz)
-    {
-        char buf[32];
-        if (hz >= 1000.0)
-        {
-            std::snprintf(buf, sizeof(buf), "%.4g kHz", hz / 1000.0);
-        }
-        else
-        {
-            std::snprintf(buf, sizeof(buf), "%.4g Hz", hz);
-        }
-        return buf;
     }
 
     void MainWindow::draw_stage_timing(Document& doc)
@@ -2490,19 +2467,17 @@ namespace piper::studio
                         d->editor.set_style(canvas_style_);
                     }
                 }
-                if (ImGui::MenuItem("Mini-map", "Ctrl+M", minimap_visible_))
+                if (ImGui::MenuItem("Mini-map", "M", minimap_visible_))
                 {
                     minimap_visible_ = not minimap_visible_;
                 }
-                if (ImGui::MenuItem("Color pins by stage", nullptr,
-                                    color_pins_by_stage_))
+                if (ImGui::MenuItem("Colour by rate", nullptr, colour_by_ == ColourBy::rate))
                 {
-                    color_pins_by_stage_ = not color_pins_by_stage_;
-                    for (auto& d : documents_)
-                    {
-                        d->adapter.set_color_pins_by_stage(color_pins_by_stage_);
-                        d->adapter.rebuild();
-                    }
+                    set_colour_by(ColourBy::rate);
+                }
+                if (ImGui::MenuItem("Colour by type", nullptr, colour_by_ == ColourBy::type))
+                {
+                    set_colour_by(ColourBy::type);
                 }
                 if (ImGui::MenuItem("Font..."))
                 {
@@ -2756,11 +2731,6 @@ namespace piper::studio
                 d->editor.set_style(canvas_style_);
             }
         }
-        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_M,
-                            ImGuiInputFlags_RouteAlways))
-        {
-            minimap_visible_ = not minimap_visible_;
-        }
         if (ImGui::Shortcut(ImGuiMod_Alt | ImGuiKey_LeftArrow,
                             ImGuiInputFlags_RouteAlways))
         {
@@ -2923,7 +2893,7 @@ namespace piper::studio
                 { "F",             "Fit view to selection or all" },
                 { "Ctrl+B",        "Toggle inspector"   },
                 { "Ctrl+G",        "Toggle snap to grid"},
-                { "Ctrl+M",        "Toggle mini-map"    },
+                { "M",             "Toggle mini-map"    },
                 { "Ctrl+F",        "Find node"          },
                 { "Escape",        "Reset the scope's view (mouse over it)" },
             };

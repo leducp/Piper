@@ -88,6 +88,7 @@ namespace piper::canvas
         PinId   from;
         PinId   to;
         ImU32   color;
+        bool    dashed{false};
     };
 
     class Graph

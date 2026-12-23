@@ -84,6 +84,7 @@ namespace piper::studio
         bool consume_font_reload(std::string& path, float& size);
 
         void set_workspace(Workspace workspace);
+        void set_colour_by(ColourBy colour_by);
 
     private:
         // ---- Document lifecycle ----
@@ -289,7 +290,7 @@ namespace piper::studio
         SessionLog                     log_;
 
         bool                minimap_visible_{true};
-        bool                color_pins_by_stage_{true};
+        ColourBy            colour_by_{ColourBy::rate};
 
         bool                                  stage_cycle_active_{false};
         std::chrono::steady_clock::time_point stage_cycle_next_advance_{};

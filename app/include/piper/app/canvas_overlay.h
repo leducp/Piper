@@ -2,6 +2,7 @@
 #define PIPER_APP_CANVAS_OVERLAY_H
 
 #include <string>
+#include <vector>
 
 #include "piper/app/document.h"
 #include "piper/registry.h"
@@ -10,9 +11,10 @@ namespace piper::studio
 {
     struct OverlayOptions
     {
-        bool        problems{false};    // error and warning badges on nodes
-        bool        callouts{false};    // error callouts, and warnings pinned from their badge
-        std::string highlight_profile;  // outline the nodes this profile changes
+        bool                      problems{false};    // error and warning badges on nodes
+        bool                      callouts{false};    // error callouts, and warnings pinned from their badge
+        std::string               highlight_profile;  // outline the nodes this profile changes
+        std::vector<canvas::Aabb> reserved;           // no callout covers these
     };
 
     struct OverlayResult

@@ -52,18 +52,6 @@ namespace piper::studio
         return nullptr;
     }
 
-    bool known_stage(Graph const& graph, std::string const& name)
-    {
-        for (auto const& stage : graph.stages())
-        {
-            if (stage.name == name)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
     // Mirrors the loader's check of the same kind.
     bool still_holds(Diagnostic const& d, Graph const& graph, NodeRegistry const& registry)
     {
@@ -149,7 +137,7 @@ namespace piper::studio
                 }
                 if (d.attr_name.empty())
                 {
-                    return not node->stage.empty() and not known_stage(graph, node->stage);
+                    return not node->stage.empty() and find_stage(graph, node->stage) == nullptr;
                 }
                 if (attr == nullptr)
                 {
@@ -157,7 +145,7 @@ namespace piper::studio
                 }
                 for (auto const& stage : attr->stages)
                 {
-                    if (not known_stage(graph, stage))
+                    if (find_stage(graph, stage) == nullptr)
                     {
                         return true;
                     }
