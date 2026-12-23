@@ -16,6 +16,7 @@
 
 #include "piper/annotation.h"
 #include "piper/app/canvas_adapter.h"
+#include "piper/app/held_edit.h"
 #include "piper/app/live_timeline.h"
 #include "piper/app/probes.h"
 #include "piper/app/problem_fix.h"
@@ -110,6 +111,7 @@ namespace piper::studio
 
         piper::Graph                graph;
         piper::CommandStack         command_stack;
+        HeldEdit                    held_edit{command_stack};
         PiperCanvasGraph            adapter;
         canvas::Editor              editor;
 

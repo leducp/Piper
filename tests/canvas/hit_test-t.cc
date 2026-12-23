@@ -76,7 +76,7 @@ TEST(NodesInBox, ReturnsIntersectingIndices)
     EXPECT_EQ(r[1], 2u);
 }
 
-TEST(PointOnBezier, PointAtEndpointHits)
+TEST(BezierDistance, PointAtEndpointHits)
 {
     BezierPoints const bez{
         ImVec2{ 0.0f, 0.0f },
@@ -84,11 +84,11 @@ TEST(PointOnBezier, PointAtEndpointHits)
         ImVec2{ 50.0f, 100.0f },
         ImVec2{ 100.0f, 100.0f },
     };
-    EXPECT_TRUE(point_on_bezier(bez, ImVec2{ 0.0f, 0.0f }, 2.0f));
-    EXPECT_TRUE(point_on_bezier(bez, ImVec2{ 100.0f, 100.0f }, 2.0f));
+    EXPECT_LE(bezier_distance_sq(bez, ImVec2{ 0.0f, 0.0f }), 1.0f);
+    EXPECT_LE(bezier_distance_sq(bez, ImVec2{ 100.0f, 100.0f }), 1.0f);
 }
 
-TEST(PointOnBezier, FarPointMisses)
+TEST(BezierDistance, FarPointMisses)
 {
     BezierPoints const bez{
         ImVec2{ 0.0f, 0.0f },
@@ -96,10 +96,10 @@ TEST(PointOnBezier, FarPointMisses)
         ImVec2{ 50.0f, 100.0f },
         ImVec2{ 100.0f, 100.0f },
     };
-    EXPECT_FALSE(point_on_bezier(bez, ImVec2{ 500.0f, 500.0f }, 4.0f));
+    EXPECT_GT(bezier_distance_sq(bez, ImVec2{ 500.0f, 500.0f }), 4.0f);
 }
 
-TEST(PointOnBezier, StraightLineMidpointHits)
+TEST(BezierDistance, StraightLineMidpointHits)
 {
     // Degenerate cubic bezier with control points on the line a->b ->
     // the curve reduces to that line. Midpoint must be on the curve.
@@ -109,12 +109,12 @@ TEST(PointOnBezier, StraightLineMidpointHits)
         ImVec2{ 66.0f, 0.0f },
         ImVec2{ 100.0f, 0.0f },
     };
-    EXPECT_TRUE(point_on_bezier(bez, ImVec2{ 50.0f, 0.0f }, 1.0f));
-    EXPECT_TRUE(point_on_bezier(bez, ImVec2{ 50.0f, 0.4f }, 1.0f));
-    EXPECT_FALSE(point_on_bezier(bez, ImVec2{ 50.0f, 5.0f }, 1.0f));
+    EXPECT_LE(bezier_distance_sq(bez, ImVec2{ 50.0f, 0.0f }), 0.25f);
+    EXPECT_LE(bezier_distance_sq(bez, ImVec2{ 50.0f, 0.4f }), 0.25f);
+    EXPECT_GT(bezier_distance_sq(bez, ImVec2{ 50.0f, 5.0f }), 0.25f);
 }
 
-TEST(PointOnBezier, ThickerThresholdAcceptsFurtherPoints)
+TEST(BezierDistance, MeasuresToTheCurve)
 {
     BezierPoints const bez{
         ImVec2{ 0.0f, 0.0f },
@@ -123,8 +123,8 @@ TEST(PointOnBezier, ThickerThresholdAcceptsFurtherPoints)
         ImVec2{ 100.0f, 0.0f },
     };
     ImVec2 const probe{ 50.0f, 3.0f };
-    EXPECT_FALSE(point_on_bezier(bez, probe, 2.0f));   // half-thick = 1
-    EXPECT_TRUE(point_on_bezier(bez, probe, 8.0f));    // half-thick = 4
+    EXPECT_GT(bezier_distance_sq(bez, probe), 1.0f);
+    EXPECT_LE(bezier_distance_sq(bez, probe), 16.0f);
 }
 
 Pin make_pin(uint64_t id, PinKind kind)

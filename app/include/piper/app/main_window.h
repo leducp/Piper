@@ -97,6 +97,8 @@ namespace piper::studio
         void set_colour_by(ColourBy colour_by);
 
     private:
+        friend struct MainWindowTest;
+
         // ---- Document lifecycle ----
         Document*       active();
 
@@ -133,6 +135,8 @@ namespace piper::studio
         void try_load_theme();
         void poll_theme_reload();
         void apply_current_theme();
+        // The font picked in the studio wins over the theme's.
+        void use_saved_font(Settings const& settings);
 
         void copy_to_clipboard(Document& doc, std::span<canvas::NodeId const> ids);
         bool paste_from_clipboard(Document& doc, ImVec2 const& at_canvas);
@@ -334,12 +338,12 @@ namespace piper::studio
         struct ClipboardEntry
         {
             Node                                             node;
-            Point                                            relative_pos;
             std::vector<std::pair<std::string, std::string>> modes;   // (profile, mode)
         };
         struct Clipboard
         {
             std::vector<ClipboardEntry> nodes;
+            std::vector<Label>          labels;
             std::vector<Link>           internal_links;
             Point                       origin;
         };

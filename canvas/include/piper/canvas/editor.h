@@ -14,6 +14,7 @@
 #include "piper/canvas/cull.h"
 #include "piper/canvas/event.h"
 #include "piper/canvas/graph.h"
+#include "piper/canvas/hit_test.h"
 #include "piper/canvas/ids.h"
 #include "piper/canvas/result.h"
 #include "piper/canvas/selection.h"
@@ -164,6 +165,9 @@ namespace piper::canvas
         // radius with a screen-space floor so clicks stay easy when
         // the canvas is zoomed out.
         float pin_hit_radius() const;
+        // Pin to act on under the cursor. Inside a node only the visible pin
+        // counts, so that the rest of a small node still drags it.
+        result<PinHit> pin_at(ImVec2 const& cursor_canvas) const;
 
         // Returns the LinkId whose bezier passes within `tolerance`
         // screen pixels of `mouse_screen`, if any. Uses
@@ -172,6 +176,7 @@ namespace piper::canvas
         result<LinkId> hit_test_link_at(ImVec2 mouse_screen, float tolerance) const;
 
         // Parts of draw(), in call order.
+        void drop_dead_selection();
         void draw_grid(ImDrawList* draw_list, ImVec2 const& origin, ImVec2 const& canvas_min, ImVec2 const& canvas_max);
         void index_pins();
         void draw_links(ImDrawList* draw_list, ImVec2 const& origin, ImVec2 const& br);

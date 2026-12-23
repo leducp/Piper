@@ -394,9 +394,8 @@ namespace piper::studio
         ImGui::Spacing();
         if (ImGui::CollapsingHeader("Edit stages"))
         {
-            if (stages_panel_.draw(doc.graph, doc.command_stack, doc.current_stage))
+            if (stages_panel_.draw(doc.graph, doc.command_stack, doc.held_edit))
             {
-                doc.adapter.set_current_stage(doc.current_stage);
                 doc.edited();
             }
         }

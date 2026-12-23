@@ -40,6 +40,16 @@ namespace piper::canvas
         return r_canvas;
     }
 
+    result<PinHit> Editor::pin_at(ImVec2 const& cursor_canvas) const
+    {
+        float radius = pin_hit_radius();
+        if (hit_test_node(source_.nodes(), cursor_canvas, layout_).has_value())
+        {
+            radius = std::min(radius, style_.pin_radius * 2.0f);
+        }
+        return hit_test_pin(source_.nodes(), cursor_canvas, layout_, radius);
+    }
+
     result<ImVec2> Editor::pin_screen_pos(PinId id) const
     {
         auto const it = pin_index_.find(id);
@@ -87,7 +97,6 @@ namespace piper::canvas
     {
         result<LinkId> best = std::unexpected(std::make_error_code(std::errc::no_such_file_or_directory));
         float best_d2 = tolerance * tolerance;
-        constexpr int n_samples = 24;
         for (auto const& link : source_.links())
         {
             result<BezierPoints> const bez = link_curve(link);
@@ -95,17 +104,11 @@ namespace piper::canvas
             {
                 continue;
             }
-            for (int i = 0; i <= n_samples; ++i)
+            float const d2 = bezier_distance_sq(*bez, mouse_screen);
+            if (d2 < best_d2)
             {
-                ImVec2 const p  = bezier_at(*bez, float(i) / float(n_samples));
-                float  const dx = p.x - mouse_screen.x;
-                float  const dy = p.y - mouse_screen.y;
-                float  const d2 = dx * dx + dy * dy;
-                if (d2 < best_d2)
-                {
-                    best_d2 = d2;
-                    best    = link.id;
-                }
+                best_d2 = d2;
+                best    = link.id;
             }
         }
         return best;
@@ -116,6 +119,7 @@ namespace piper::canvas
         ImVec2 const origin{ImGui::GetCursorScreenPos()};
         last_origin_ = origin;
         last_size_   = size;
+        drop_dead_selection();
 
         if (pending_fit_)
         {
@@ -208,6 +212,23 @@ namespace piper::canvas
                     ev.selection.assign(ids.begin(), ids.end());
                 }
             pending_events_.push_back(ev);
+        }
+    }
+
+    void Editor::drop_dead_selection()
+    {
+        std::vector<NodeId> alive{ selection_.ids().begin(), selection_.ids().end() };
+        std::erase_if(alive, [&](NodeId id)
+        {
+            return std::ranges::find(source_.nodes(), id, &Node::id) == source_.nodes().end();
+        });
+        if (alive.size() != selection_.size())
+        {
+            set_selection(alive);
+        }
+        if (std::ranges::find(source_.links(), selected_link_, &Link::id) == source_.links().end())
+        {
+            selected_link_ = invalid_link_id;
         }
     }
 

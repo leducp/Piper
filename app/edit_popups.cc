@@ -93,7 +93,7 @@ namespace piper::studio
         // single undo step.
         char const* const anno_popup_id = "##edit_annotation";
         if (doc.popup.editing_annotation != invalid_annotation_id
-            and not ImGui::IsPopupOpen(anno_popup_id))
+            and doc.popup.annotation_buf_id != doc.popup.editing_annotation)
         {
             ImGui::OpenPopup(anno_popup_id);
         }
@@ -237,7 +237,7 @@ namespace piper::studio
     {
         char const* const node_popup_id = "##rename_node";
         if (doc.popup.editing_node != invalid_node_id
-            and not ImGui::IsPopupOpen(node_popup_id))
+            and doc.popup.node_name_buf_id != doc.popup.editing_node)
         {
             ImGui::OpenPopup(node_popup_id);
         }
@@ -299,7 +299,7 @@ namespace piper::studio
     {
         char const* const label_popup_id = "##rename_label";
         if (doc.popup.editing_label != invalid_label_id
-            and not ImGui::IsPopupOpen(label_popup_id))
+            and doc.popup.label_name_buf_id != doc.popup.editing_label)
         {
             ImGui::OpenPopup(label_popup_id);
         }

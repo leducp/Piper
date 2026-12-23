@@ -1,9 +1,9 @@
 #ifndef PIPER_APP_PANELS_INSPECTOR_PANEL_H
 #define PIPER_APP_PANELS_INSPECTOR_PANEL_H
 
-#include <array>
 #include <string>
 
+#include "piper/app/held_edit.h"
 #include "piper/command_stack.h"
 #include "piper/graph.h"
 #include "piper/node.h"
@@ -19,6 +19,7 @@ namespace piper::studio
         bool draw(piper::Graph&              graph,
                   piper::NodeRegistry const& registry,
                   piper::CommandStack&       stack,
+                  HeldEdit&                  held,
                   NodeId                     selected,
                   std::string const&         active_profile);
 
@@ -42,9 +43,7 @@ namespace piper::studio
                          piper::Node const&      node,
                          piper::Attribute const& attr);
 
-        NodeId                 note_buf_node_{invalid_node_id};
-        std::array<char, 1024> note_buf_{};
-        std::array<char, 64>   new_mode_buf_{};
+        std::string new_mode_;
     };
 }
 

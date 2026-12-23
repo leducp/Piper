@@ -34,12 +34,8 @@ namespace piper::canvas
                                           Aabb const&            box,
                                           LayoutMetrics const&   metrics);
 
-    // True if `point` is within `thickness * 0.5` of the cubic bezier.
-    // Sample-flattens to 32 segments and uses point-to-segment distance;
-    // accurate enough for click selection at typical zoom levels.
-    bool point_on_bezier(BezierPoints const& bez,
-                         ImVec2 const&       point,
-                         float               thickness);
+    // Squared distance from `point` to the curve, flattened to 32 segments.
+    float bezier_distance_sq(BezierPoints const& bez, ImVec2 const& point);
 
     // Result of pin hit-testing. `pin` points into the host's storage
     // and is valid only for the current frame (per Graph::nodes() span
