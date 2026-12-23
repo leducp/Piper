@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <chrono>
 #include <exception>
 #include <system_error>
 
@@ -25,6 +26,26 @@ namespace piper::studio
             return "on_mode_change threw an unknown exception";
         }
         return {};
+    }
+
+    void run_base_tick(piper::engine::Engine& engine, LiveTimeline& timeline, scope::Scope& scope)
+    {
+        timeline.advance();
+        uint64_t    fired = 0;
+        std::size_t bit   = 0;
+        for (auto const& stage : engine.stages())
+        {
+            if (timeline.fires(stage.name))
+            {
+                engine.tick(stage);
+                if (bit < scope::max_trigger_stages)
+                {
+                    fired |= uint64_t{ 1 } << bit;
+                }
+            }
+            ++bit;
+        }
+        scope::record(scope, std::chrono::duration<double>(timeline.time()).count(), fired);
     }
 
     std::vector<Diagnostic> build_problems(piper::engine::Engine::BuildResult const& result, Graph const& graph)

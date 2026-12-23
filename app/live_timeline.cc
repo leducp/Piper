@@ -4,6 +4,11 @@
 
 namespace piper::studio
 {
+    nanoseconds wall_now()
+    {
+        return std::chrono::duration_cast<nanoseconds>(std::chrono::steady_clock::now().time_since_epoch());
+    }
+
     LiveTimeline::LiveTimeline()
         : rng_{ std::random_device{}() }
     {
@@ -68,6 +73,13 @@ namespace piper::studio
         lagging_hz_.reset();
     }
 
+    void LiveTimeline::set_paused(bool paused, nanoseconds wall)
+    {
+        paused_ = paused;
+        step_   = false;
+        resume(wall);
+    }
+
     void LiveTimeline::anchor(nanoseconds wall)
     {
         anchor_wall_ = wall;
@@ -77,6 +89,12 @@ namespace piper::studio
 
     uint64_t LiveTimeline::due_ticks(nanoseconds wall)
     {
+        if (paused_)
+        {
+            uint64_t const stepped = step_;
+            step_ = false;
+            return stepped;
+        }
         uint64_t const due = backlog(wall);
         rate_ticks_ += due;
         nanoseconds const elapsed = wall - rate_wall_;

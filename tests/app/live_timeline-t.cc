@@ -233,3 +233,30 @@ TEST(LiveTimeline, ReportsTheMeasuredRateOnlyWhenBehind)
     run(5s, 8s, 16ms);
     EXPECT_FALSE(timeline.lagging_hz().has_value());
 }
+
+TEST(LiveTimeline, PauseHoldsTimeAndStepsOneTick)
+{
+    LiveTimeline timeline{ 1 };
+    timeline.set_tick_period(1ms, 0ns);
+    timeline.restart(0ns);
+    timeline.step();
+    ASSERT_EQ(timeline.due_ticks(1ms), 1u);
+    timeline.advance();
+
+    timeline.set_paused(true, 1ms);
+    EXPECT_EQ(timeline.due_ticks(10s), 0u);
+    timeline.step();
+    EXPECT_EQ(timeline.due_ticks(10s), 1u);
+    timeline.advance();
+    EXPECT_EQ(timeline.due_ticks(10s), 0u);
+    timeline.set_tick_period(2ms, 11s);
+    timeline.restart(12s);
+    EXPECT_TRUE(timeline.paused());
+    EXPECT_EQ(timeline.due_ticks(13s), 0u);
+
+    timeline.set_paused(false, 20s);
+    EXPECT_EQ(timeline.time(), 0ns);
+    EXPECT_EQ(timeline.due_ticks(20s), 0u);
+    EXPECT_EQ(timeline.due_ticks(20s + 2ms), 1u);
+    EXPECT_FALSE(timeline.lagging_hz().has_value());
+}

@@ -6,6 +6,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <imgui.h>
@@ -323,6 +324,7 @@ namespace piper::studio
             tabs_compact += pad + text_w(tab.label) + tight;
         }
         float const run_w     = 72.0f * dpi_scale_;
+        float const pace_w    = style.ItemSpacing.x + run_w;
         float const time_w    = style.ItemSpacing.x + text_w("t = 0000.000 s");
         float const profile_full    = gap + text_w("profile") + style.ItemSpacing.x + 140.0f * dpi_scale_;
         float const profile_compact = gap + 120.0f * dpi_scale_;
@@ -340,11 +342,11 @@ namespace piper::studio
 
         enum class Fit { full, compact, overflow };
         Fit fit = Fit::overflow;
-        if (tabs_full + gap + run_w + time_w + profile_full + stage_w <= avail)
+        if (tabs_full + gap + run_w + 2.0f * pace_w + time_w + profile_full + stage_w <= avail)
         {
             fit = Fit::full;
         }
-        else if (tabs_compact + gap + run_w + profile_compact + stage_w <= avail)
+        else if (tabs_compact + gap + run_w + 2.0f * pace_w + profile_compact + stage_w <= avail)
         {
             fit = Fit::compact;
         }
@@ -389,6 +391,22 @@ namespace piper::studio
         if (ui::button(run_label, run_look, run_reason, run_tip, ImVec2{ run_w, 0.0f }))
         {
             toggle_engine_run(doc);
+        }
+        std::string pause_label = "Pause##tb_engine_pause";
+        if (doc.live_timeline.paused())
+        {
+            pause_label = "Resume##tb_engine_pause";
+        }
+        for (auto const& [id, label] : { std::pair{ "engine.pause", pause_label.c_str() },
+                                         std::pair{ "engine.step", "Step##tb_engine_step" } })
+        {
+            Action const& action = *find_action(actions_, id);
+            ImGui::SameLine();
+            if (ui::button(label, ui::Look::plain, action.reason, action.label + " (" + chord_text(action.chords[0]) + ")",
+                           ImVec2{ run_w, 0.0f }))
+            {
+                action.run();
+            }
         }
         if (doc.engine_running and tab_hints)
         {
@@ -1121,6 +1139,13 @@ namespace piper::studio
                               *measured, 1.0 / tick_s,
                               static_cast<unsigned long long>(doc.live_timeline.ticks()));
                 tone = ui::Tone::warn;
+            }
+            if (doc.live_timeline.paused())
+            {
+                std::snprintf(running, sizeof(running), "paused - t = %.4f s - %llu ticks",
+                              std::chrono::duration<double>(doc.live_timeline.time()).count(),
+                              static_cast<unsigned long long>(doc.live_timeline.ticks()));
+                tone = ui::Tone::info;
             }
             ImGui::SameLine(0.0f, gap);
             ui::dot(tone);

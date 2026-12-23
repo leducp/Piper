@@ -83,6 +83,27 @@ namespace piper::studio
         }
         add("engine.run", "engine", run_label, {}, run_reason, [this, d] { toggle_engine_run(*d); });
 
+        std::string pause_label = "Pause engine";
+        std::string pause_reason;
+        std::string step_reason;
+        if (not doc.engine_running)
+        {
+            pause_reason = "The engine is not running";
+            step_reason  = pause_reason;
+        }
+        else if (doc.live_timeline.paused())
+        {
+            pause_label = "Resume engine";
+        }
+        else
+        {
+            step_reason = "Pause the engine first";
+        }
+        add("engine.pause", "engine", pause_label, { ImGuiKey_F6 }, pause_reason,
+            [d] { d->live_timeline.set_paused(not d->live_timeline.paused(), wall_now()); });
+        add("engine.step", "engine", "Step one base tick", { ImGuiKey_F10 }, step_reason,
+            [d] { d->live_timeline.step(); });
+
         std::string tab_reason;
         if (documents_.size() < 2)
         {
