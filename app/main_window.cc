@@ -1654,6 +1654,7 @@ namespace piper::studio
         {
             timeline.set_tick_period(
                 nanoseconds{ std::llround(static_cast<double>(period_ms) * 1.0e6) }, wall_now());
+            doc.lint_dirty = true;
         }
         ImGui::SetItemTooltip("Base tick of the live run, paced on the wall clock.\n"
                               "Step::now() advances by one base tick per tick; the dt\n"
@@ -1698,6 +1699,7 @@ namespace piper::studio
             {
                 timeline.set_timing(stage.name, timing);
                 timing = timeline.timing(stage.name);
+                doc.lint_dirty = true;
             }
 
             double const period_s = tick_s * timing.period;
@@ -1966,6 +1968,7 @@ namespace piper::studio
         doc.active_profile = doc.graph.default_profile_name();
         doc.adapter.set_active_profile(doc.active_profile);
         doc.adapter.rebuild();
+        doc.lint_dirty = true;
         apply_live_profile(doc);
     }
 
@@ -2089,6 +2092,14 @@ namespace piper::studio
         {
             Node const& n = *doc.graph.find_node(nid);
             add(Diagnostic::Kind::UnwiredInput, n, attr, "input '" + n.name + "." + attr + "' has no source");
+        }
+
+        for (Node const& n : doc.graph.nodes())
+        {
+            if (std::optional<Diagnostic> d = check_timestep(n, doc.graph, doc.active_profile, doc.live_timeline))
+            {
+                problems.push_back(std::move(*d));
+            }
         }
 
         std::ranges::move(still_applying(doc.load_diagnostics, doc.graph, registry_), std::back_inserter(problems));

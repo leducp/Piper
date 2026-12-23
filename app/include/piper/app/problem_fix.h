@@ -3,10 +3,12 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
 
+#include "piper/app/live_timeline.h"
 #include "piper/command.h"
 #include "piper/diagnostic.h"
 #include "piper/graph.h"
@@ -25,7 +27,13 @@ namespace piper::studio
         bool available() const { return blocker.empty() and make != nullptr; }
     };
 
-    ProblemFix fix_for(Diagnostic const& problem, Graph const& graph, NodeRegistry const& reg);
+    ProblemFix fix_for(Diagnostic const& problem, Graph const& graph, NodeRegistry const& reg,
+                       LiveTimeline const& timeline);
+
+    // Compares the `dt` of a node with no `dt_in` wire, in its mode of `profile`,
+    // with the period it runs at.
+    std::optional<Diagnostic> check_timestep(Node const& node, Graph const& graph, std::string const& profile,
+                                             LiveTimeline const& timeline);
 
     // Problems sorted by severity, worst first, then by node.
     class ProblemList

@@ -1,11 +1,17 @@
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <utility>
 #include <vector>
 
 #include "piper/app/problem_fix.h"
 
+#include "piper/app/profile_summary.h"
+#include "piper/app/rate_view.h"
 #include "piper/commands.h"
 #include "piper/modes.h"
+#include "piper/observed.h"
 
 namespace piper::studio
 {
@@ -98,7 +104,69 @@ namespace piper::studio
         return fix;
     }
 
-    ProblemFix fix_for(Diagnostic const& problem, Graph const& graph, NodeRegistry const& reg)
+    std::optional<Diagnostic> check_timestep(Node const& node, Graph const& graph, std::string const& profile,
+                                             LiveTimeline const& timeline)
+    {
+        Attribute const* dt    = node.find_attr("dt");
+        Attribute const* dt_in = node.find_attr("dt_in");
+        Profile const*   modes = find_profile(graph, profile);
+        if (dt == nullptr or dt->role != AttributeSpec::Role::Member or dt_in == nullptr
+            or dt_in->role != AttributeSpec::Role::Input or modes == nullptr)
+        {
+            return std::nullopt;
+        }
+        std::string const mode   = mode_in(*modes, node.id);
+        double const      period = run_period(graph, node, timeline);
+        bool const        wired  = std::ranges::find(graph.links(), PinRef{ node.id, "dt_in" }, &Link::to)
+                                != graph.links().end();
+        if (wired or mode == "disable" or period == 0.0)
+        {
+            return std::nullopt;
+        }
+        std::string const text = member_in(*dt, mode);
+        char* end = nullptr;
+        double const value = std::strtod(text.c_str(), &end);
+        if (end == text.c_str() or std::abs(value - period) <= 1.0e-3 * period)
+        {
+            return std::nullopt;
+        }
+        char numbers[96];
+        std::snprintf(numbers, sizeof(numbers), "every %.4g ms but its dt is %.4g ms", period * 1000.0, value * 1000.0);
+        Diagnostic d;
+        d.kind      = Diagnostic::Kind::TimestepMismatch;
+        d.message   = "'" + node.name + "' runs " + numbers;
+        d.node_id   = node.id;
+        d.attr_name = "dt";
+        d.profile   = profile;
+        return d;
+    }
+
+    ProblemFix fix_timestep(Node const& node, Attribute const& dt, Graph const& graph, std::string const& profile,
+                            LiveTimeline const& timeline)
+    {
+        char value[32];
+        std::snprintf(value, sizeof(value), "%.9g", run_period(graph, node, timeline));
+        std::string const mode = mode_in(*find_profile(graph, profile), node.id);
+        ProblemFix fix;
+        fix.label = std::string{ "Set dt to " } + value;
+        if (dt.mode_overloads.count(mode) == 0)
+        {
+            fix.make = [id = node.id, text = std::string{ value }]
+            {
+                return std::make_unique<SetAttributeValueCommand>(id, "dt", text);
+            };
+            return fix;
+        }
+        fix.label += " in mode '" + mode + "'";
+        fix.make = [id = node.id, mode, text = std::string{ value }]
+        {
+            return std::make_unique<SetModeOverloadCommand>(id, "dt", mode, text);
+        };
+        return fix;
+    }
+
+    ProblemFix fix_for(Diagnostic const& problem, Graph const& graph, NodeRegistry const& reg,
+                       LiveTimeline const& timeline)
     {
         std::string const no_fix = "No automatic fix: edit the pipeline to resolve it";
         Node const* node = graph.find_node(problem.node_id);
@@ -131,6 +199,10 @@ namespace piper::studio
             case Diagnostic::Kind::DuplicateExternalName:
             {
                 return fix_blocked("Choose which one to rename in the Inspector");
+            }
+            case Diagnostic::Kind::TimestepMismatch:
+            {
+                return fix_timestep(*node, *node->find_attr(problem.attr_name), graph, problem.profile, timeline);
             }
             case Diagnostic::Kind::UnknownMode:
             {

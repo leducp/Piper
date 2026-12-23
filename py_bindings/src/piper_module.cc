@@ -59,7 +59,8 @@ NB_MODULE(piper, m)
         .value("DisconnectedNode",       Diagnostic::Kind::DisconnectedNode)
         .value("UnnamedExternal",        Diagnostic::Kind::UnnamedExternal)
         .value("DuplicateExternalName",  Diagnostic::Kind::DuplicateExternalName)
-        .value("UnwiredInput",           Diagnostic::Kind::UnwiredInput);
+        .value("UnwiredInput",           Diagnostic::Kind::UnwiredInput)
+        .value("TimestepMismatch",       Diagnostic::Kind::TimestepMismatch);
     nb::enum_<Diagnostic::Severity>(diag_class, "Severity")
         .value("Error",   Diagnostic::Severity::Error)
         .value("Warning", Diagnostic::Severity::Warning)
