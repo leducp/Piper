@@ -1,9 +1,9 @@
 # piper Python bindings
 
 A nanobind-built CPython module exposing Piper's domain layer (graph,
-node registry, V2 serializer) as a normal Python import. **No editor,
-no GUI** -- this is for scripted construction, inspection, and
-batch-conversion of `.piper` files.
+node registry, V2 serializer) and its engine as a normal Python import.
+**No editor, no GUI** -- this is for scripted construction, inspection,
+and batch-conversion of `.piper` files, and for running pipelines.
 
 ```python
 import piper
@@ -11,9 +11,13 @@ import piper
 reg = piper.NodeRegistry()
 piper.register_builtin_nodes(reg)
 
+stage = piper.Stage()
+stage.name = "control"
+
 g = piper.Graph()
-src  = g.add_node(reg.find("sin_wave"),     "src",  "control", piper.Point(0, 0))
-sink = g.add_node(reg.find("probe<float>"), "sink", "control", piper.Point(120, 0))
+g.add_stage(stage)
+src  = g.add_node(reg.find("sin_wave<float>"),        "src",  "control", piper.Point(0, 0))
+sink = g.add_node(reg.find("external_output<float>"), "sink", "control", piper.Point(120, 0))
 g.add_link(piper.PinRef(src, "out"),
            piper.PinRef(sink, "in"),
            "float")
@@ -36,7 +40,7 @@ pip install .
 ```
 
 The build pulls deps from Conan (matching the editor's setup) and
-compiles `piper_core` + the nanobind module. Only Python >= 3.10.
+compiles `piper_core`, `piper_engine` and the nanobind module. Only Python >= 3.10.
 
 ## What's exposed
 
@@ -44,12 +48,12 @@ compiles `piper_core` + the nanobind module. Only Python >= 3.10.
 
 | Symbol                          | Notes |
 |---                              |---    |
-| `piper.NodeRegistry`            | `add(node_type)`, `find(name) -> NodeType`, `all() -> list[NodeType]`. |
-| `piper.register_builtin_nodes(registry)` | Adds Piper's bundled types (`sin_wave`, `add`, `low_pass`, ...). |
-| `piper.NodeType`                | Mutable; fields: `type`, `library`, `category`, `help`, `attributes`, `modes`. |
+| `piper.NodeRegistry`            | `add(node_type)`, `find(name)`: a read-only copy of the type, or `None`. `all() -> list[NodeType]`. |
+| `piper.register_builtin_nodes(registry)` | Adds Piper's bundled types (`sin_wave<float>`, `add<double>`, `low_pass<float>`, ...). |
+| `piper.NodeType`                | Mutable; fields: `type`, `category`, `help`, `attributes`, `modes`. |
 | `piper.AttributeSpec`           | Fields: `name`, `data_type`, `role` (= `AttributeSpec.Role.{Input,Output,Member,ExternalInput,ExternalOutput}`), `default_value`, `is_optional`. |
 | `piper.Graph`                   | The graph mutators (`add_node`, `add_link`, `set_attr_value`, `add_node_mode`, `rename_node_mode`, `set_mode_overload`, ...) and accessors (`nodes()`, `links()`, ...). Mode edits raise `ValueError` with the reason when they fail. |
-| `piper.Node`, `piper.Link`      | Returned by graph accessors. `Node.modes` lists the node's modes. `Link.from_` (Python keyword `from` is reserved). |
+| `piper.Node`, `piper.Link`      | Always copies of what the graph holds: edit the graph with its mutators. `find_node()`, `find_link()` and `Node.find_attr()` return read-only copies, or `None`. `Node.modes` lists the node's modes. `Link.from_` (Python keyword `from` is reserved). |
 | `piper.PinRef`                  | `(node, attr)` pair used in link endpoints. |
 | `piper.Attribute`               | Per-instance attribute snapshot (`value` and `mode_overloads` as strings). |
 | `piper.Stage`, `piper.Profile` | Graph-level metadata. |
@@ -69,6 +73,25 @@ compiles `piper_core` + the nanobind module. Only Python >= 3.10.
 | `v2.Pipeline`                       | Fields: `name`, `graph`, `diagnostics`. |
 | `v2.LoadResult`, `v2.BundleLoadResult` | Loader return types. |
 
+### `piper.engine` submodule
+
+Runs a graph. `Engine.build()` turns it into steps, `tick(stage)` runs one
+stage, `play()` runs them all.
+
+| Symbol                              | Notes |
+|---                                  |---    |
+| `engine.StepRegistry`, `engine.register_builtin_steps(registry)` | The code behind each node type. |
+| `engine.register_step_type_py(registry, type_name, factory)` | `factory` is a `Step` subclass, or a callable returning an instance of one. A name already registered raises `RuntimeError`. |
+| `engine.Engine`                     | `build(graph, registry)` returns a `BuildResult { ok, diagnostics }`. `tick()` and `play()` raise when a step fails. Also `set_profile(name)`, `stages()`, `set_clock()`. |
+| `Engine.input_float(name)`, `Engine.output_float(name)`, ... | Handles (`set()`, `get()`) on an external input or output, one pair per type: `float`, `double`, `int8` to `int64`, `uint8` to `uint64`. `None` when there is none of that name and type. A handle follows its name across `build()`, and raises `IndexError` when the name is gone. |
+| `Engine.step_for(node_id)`          | The node's step. After the next `build()`, or without its engine, its methods raise `RuntimeError`. |
+| `engine.Step`                       | Base class of Python steps. Override `compute(stage)`, and if needed `declare_io()` and `on_mode_change(mode)`. |
+| `engine.HashedString`               | The stage or mode a step receives. Compares with a `str`. |
+| `engine.ManualClock`                | `engine.set_clock(clock)`, then set `clock.time` in nanoseconds: simulated time for `Step.now()`. |
+
+`build()` and `set_clock()` raise `RuntimeError` while the engine is ticking,
+in another thread or from a step.
+
 ## Examples
 
 ### Programmatic graph construction
@@ -76,15 +99,20 @@ compiles `piper_core` + the nanobind module. Only Python >= 3.10.
 ```python
 import piper
 
+def make_stage(name):
+    s = piper.Stage()
+    s.name = name
+    return s
+
 reg = piper.NodeRegistry()
 piper.register_builtin_nodes(reg)
 
 g = piper.Graph()
-g.add_stage(_stage("control"))
+g.add_stage(make_stage("control"))
 
 const_t = reg.find("constant<float>")
-add_t   = reg.find("add")
-probe_t = reg.find("probe<float>")
+add_t   = reg.find("add<float>")
+probe_t = reg.find("external_output<float>")
 
 a = g.add_node(const_t, "a", "control", piper.Point(0,   0))
 b = g.add_node(const_t, "b", "control", piper.Point(0, 100))
@@ -99,12 +127,58 @@ g.add_link(piper.PinRef(b, "out"), piper.PinRef(sum_node, "b"), "float")
 g.add_link(piper.PinRef(sum_node, "out"), piper.PinRef(out_node, "in"), "float")
 
 print(piper.v2.serialize(g, "summed"))
+```
 
+### Running a graph with a Python step
 
-def _stage(name):
-    s = piper.Stage()
-    s.name = name
-    return s
+```python
+import piper
+import piper.engine as eng
+
+class Doubler(eng.Step):
+    def declare_io(self):
+        self.declare_input_float("in")
+        self.declare_output_float("out")
+
+    def compute(self, stage):
+        self.set_output_float("out", 2 * self.read_input_float("in"))
+
+def pin(name, role):
+    a = piper.AttributeSpec()
+    a.name, a.data_type, a.role = name, "float", role
+    return a
+
+doubler = piper.NodeType()
+doubler.type = "doubler"
+doubler.attributes = [pin("in",  piper.AttributeSpec.Role.Input),
+                      pin("out", piper.AttributeSpec.Role.Output)]
+
+nodes = piper.NodeRegistry()
+piper.register_builtin_nodes(nodes)
+steps = eng.StepRegistry()
+eng.register_builtin_steps(steps)
+eng.register_step_type_py(steps, "doubler", Doubler)
+
+stage = piper.Stage()
+stage.name = "control"
+g = piper.Graph()
+g.add_stage(stage)
+source = g.add_node(nodes.find("external_input<float>"),  "source", "control", piper.Point(0, 0))
+double = g.add_node(doubler,                              "double", "control", piper.Point(120, 0))
+sink   = g.add_node(nodes.find("external_output<float>"), "sink",   "control", piper.Point(240, 0))
+g.set_attr_value(source, "value", "target")
+g.set_attr_value(sink,   "value", "result")
+g.add_link(piper.PinRef(source, "out"), piper.PinRef(double, "in"), "float")
+g.add_link(piper.PinRef(double, "out"), piper.PinRef(sink, "in"),   "float")
+
+engine = eng.Engine()
+result = engine.build(g, steps)
+if not result.ok:
+    raise SystemExit([d.message for d in result.diagnostics])
+
+engine.input_float("target").set(1.5)
+engine.tick("control")
+print(engine.output_float("result").get())   # 3.0
 ```
 
 ### Inspecting an existing `.piper` file

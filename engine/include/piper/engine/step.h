@@ -144,7 +144,8 @@ namespace piper::engine
         virtual std::error_code compute(HashedString stage) = 0;
 
         // Engine::build() binds the step just before calling declare_io();
-        // until then (in a constructor) every accessor below fails with
+        // until then (in a constructor), and once the engine it is bound to is
+        // rebuilt or destroyed, every accessor below fails with
         // EngineError::NotBuilt, except reads through an InputRef: unchecked.
         // An error fails the build.
         virtual std::error_code declare_io() { return {}; }
@@ -354,6 +355,15 @@ namespace piper::engine
         void init(IoBlock& block)
         {
             io_ = &block;
+        }
+
+        // Does nothing when the step is bound to another block since.
+        void release(IoBlock const& block)
+        {
+            if (io_ == &block)
+            {
+                io_ = nullptr;
+            }
         }
 
     private:

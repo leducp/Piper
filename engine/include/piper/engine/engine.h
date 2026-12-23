@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <functional>
 #include <map>
+#include <memory>
 #include <stdint.h>
 #include <string>
 #include <string_view>
@@ -32,6 +33,7 @@ namespace piper::engine
         };
 
         Engine() = default;
+        ~Engine();
         Engine(Engine const&) = delete;
         Engine& operator=(Engine const&) = delete;
         // Steps hold pointers into their engine: a move re-points them.
@@ -113,6 +115,10 @@ namespace piper::engine
         Step*       step_for(piper::NodeId id);
         Step const* step_for(piper::NodeId id) const;
 
+        // The same, but keeps the step alive. Its accessors return NotBuilt
+        // after the next build().
+        std::shared_ptr<Step> shared_step_for(piper::NodeId id) const;
+
         // Views into engine-owned storage; invalidated by build().
         std::vector<HashedString> const& stages() const;
 
@@ -141,6 +147,9 @@ namespace piper::engine
         bool                                                          ok_{false};
         piper::NodeId                                                 failed_node_{piper::invalid_node_id};
         // Every member above must be moved in operator=(Engine&&).
+
+        // Destroys the blocks. A step may outlive its own.
+        void release_steps();
 
         // Internal direct-dispatch tick. Bypasses the hash compare
         // since play() already knows the index.

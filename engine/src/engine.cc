@@ -37,12 +37,33 @@ namespace piper::engine
         *this = std::move(other);
     }
 
+    Engine::~Engine()
+    {
+        release_steps();
+    }
+
+    void Engine::release_steps()
+    {
+        ok_ = false;
+        per_stage_order_.clear();
+        external_inputs_.clear();
+        external_outputs_.clear();
+        // A step's destructor may reach this engine or another of its steps.
+        decltype(blocks_) released;
+        released.swap(blocks_);
+        for (auto& [id, block] : released)
+        {
+            block.step->release(block);
+        }
+    }
+
     Engine& Engine::operator=(Engine&& other)
     {
         if (this == &other)
         {
             return *this;
         }
+        release_steps();
         blocks_               = std::move(other.blocks_);
         stage_names_          = std::move(other.stage_names_);
         stage_data_           = std::move(other.stage_data_);
@@ -81,16 +102,12 @@ namespace piper::engine
         result.ok = false;
 
         now_ = clock_();
-        blocks_.clear();
+        release_steps();
         stage_names_.clear();
         stage_data_.clear();
-        per_stage_order_.clear();
-        external_inputs_.clear();
-        external_outputs_.clear();
         current_profile_name_.clear();
         current_profile_ = HashedString{};
         profile_modes_.clear();
-        ok_ = false;
         failed_node_ = piper::invalid_node_id;
 
         // ---- Snapshot stages ----
@@ -809,6 +826,16 @@ namespace piper::engine
             return nullptr;
         }
         return it->second.step.get();
+    }
+
+    std::shared_ptr<Step> Engine::shared_step_for(piper::NodeId id) const
+    {
+        auto it = blocks_.find(id);
+        if (it == blocks_.end())
+        {
+            return nullptr;
+        }
+        return it->second.step;
     }
 
     std::vector<HashedString> const& Engine::stages() const

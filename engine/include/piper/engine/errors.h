@@ -12,7 +12,7 @@ namespace piper::engine
     {
         UnknownProfile = 1,
         DuplicateStep,
-        NotBuilt,           // pins, members, modes and now() exist from declare_io() on
+        NotBuilt,           // pins, members, modes and now() exist from declare_io() to the next build()
         WrongType,
         UnwiredInput,
         UnknownPin,

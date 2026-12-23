@@ -15,7 +15,7 @@ namespace piper::engine
             {
                 case EngineError::UnknownProfile: { return "the graph has no profile of that name"; }
                 case EngineError::DuplicateStep:  { return "a step of that type is already registered"; }
-                case EngineError::NotBuilt:       { return "not built yet, pins, members, modes and now() are valid from declare_io() on"; }
+                case EngineError::NotBuilt:       { return "not built yet, or rebuilt since: pins, members, modes and now() are valid from declare_io() to the next build()"; }
                 case EngineError::WrongType:      { return "the value has another type"; }
                 case EngineError::UnwiredInput:   { return "the input is not wired"; }
                 case EngineError::UnknownPin:     { return "the node has no pin of that name"; }

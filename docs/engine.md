@@ -157,6 +157,9 @@ any output pin, named outside or not.
 
 Every pointer and reference the build hands out is valid until the next
 `build()`, which recreates the steps.
+A step may live longer, when the host keeps it with `shared_step_for()` or
+shares it between engines: once the engine it is bound to is rebuilt or
+destroyed, its accessors return `EngineError::NotBuilt`.
 
 The engine takes no locks. One thread ticks an engine; the host writes
 external inputs between ticks, or synchronizes with the ticking thread
