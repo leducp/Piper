@@ -14,6 +14,7 @@ imgui.ini
 .idea/
 .kdev4
 CMakeSettings.json
+CMakeUserPresets.json
 .cache/
 compile_commands.json
 /TODO.md

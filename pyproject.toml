@@ -1,10 +1,10 @@
 [build-system]
-requires = ["scikit-build-core >=0.10", "nanobind >=2.0", "conan >=2.10.0"]
+requires = ["scikit-build-core >=0.10", "nanobind >=2.0", "conan >=2.10.0", "setuptools-scm >=8,<9"]
 build-backend = "scikit_build_core.build"
 
 [project]
 name = "piper"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Visual designer for control-system pipelines"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -17,6 +17,12 @@ build-dir = "build/wheel"
 cmake.version = ">=3.28"
 cmake.build-type = "Release"
 
+[tool.scikit-build.metadata.version]
+provider = "scikit_build_core.metadata.setuptools_scm"
+
+[tool.setuptools_scm]
+git_describe_command = "git describe --dirty --tags --long --match v[0-9]*"
+
 [tool.scikit-build.cmake.define]
 BUILD_PY_BINDINGS = "ON"
 BUILD_APP         = "ON"
@@ -24,6 +30,9 @@ BUILD_EXAMPLES    = "OFF"
 BUILD_TESTS       = "OFF"
 # Use libGL.so.1, which manylinux permits.
 OpenGL_GL_PREFERENCE = "LEGACY"
+
+[tool.cibuildwheel]
+test-command = "python -m unittest discover -s {project}/py_bindings/tests"
 
 [tool.cibuildwheel.linux]
 # Install headers for GLFW's X11 and Wayland backends.

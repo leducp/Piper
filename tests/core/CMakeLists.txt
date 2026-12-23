@@ -28,7 +28,7 @@ target_link_libraries(piper_core_test PRIVATE
     GTest::gtest_main
 )
 target_compile_definitions(piper_core_test PRIVATE
-    PIPER_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+    PIPER_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
 )
 
 gtest_discover_tests(piper_core_test

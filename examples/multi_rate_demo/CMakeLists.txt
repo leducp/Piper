@@ -4,5 +4,5 @@ target_link_libraries(multi_rate_demo PRIVATE
     piper_engine
 )
 target_compile_definitions(multi_rate_demo PRIVATE
-    PIPER_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+    PIPER_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
 )

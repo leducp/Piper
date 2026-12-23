@@ -17,6 +17,7 @@ nanobind_add_module(piper_py
     ${CMAKE_CURRENT_SOURCE_DIR}/src/engine_module.cc
 )
 target_link_libraries(piper_py PRIVATE piper_core piper_engine)
+target_compile_definitions(piper_py PRIVATE PIPER_VERSION="${PIPER_VERSION}")
 set_target_properties(piper_py PROPERTIES OUTPUT_NAME piper)
 
 if (SKBUILD)

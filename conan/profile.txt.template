@@ -4,7 +4,9 @@ arch=@ARCH_NAME@
 compiler=@COMPILER_NAME@
 compiler.version=@MAJOR_VERSION@
 compiler.libcxx=@LIBCXX_NAME@
+# Dependencies stay on 17 so that existing packages resolve; & is Piper itself.
 compiler.cppstd=17
+&:compiler.cppstd=23
 build_type=Release
 
 [options]

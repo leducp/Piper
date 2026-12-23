@@ -30,7 +30,7 @@ void bind_engine(nb::module_ m);
 NB_MODULE(piper, m)
 {
     m.doc() = "Piper -- visual designer for control-system pipelines.";
-    m.attr("__version__")        = "0.1.0";
+    m.attr("__version__")        = PIPER_VERSION;
     m.attr("invalid_node_id")    = invalid_node_id;
     m.attr("invalid_link_id")    = invalid_link_id;
 

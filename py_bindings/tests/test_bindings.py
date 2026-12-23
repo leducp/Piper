@@ -4,9 +4,19 @@ Run with: pytest py_bindings/tests/test_bindings.py
 or: python -m unittest py_bindings.tests.test_bindings
 """
 
+import importlib.metadata
 import unittest
 
 import piper
+
+
+class TestVersion(unittest.TestCase):
+    def test_matches_the_wheel(self):
+        try:
+            expected = importlib.metadata.version("piper")
+        except importlib.metadata.PackageNotFoundError:
+            self.skipTest("not installed from a wheel")
+        self.assertEqual(piper.__version__, expected)
 
 
 class TestRegistry(unittest.TestCase):
