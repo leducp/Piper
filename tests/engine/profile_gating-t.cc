@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <memory>
 #include <numbers>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 #include "piper/builtin_nodes.h"
 #include "piper/graph.h"
@@ -132,6 +134,31 @@ TEST(EngineProfile, SetProfileUngatesPreviouslyDisabledNode)
     EXPECT_EQ(e.current_profile(), HashedString{"loud"});
     e.tick("control");
     EXPECT_NEAR(*pb, 1.0f, 1e-5f);
+}
+
+TEST(EngineProfile, MovedEngineKeepsItsDisabledNodes)
+{
+    NodeRegistry nr;
+    piper::register_builtin_nodes(nr);
+    auto t = make_two_sines(nr);
+    t.g.set_node_mode("default", t.b_id, "disable");
+    t.g.add_profile(enabled_profile(t.g, "loud"));
+
+    StepRegistry sr;
+    piper::engine::register_builtin_steps(sr);
+
+    auto source = std::make_unique<Engine>();
+    ASSERT_TRUE(source->build(t.g, sr).ok);
+    Engine moved{ std::move(*source) };
+    source.reset();
+
+    moved.tick("control");
+    EXPECT_NEAR(*moved.output<float>("pa"), 1.0f, 1e-5f);
+    EXPECT_NEAR(*moved.output<float>("pb"), 0.0f, 1e-5f);
+
+    EXPECT_EQ(moved.set_profile("loud"), std::error_code{});
+    moved.tick("control");
+    EXPECT_NEAR(*moved.output<float>("pb"), 1.0f, 1e-5f);
 }
 
 TEST(EngineProfile, UnknownProfileIsRefused)

@@ -94,7 +94,6 @@ namespace piper::engine
     // outputs reached via the wired ref_any are address-stable.
     struct IoBlock
     {
-        piper::NodeId                                 node_id{piper::invalid_node_id};
         std::shared_ptr<Step>                         step;
         StringViewMap<OutputSlot>                     output_slots;
         std::unordered_map<std::string, InputSlot>    input_slots;
@@ -121,6 +120,7 @@ namespace piper::engine
         // string_view points into mode_buf.
         std::string                                   mode_buf;
         HashedString                                  current_mode{};
+        bool                                          disabled{false};
         // Owning Engine's tick time; null until build() wires it.
         nanoseconds const*                            now{nullptr};
         // Stage ids (HashedString::id) on which each pin is active; set before declare_io().

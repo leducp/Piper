@@ -8,7 +8,6 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 #include "piper/graph.h"
@@ -124,7 +123,7 @@ namespace piper::engine
         std::unordered_map<piper::NodeId, IoBlock>                    blocks_;
         std::vector<std::string>                                      stage_names_;   // owns the strings
         std::vector<HashedString>                                     stage_data_;    // {string_view into stage_names_, hash}
-        std::vector<std::vector<piper::NodeId>>                       per_stage_order_;
+        std::vector<std::vector<IoBlock*>>                            per_stage_order_;    // into blocks_
         // Separate input and output maps, keyed by external name.
         // Slot addresses remain valid until blocks_ is cleared.
         // std::less<> allows string_view lookups without allocating.
@@ -133,12 +132,11 @@ namespace piper::engine
         ExternalTable                                                 external_outputs_;
         // current_profile_ borrows current_profile_name_. IoBlocks point
         // to current_profile_, whose address stays stable across set_profile().
-        // Profiles are copied from the graph; tick_at checks active_disabled_.
+        // Profiles are copied from the graph.
         std::string                                                   current_profile_name_;
         HashedString                                                  current_profile_{};
         std::unordered_map<std::string,
             std::unordered_map<piper::NodeId, std::string>>           profile_modes_;
-        std::unordered_set<piper::NodeId>                             active_disabled_;
         std::string                                                   name_;
         Clock                                                         clock_{monotonic_now};
         // IoBlocks point to now_; its address is stable like current_profile_.

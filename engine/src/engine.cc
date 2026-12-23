@@ -51,7 +51,6 @@ namespace piper::engine
         external_outputs_     = std::move(other.external_outputs_);
         current_profile_name_ = std::move(other.current_profile_name_);
         profile_modes_        = std::move(other.profile_modes_);
-        active_disabled_      = std::move(other.active_disabled_);
         name_                 = std::move(other.name_);
         clock_                = std::move(other.clock_);
         now_                  = other.now_;
@@ -90,7 +89,6 @@ namespace piper::engine
         current_profile_name_.clear();
         current_profile_ = HashedString{};
         profile_modes_.clear();
-        active_disabled_.clear();
         ok_ = false;
 
         // ---- Snapshot stages ----
@@ -149,7 +147,6 @@ namespace piper::engine
 
             auto [it, inserted] = blocks_.emplace(node.id, IoBlock{});
             auto& block         = it->second;
-            block.node_id       = node.id;
             block.step          = std::move(step_ptr);
 
             for (auto const& attr : node.attrs)
@@ -595,7 +592,10 @@ namespace piper::engine
                 has_error = true;
             }
 
-            per_stage_order_[s] = std::move(order);
+            for (auto id : order)
+            {
+                per_stage_order_[s].push_back(&blocks_.at(id));
+            }
         }
 
         // ---- Snapshot profiles ----
@@ -651,7 +651,6 @@ namespace piper::engine
         }
         current_profile_name_.assign(name.begin(), name.end());
         current_profile_ = HashedString{current_profile_name_};
-        active_disabled_.clear();
 
         for (auto& [id, block] : blocks_)
         {
@@ -661,10 +660,7 @@ namespace piper::engine
             {
                 mode = it->second;
             }
-            if (mode == "disable")
-            {
-                active_disabled_.insert(id);
-            }
+            block.disabled = mode == "disable";
             if (mode == block.mode_buf)
             {
                 continue;
@@ -706,22 +702,17 @@ namespace piper::engine
     {
         HashedString const& stage = stage_data_[idx];
         auto const&  order = per_stage_order_[idx];
-        for (auto id : order)
+        for (IoBlock* block : order)
         {
-            if (active_disabled_.count(id) != 0)
-            {
-                continue;
-            }
-            auto bit = blocks_.find(id);
-            if (bit == blocks_.end())
+            if (block->disabled)
             {
                 continue;
             }
             // Rebind before compute: a step instance may be shared by
             // several engines (hardware singletons); input()/output()
             // must resolve against THIS engine's wiring.
-            bit->second.step->init(bit->second);
-            bit->second.step->compute(stage);
+            block->step->init(*block);
+            block->step->compute(stage);
         }
     }
 
