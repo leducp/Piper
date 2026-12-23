@@ -15,6 +15,7 @@
 #include "piper/annotation.h"
 #include "piper/app/canvas_adapter.h"
 #include "piper/app/live_timeline.h"
+#include "piper/app/scope.h"
 #include "piper/canvas/editor.h"
 #include "piper/command_stack.h"
 #include "piper/diagnostic.h"
@@ -34,13 +35,6 @@ namespace piper::studio
         double   as_double{0.0};
         int64_t  as_signed{0};
         uint64_t as_unsigned{0};
-    };
-
-    // Reads one external output of the live engine into its history.
-    struct LiveProbe
-    {
-        std::function<float()> read;
-        std::vector<float>*    history;
     };
 
     // Popup / drag state owned per-document. Switching tabs cannot
@@ -142,22 +136,15 @@ namespace piper::studio
         std::unique_ptr<piper::engine::Engine>     engine;
         bool                                       engine_running{false};
         std::size_t                                engine_built_revision{0};
-        // Bounded output histories, keyed by external name. The Live
-        // plots draw them; the canvas shows each one's last sample.
-        std::unordered_map<std::string, std::vector<float>> probe_history;
-        // Bound to the engine's outputs and probe_history at each build.
-        std::vector<LiveProbe>                     live_probes;
+        // Every named external output, sampled each base tick. The canvas
+        // shows each one's last sample.
+        scope::Scope                               scope;
         // Input values keyed by external name. Kept across stops and
         // rebuilds, and written to the engine before each frame's ticks.
         std::unordered_map<std::string, LiveInputValue> live_input;
         // Base tick, stage timings (not saved in the file) and the
         // engine's clock.
         LiveTimeline                               live_timeline;
-        // True: all probes overlaid on one plot (phase relationships
-        // visible). False: one plot per probe (each gets its own
-        // y-axis range, less crowding for probes at very different
-        // scales). Toggled from the Live panel.
-        bool                                       live_merge_probe_plots{true};
     };
 }
 

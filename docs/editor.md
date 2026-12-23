@@ -56,7 +56,8 @@ the active profile in the **Inspector**.
 3. Under **External I/O** in the **Inspector**, enter `plant_copy` in the
    **External name** field and press **Enter**.
 4. Click **Run**: the studio switches to the Run workspace, and `plant_copy`
-   shows the same value as `probe_measured` in **Live**. Save with **Ctrl+S**.
+   appears in the scope as a channel tracing over `probe_measured`. Save with
+   **Ctrl+S**.
    Run is greyed while the pipeline has errors, or holds a node type the studio
    has no step for; hover it to see why.
 
@@ -77,6 +78,45 @@ warning or error; click it to open the log.
 A control that cannot act is greyed rather than hidden. Hover it to read
 why, for example **Delete** on the default profile or **Align** with a
 single node selected.
+
+## Read the scope
+
+In **Run**, the scope under the canvas shows every named external output as
+a channel. It samples every base tick, keeps 20 s of history, and draws each
+pixel column as the min/max of its samples, so a one-tick spike shows.
+
+1. Start the PID demo and move `command` in **Live**. In **Scan** the trace is
+   written left to right over the previous sweep; **Roll** scrolls instead.
+   The wheel, or `-` / `+` next to the timebase, changes the seconds per
+   division while it runs. Drag the picture to look back: it freezes, and
+   **Back to live** or a double-click resumes.
+2. Choose **Trig**, then `probe_measured` as the source, **rise** and a level
+   between the old and new command; you can also drag the level line marked
+   **T** on the screen. Each step of `command` now lands at the
+   same place on the screen; **pre** sets how much comes before it. A stage can
+   be the source too: the screen then aligns on the ticks where it ran.
+   **Normal** keeps the last capture when no trigger comes; **Auto** free-runs.
+3. With the engine running, click **Single**, then move `command`: the scope
+   captures that step once and stops.
+4. Stopped, the wheel zooms time around the pointer, `-` / `+` zoom around
+   the centre, and a drag pans the captured history. The scales stay as they
+   are: **Auto-set** fits them to what is on the screen. The s/div readout
+   follows the zoom; going back to live restores the live timebase.
+   With the mouse over the screen, **Escape** undoes the wheel zoom, and goes
+   back to live if a drag froze the picture. After **Stop** or a completed
+   **Single** it only resets the zoom: the capture stays.
+5. Choose **cursors → time** and drag the two cursors: the readout gives Δt,
+   1/Δt and the selected channel's values, or "—" where there is no data.
+   In **Scan**, Δt is between the times under the cursors, across the sweep.
+   The channel list gives min, max, pk-pk, mean, RMS and frequency over the
+   screen.
+
+Each channel has a scale in units per division and an offset in divisions.
+**auto range** follows the signal calmly: it grows at once and shrinks only
+after the signal stayed 2 s inside a smaller scale. Shift+wheel steps the
+scales of every shown channel. **Auto-set** fits the timebase and every scale
+once. Stopping the scope does not stop the engine. Samples are stored as
+`double`: 64-bit integers beyond 2^53 lose their last digits.
 
 ## Time the stages
 
@@ -102,6 +142,7 @@ and is not saved in the pipeline file.
 |                              | says whether the target accepts it    |
 | right-click on node          | per-node menu (Set stage, Set mode)   |
 | right-click on empty canvas  | Add node menu                         |
+| `Escape` over the scope      | reset its view                        |
 
 | Chord                       | Action                                    |
 |---                          |---                                        |
