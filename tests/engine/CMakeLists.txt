@@ -22,6 +22,7 @@ add_executable(piper_engine_test
     signal_nodes-t.cc
     single_stage_tick-t.cc
     step_errors-t.cc
+    step_lifetime-t.cc
     unbuilt_step-t.cc
     ${PROJECT_SOURCE_DIR}/tests/fixtures/alloc_counter.cc
 )

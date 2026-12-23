@@ -143,12 +143,12 @@ class TestPythonAuthoredStep(unittest.TestCase):
         # Python-authored counter feeds a C++ probe.
         class Counter(eng.Step):
             def declare_io(self):
-                self.declare_output_int("out")
+                self.declare_output_int32("out")
                 self.value = 0
 
             def compute(self, _stage):
                 self.value += 1
-                self.set_output_int("out", self.value)
+                self.set_output_int32("out", self.value)
 
         nr = piper.NodeRegistry()
         piper.register_builtin_nodes(nr)
@@ -181,7 +181,7 @@ class TestPythonAuthoredStep(unittest.TestCase):
             e.tick("control")
 
         probe = e.step_for(probe_id)
-        self.assertEqual(probe.read_input_int("in"), 5)
+        self.assertEqual(probe.read_input_int32("in"), 5)
 
 
     def test_python_step_raising_reaches_the_host(self):
@@ -263,7 +263,7 @@ class TestExternalIO(unittest.TestCase):
         self.assertIsNone(e.input_float("does_not_exist"))
         self.assertIsNotNone(e.input_float("valid"))
         # Wrong type also returns None.
-        self.assertIsNone(e.input_int("valid"))
+        self.assertIsNone(e.input_int32("valid"))
 
 
     def test_duplicate_input_name_reports_external_io_conflict(self):

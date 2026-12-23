@@ -11,6 +11,7 @@
 
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/function.h>
+#include <nanobind/stl/shared_ptr.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/string_view.h>
 #include <nanobind/stl/vector.h>
@@ -23,6 +24,8 @@
 #include "piper/engine/registry.h"
 #include "piper/engine/hashed_string.h"
 #include "piper/engine/step.h"
+
+#include "engine_types.h"
 
 namespace nb     = nanobind;
 namespace eng    = piper::engine;
@@ -42,9 +45,9 @@ struct PyStep : eng::Step
 {
     NB_TRAMPOLINE(eng::Step, 3);
 
-    std::error_code compute(eng::HashedString current) override { NB_OVERRIDE_PURE(compute, current); }
+    std::error_code compute(eng::HashedString current) override { NB_OVERRIDE_PURE(compute, PyHashedString{ current }); }
     std::error_code declare_io() override { NB_OVERRIDE(declare_io); }
-    std::error_code on_mode_change(eng::HashedString new_mode) override { NB_OVERRIDE(on_mode_change, new_mode); }
+    std::error_code on_mode_change(eng::HashedString new_mode) override { NB_OVERRIDE(on_mode_change, PyHashedString{ new_mode }); }
 };
 
 // IndexError for something missing, RuntimeError for the rest.
@@ -71,8 +74,9 @@ T value_or_raise(piper::result<T> const& value, std::string_view what)
 
 // Runs without the GIL; an unknown stage is a ValueError, like an unknown profile.
 template<typename Run>
-void run_engine(eng::Engine const& engine, Run&& run)
+void run_engine(PyEngine& engine, Run&& run)
 {
+    EngineUse const use{ engine, false };
     std::error_code error;
     {
         nb::gil_scoped_release rel;
@@ -123,6 +127,21 @@ std::string py_class_suffix()
     return s;
 }
 
+// Steps written in C++ have no Python class of their own.
+bool is_python_step(nb::handle step)
+{
+    return not step.type().is(nb::type<eng::Step>());
+}
+
+eng::Step& declaring_step(nb::handle_t<eng::Step> self)
+{
+    if (not is_python_step(self))
+    {
+        throw nb::type_error("only a step written in Python can declare pins");
+    }
+    return nb::cast<eng::Step&>(self);
+}
+
 // nanobind strdup()s every name it is handed, so building them into
 // temporaries here is safe.
 template<typename T>
@@ -130,7 +149,7 @@ void bind_step_accessors(nb::class_<eng::Step, PyStep>& c)
 {
     std::string const s = py_suffix<T>();
     c.def(("declare_input_" + s).c_str(),
-          [](eng::Step& st, std::string_view name) { raise_on(st.declare_input<T>(name), name); },
+          [](nb::handle_t<eng::Step> st, std::string_view name) { raise_on(declaring_step(st).declare_input<T>(name), name); },
           "name"_a)
      .def(("read_input_" + s).c_str(),
           [](eng::Step const& st, std::string_view name) -> T { return value_or_raise(st.input<T>(name), name); },
@@ -139,7 +158,7 @@ void bind_step_accessors(nb::class_<eng::Step, PyStep>& c)
           [](eng::Step const& st, std::string_view name) -> T { return value_or_raise(st.output<T>(name), name); },
           "name"_a)
      .def(("declare_output_" + s).c_str(),
-          [](eng::Step& st, std::string_view name) { raise_on(st.declare_output<T>(name), name); },
+          [](nb::handle_t<eng::Step> st, std::string_view name) { raise_on(declaring_step(st).declare_output<T>(name), name); },
           "name"_a)
      .def(("set_output_" + s).c_str(),
           [](eng::Step& st, std::string_view name, T value) {
@@ -154,21 +173,23 @@ void bind_step_accessors_for(nb::class_<eng::Step, PyStep>& c, piper::TypeList<T
     (bind_step_accessors<Ts>(c), ...);
 }
 
-// Python wrappers for external I/O pointers. The accessor bindings keep
-// the Engine alive, but the next build() invalidates these pointers.
+// Handles look the name up on each access, so they follow a rebuild. The
+// accessor bindings keep the Engine alive.
 template<typename T>
 struct PyExternalInput
 {
-    T* ptr;
-    void set(T value) { *ptr = value; }
-    T    get() const  { return *ptr; }
+    eng::Engine* engine;
+    std::string  name;
+    void set(T value) { *value_or_raise(engine->input<T>(name), name) = value; }
+    T    get() const  { return *value_or_raise(engine->input<T>(name), name); }
 };
 
 template<typename T>
 struct PyExternalOutput
 {
-    T const* ptr;
-    T get() const { return *ptr; }
+    eng::Engine const* engine;
+    std::string        name;
+    T get() const { return *value_or_raise(engine->output<T>(name), name); }
 };
 
 template<typename T>
@@ -191,29 +212,27 @@ void bind_external_io_classes_for(nb::module_& m, piper::TypeList<Ts...>)
 
 // Return None if the name is missing or the type differs from T.
 template<typename T>
-nb::object py_engine_input(eng::Engine& self, std::string_view name)
+nb::object py_engine_input(PyEngine& self, std::string_view name)
 {
-    auto const slot = self.input<T>(name);
-    if (not slot)
+    if (not self.input<T>(name))
     {
         return nb::none();
     }
-    return nb::cast(PyExternalInput<T>{ *slot });
+    return nb::cast(PyExternalInput<T>{ &self, std::string{ name } });
 }
 
 template<typename T>
-nb::object py_engine_output(eng::Engine const& self, std::string_view name)
+nb::object py_engine_output(PyEngine const& self, std::string_view name)
 {
-    auto const slot = self.output<T>(name);
-    if (not slot)
+    if (not self.output<T>(name))
     {
         return nb::none();
     }
-    return nb::cast(PyExternalOutput<T>{ *slot });
+    return nb::cast(PyExternalOutput<T>{ &self, std::string{ name } });
 }
 
 template<typename T>
-void bind_engine_accessors(nb::class_<eng::Engine>& c)
+void bind_engine_accessors(nb::class_<PyEngine>& c)
 {
     std::string const s = py_suffix<T>();
     c.def(("input_" + s).c_str(), &py_engine_input<T>, nb::keep_alive<0, 1>(), "name"_a)
@@ -221,7 +240,7 @@ void bind_engine_accessors(nb::class_<eng::Engine>& c)
 }
 
 template<typename... Ts>
-void bind_engine_accessors_for(nb::class_<eng::Engine>& c, piper::TypeList<Ts...>)
+void bind_engine_accessors_for(nb::class_<PyEngine>& c, piper::TypeList<Ts...>)
 {
     (bind_engine_accessors<Ts>(c), ...);
 }
@@ -260,20 +279,23 @@ void bind_engine(nb::module_ m)
 
     // Python steps receive a HashedString in compute(); .id can be
     // compared with a precomputed hash from piper.engine.hash_name().
-    nb::class_<eng::HashedString>(m, "HashedString")
+    nb::class_<PyHashedString>(m, "HashedString")
         .def(nb::init<>())
         .def("__init__",
-             [](eng::HashedString* self, std::string_view name) { new (self) eng::HashedString{name}; },
+             [](PyHashedString* self, std::string_view name) { new (self) PyHashedString{ name }; },
              "name"_a)
-        .def_prop_ro("name",
-                     [](eng::HashedString const& s) { return std::string{s.name}; })
-        .def_ro("id", &eng::HashedString::id)
+        .def_ro("name", &PyHashedString::name)
+        .def_ro("id",   &PyHashedString::id)
         .def("__eq__",
-             [](eng::HashedString const& a, eng::HashedString const& b) { return a == b; })
+             [](PyHashedString const& a, PyHashedString const& b) { return a.id == b.id; },
+             nb::is_operator())
+        .def("__eq__",
+             [](PyHashedString const& a, std::string_view b) { return a.name == b; },
+             nb::is_operator())
+        .def("__hash__",
+             [](PyHashedString const& s) { return nb::hash(nb::str(s.name.c_str(), s.name.size())); })
         .def("__repr__",
-             [](eng::HashedString const& s) {
-                 return std::string{"HashedString('"} + std::string{s.name} + "')";
-             });
+             [](PyHashedString const& s) { return "HashedString('" + s.name + "')"; });
 
     nb::class_<PyManualClock>(m, "ManualClock")
         .def(nb::init<>())
@@ -307,13 +329,15 @@ void bind_engine(nb::module_ m)
                  return value_or_raise(s.member(name), name);
              },
              "name"_a)
+        .def("declare_io", [](eng::Step&) {},
+             "Override it to declare the pins.")
         .def("on_mode_change",
-             [](eng::Step& s, eng::HashedString mode) { raise_on(s.on_mode_change(mode), "on_mode_change"); },
+             [](eng::Step& s, PyHashedString const& mode) { raise_on(s.on_mode_change(mode), "on_mode_change"); },
              "new_mode"_a)
         .def("now", [](eng::Step const& s) { return value_or_raise(s.now(), "now").count(); },
              "Tick time in integer nanoseconds on the engine's clock.")
         .def("pin_active",
-             [](eng::Step const& s, std::string_view name, eng::HashedString stage)
+             [](eng::Step const& s, std::string_view name, PyHashedString const& stage)
              {
                  return value_or_raise(s.pin_active(name, stage), name);
              },
@@ -334,65 +358,48 @@ void bind_engine(nb::module_ m)
     // Step owns output storage so Python steps can publish values
     // without exposing C++ slots.
     bind_step_accessors_for(step_class, piper::BuiltinScalars{});
-    // Pre-width spellings, kept so existing Python steps keep working.
-    step_class
-        .def("declare_input_int",
-             [](eng::Step& s, std::string_view name) { raise_on(s.declare_input<int32_t>(name), name); },
-             "name"_a)
-        .def("read_input_int",
-             [](eng::Step const& s, std::string_view name) -> int32_t
-             {
-                 return value_or_raise(s.input<int32_t>(name), name);
-             },
-             "name"_a)
-        .def("read_output_int",
-             [](eng::Step const& s, std::string_view name) -> int32_t
-             {
-                 return value_or_raise(s.output<int32_t>(name), name);
-             },
-             "name"_a)
-        .def("declare_output_int",
-             [](eng::Step& s, std::string_view name) { raise_on(s.declare_output<int32_t>(name), name); },
-             "name"_a)
-        .def("set_output_int",
-             [](eng::Step& s, std::string_view name, int32_t value) {
-                 raise_on(s.set_output<int32_t>(name, value), name);
-             },
-             "name"_a, "value"_a);
 
     bind_external_io_classes_for(m, piper::BuiltinScalars{});
-    m.attr("InputInt")  = m.attr("InputInt32");
-    m.attr("OutputInt") = m.attr("OutputInt32");
 
     // Engine
-    auto engine_class = nb::class_<eng::Engine>(m, "Engine");
+    auto engine_class = nb::class_<PyEngine>(m, "Engine");
     engine_class
         .def(nb::init<>())
         .def_prop_rw("name",
-                     [](eng::Engine const& self) { return self.name(); },
-                     [](eng::Engine& self, std::string name) {
+                     [](PyEngine const& self) { return self.name(); },
+                     [](PyEngine& self, std::string name) {
                          self.set_name(std::move(name));
                      })
-        .def("build", &eng::Engine::build, "graph"_a, "step_registry"_a)
+        .def("build",
+             // By value: a step's Python code may edit the graph meanwhile.
+             [](PyEngine& self, piper::Graph graph, eng::StepRegistry const& registry)
+             {
+                 EngineUse const use{ self, true };
+                 return self.build(graph, registry);
+             },
+             "graph"_a, "step_registry"_a)
         .def("set_clock",
-             [](eng::Engine& self, PyManualClock const& clock) {
+             [](PyEngine& self, PyManualClock const& clock) {
+                 EngineUse const use{ self, true };
                  self.set_clock([time = clock.time] {
                      return eng::nanoseconds{ time->load(std::memory_order_relaxed) };
                  });
              },
              "clock"_a, "Read Step.now() from a ManualClock the host advances.")
         .def("set_clock",
-             [](eng::Engine& self, std::function<int64_t()> clock) {
+             [](PyEngine& self, std::function<int64_t()> clock) {
+                 EngineUse const use{ self, true };
                  self.set_clock([clock = std::move(clock)] { return eng::nanoseconds{ clock() }; });
              },
              "clock"_a,
              "Install the source of Step.now(), a callable returning integer "
              "nanoseconds. The engine keeps a reference: a callable that reaches "
              "the engine is never collected, use a ManualClock for simulated time.")
-        .def("now", [](eng::Engine const& self) { return self.now().count(); },
+        .def("now", [](PyEngine const& self) { return self.now().count(); },
              "Time of the latest build or tick, in integer nanoseconds.")
         .def("set_profile",
-             [](eng::Engine& self, std::string_view name) {
+             [](PyEngine& self, std::string_view name) {
+                 EngineUse const use{ self, false };
                  if (auto ec = self.set_profile(name))
                  {
                      throw nb::value_error(ec.message().c_str());
@@ -400,23 +407,22 @@ void bind_engine(nb::module_ m)
              },
              "name"_a, "Switch the active profile; raises ValueError if unknown.")
         .def("current_profile",
-             [](eng::Engine const& self) { return std::string{ self.current_profile().name }; })
+             [](PyEngine const& self) { return std::string{ self.current_profile().name }; })
         .def("tick",
-             [](eng::Engine& self, std::string_view stage) {
+             [](PyEngine& self, std::string_view stage) {
                  eng::HashedString const s{stage};   // hashes once per call
                  run_engine(self, [&] { return self.tick(s); });
              },
              "stage"_a, "Raises ValueError for an unknown stage, RuntimeError when a step fails.")
         .def("play",
-             [](eng::Engine& self) { run_engine(self, [&] { return self.play(); }); })
+             [](PyEngine& self) { run_engine(self, [&] { return self.play(); }); })
         .def("step_for",
-             [](eng::Engine& self, piper::NodeId id) -> eng::Step* {
-                 return self.step_for(id);
-             },
-             nb::rv_policy::reference_internal,
-             "node_id"_a)
+             [](PyEngine const& self, piper::NodeId id) { return self.shared_step_for(id); },
+             "node_id"_a,
+             "The node's step, None for an unknown id. Its accessors raise once "
+             "the engine is rebuilt or gone.")
         .def("stages",
-             [](eng::Engine const& self) {
+             [](PyEngine const& self) {
                  std::vector<std::string> out;
                  out.reserve(self.stages().size());
                  for (auto const& s : self.stages())
@@ -428,10 +434,6 @@ void bind_engine(nb::module_ m)
 
     // input_float / input_uint32 / ... one pair per scalar width.
     bind_engine_accessors_for(engine_class, piper::BuiltinScalars{});
-    // Pre-width spellings, kept so existing host code keeps working.
-    engine_class
-        .def("input_int",  &py_engine_input<int32_t>,  nb::keep_alive<0, 1>(), "name"_a)
-        .def("output_int", &py_engine_output<int32_t>, nb::keep_alive<0, 1>(), "name"_a);
 
     m.def("register_builtin_steps", &eng::register_builtin_steps,
           "step_registry"_a,
@@ -443,10 +445,19 @@ void bind_engine(nb::module_ m)
     // reference (which destroys the C++ side).
     m.def("register_step_type_py",
           [](eng::StepRegistry& sr, std::string type_name, nb::object py_class) {
-              sr.add(std::move(type_name),
-                     [py_class]() -> std::shared_ptr<eng::Step> {
+              auto const error = sr.add(type_name,
+                     [py_class, type_name]() -> std::shared_ptr<eng::Step> {
                          nb::gil_scoped_acquire gil;
                          nb::object instance = py_class();
+                         if (not is_python_step(instance) or not nb::isinstance<eng::Step>(instance)
+                             or not nb::inst_ready(instance))
+                         {
+                             std::string const message =
+                                 "step type '" + type_name + "' must create an instance of a piper.engine.Step "
+                                 "subclass whose __init__ calls super().__init__(), not of '"
+                                 + nb::type_name(instance.type()).c_str() + "'";
+                             throw nb::type_error(message.c_str());
+                         }
                          eng::Step* raw = nb::cast<eng::Step*>(instance);
                          // Holder keeps the Python ref alive; its
                          // deleter must acquire the GIL because the
@@ -460,6 +471,7 @@ void bind_engine(nb::module_ m)
                              });
                          return std::shared_ptr<eng::Step>(holder, raw);
                      });
+              raise_on(error, type_name);
           },
           "step_registry"_a, "type_name"_a, "py_class"_a,
           "Register a Python Step subclass under the given type name. "

@@ -27,6 +27,32 @@ using namespace piper;
 
 void bind_engine(nb::module_ m);
 
+// A copy of an object owned by a graph or a registry. It refuses edits, which
+// would not reach the owner.
+template<typename T>
+struct ReadOnly : T
+{
+};
+
+template<typename T>
+nb::object read_only(T const* value)
+{
+    if (value == nullptr)
+    {
+        return nb::none();
+    }
+    return nb::cast(ReadOnly<T>{ *value });
+}
+
+template<typename T>
+nb::class_<ReadOnly<T>, T> bind_read_only(nb::module_& m, char const* name, char const* advice)
+{
+    nb::class_<ReadOnly<T>, T> c(m, name);
+    c.def("__setattr__",
+          [advice](nb::handle, nb::handle, nb::handle) { throw nb::attribute_error(advice); });
+    return c;
+}
+
 NB_MODULE(piper, m)
 {
     m.doc() = "Piper -- visual designer for control-system pipelines.";
@@ -155,11 +181,7 @@ NB_MODULE(piper, m)
         .def_rw("modes", &Node::modes)
         .def_rw("attrs", &Node::attrs)
         .def("find_attr",
-             [](Node const& n, std::string_view name) -> Attribute const*
-             {
-                 return n.find_attr(name);
-             },
-             nb::rv_policy::reference_internal);
+             [](Node const& n, std::string_view name) { return read_only(n.find_attr(name)); });
 
     // ---- Link ----
     nb::class_<Link>(m, "Link")
@@ -168,6 +190,34 @@ NB_MODULE(piper, m)
         .def_rw("from_",     &Link::from)
         .def_rw("to",        &Link::to)
         .def_rw("data_type", &Link::data_type);
+
+    // ---- Read-only copies ----
+    char const* const node_advice =
+        "this node is a copy, edit the graph: rename_node(), move_node(), set_node_stage(), "
+        "set_attr_value(), set_attr_stages(), add_node_mode()";
+    char const* const link_advice = "this link is a copy, edit the graph: remove_link(), add_link()";
+    bind_read_only<Point>(m, "ReadOnlyPoint", node_advice);
+    bind_read_only<PinRef>(m, "ReadOnlyPinRef", link_advice);
+    bind_read_only<Attribute>(m, "ReadOnlyAttribute",
+        "this attribute is a copy, edit the graph: set_attr_value(), set_attr_stages(), set_mode_overload()");
+    bind_read_only<NodeType>(m, "ReadOnlyNodeType",
+        "this type is a copy: fill in a new NodeType before NodeRegistry.add()");
+    bind_read_only<Node>(m, "ReadOnlyNode", node_advice)
+        .def_prop_ro("pos", [](Node const& n) { return ReadOnly<Point>{ n.pos }; })
+        .def_prop_ro("attrs",
+             [](Node const& n)
+             {
+                 std::vector<ReadOnly<Attribute>> out;
+                 out.reserve(n.attrs.size());
+                 for (auto const& attr : n.attrs)
+                 {
+                     out.push_back({ attr });
+                 }
+                 return out;
+             });
+    bind_read_only<Link>(m, "ReadOnlyLink", link_advice)
+        .def_prop_ro("from_", [](Link const& l) { return ReadOnly<PinRef>{ l.from }; })
+        .def_prop_ro("to",    [](Link const& l) { return ReadOnly<PinRef>{ l.to }; });
 
     // ---- Stage ----
     nb::class_<Stage>(m, "Stage")
@@ -194,11 +244,7 @@ NB_MODULE(piper, m)
              },
              nb::arg("library"), nb::arg("node_type"))
         .def("find",
-             [](NodeRegistry const& r, std::string_view name) -> NodeType const*
-             {
-                 return r.find(name);
-             },
-             nb::rv_policy::reference_internal,
+             [](NodeRegistry const& r, std::string_view name) { return read_only(r.find(name)); },
              nb::arg("name"))
         .def("all",
              [](NodeRegistry const& r)
@@ -360,18 +406,10 @@ NB_MODULE(piper, m)
              },
              nb::arg("meta"))
         .def("find_node",
-             [](Graph const& g, NodeId id) -> Node const*
-             {
-                 return g.find_node(id);
-             },
-             nb::rv_policy::reference_internal,
+             [](Graph const& g, NodeId id) { return read_only(g.find_node(id)); },
              nb::arg("id"))
         .def("find_link",
-             [](Graph const& g, LinkId id) -> Link const*
-             {
-                 return g.find_link(id);
-             },
-             nb::rv_policy::reference_internal,
+             [](Graph const& g, LinkId id) { return read_only(g.find_link(id)); },
              nb::arg("id"));
 
     // ---- Modes ----
