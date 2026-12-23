@@ -13,6 +13,7 @@ add_executable(piper_app_test
     rate_view-t.cc
     scope-t.cc
     scope_capture-t.cc
+    scope_csv-t.cc
     session_log-t.cc
     settings-t.cc
     ${CMAKE_SOURCE_DIR}/app/actions.cc
@@ -29,6 +30,7 @@ add_executable(piper_app_test
     ${CMAKE_SOURCE_DIR}/app/rate_view.cc
     ${CMAKE_SOURCE_DIR}/app/scope.cc
     ${CMAKE_SOURCE_DIR}/app/scope_capture.cc
+    ${CMAKE_SOURCE_DIR}/app/scope_csv.cc
     ${CMAKE_SOURCE_DIR}/app/session_log.cc
     ${CMAKE_SOURCE_DIR}/app/settings.cc
     ${CMAKE_SOURCE_DIR}/app/theme_loader.cc

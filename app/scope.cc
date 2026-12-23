@@ -11,6 +11,7 @@
 #include <implot.h>
 
 #include "piper/app/scope.h"
+#include "piper/app/scope_csv.h"
 #include "piper/app/ui.h"
 
 namespace piper::studio::scope
@@ -342,15 +343,17 @@ namespace piper::studio::scope
             capture.step_timebase(1);
         }
 
-        flow_buttons({ "Auto-set" }, group_gap);
+        flow_buttons({ "Auto-set", "CSV..." }, group_gap);
         std::string_view auto_reason;
         if (shown.data->empty())
         {
             auto_reason = "No samples yet: run the engine";
         }
         char const* auto_tip = "Pick the timebase and every channel's scale once";
+        char const* csv_tip  = "Export the whole history to a CSV file";
         if (not capture.running())
         {
+            csv_tip  = "Export the picture to a CSV file";
             auto_tip = "Fit every channel's scale to the picture once";
         }
         if (ui::small_button("Auto-set", ui::Look::plain, auto_reason,
@@ -358,6 +361,8 @@ namespace piper::studio::scope
         {
             auto_set(scope, shown, log);
         }
+        ImGui::SameLine(0.0f, tight);
+        scope.export_csv = ui::small_button("CSV...", ui::Look::plain, csv_blocker(capture), csv_tip);
 
         flow_buttons({ "cursors", "off", "time", "level" }, group_gap);
         ImGui::AlignTextToFramePadding();

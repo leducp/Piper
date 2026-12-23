@@ -86,6 +86,7 @@ add_executable(piper_editor
     ${CMAKE_CURRENT_SOURCE_DIR}/rate_view.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/scope.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/scope_capture.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/scope_csv.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/session_log.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/settings.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/studio_actions.cc

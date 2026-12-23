@@ -221,6 +221,8 @@ namespace piper::studio
         void draw_live_inputs(Document& doc);
         void draw_live_dock(Document& doc, ImVec2 size);
         void draw_scope(Document& doc);
+        // Asks for a file, then saves the capture; logs the outcome.
+        void export_scope(Document const& doc);
         void draw_stage_timing(Document& doc);
 
         // Workspace layout (workspace.cc).

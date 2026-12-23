@@ -67,6 +67,8 @@ namespace piper::studio::scope
         Cursors              cursors{Cursors::off};
         // The mouse was over the screen when last drawn, with no popup open and no field being edited.
         bool                 hovered{false};
+        // The CSV button was clicked in the last draw(); the host asks for a file.
+        bool                 export_csv{false};
         // Time cursors as screen fractions; level cursors in divisions from the centre.
         std::array<double, 2> time_cursors{ 0.3, 0.6 };
         std::array<double, 2> level_cursors{ 1.0, -1.0 };

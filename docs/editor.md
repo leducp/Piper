@@ -195,6 +195,10 @@ remembers the probes of each pipeline file between sessions. A probe pauses
 while its pin is gone: undoing the delete brings it back, saving the file
 drops it.
 
+**CSV...** saves the samples: the picture when the scope is stopped, else the
+whole history. Each row is a base tick, with the time in seconds, the shown
+channels and, for each stage that ran, 1 on the ticks where it did.
+
 Each channel has a scale in units per division and an offset in divisions.
 **auto range** follows the signal calmly: it grows at once and shrinks only
 after the signal stayed 2 s inside a smaller scale. Shift+wheel steps the

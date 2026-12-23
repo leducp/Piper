@@ -32,6 +32,7 @@
 #include "piper/app/project_license.h"
 #include "piper/app/rate_view.h"
 #include "piper/app/scalar_type.h"
+#include "piper/app/scope_csv.h"
 #include "piper/app/settings.h"
 #include "piper/app/bundled_theme.h"
 #include "piper/app/theme_loader.h"
@@ -1574,6 +1575,10 @@ namespace piper::studio
         {
             log(severity, std::move(message));
         });
+        if (doc.scope.export_csv)
+        {
+            export_scope(doc);
+        }
         if (closed.empty())
         {
             return;
@@ -1591,6 +1596,23 @@ namespace piper::studio
                     signal.label + " is a named external output: it stays a channel while it is named");
             }
         }
+    }
+
+    void MainWindow::export_scope(Document const& doc)
+    {
+        std::filesystem::path const start = std::filesystem::path{ dialog_start_dir(doc.loaded_path) } / "scope.csv";
+        std::string const path = pfd::save_file("Export the scope to CSV", start.string(),
+                                                { "CSV", "*.csv", "All files", "*" }).result();
+        if (path.empty())
+        {
+            return;
+        }
+        if (std::error_code const error = scope::save_csv(path, doc.scope))
+        {
+            log(Diagnostic::Severity::Error, "Could not export the scope to " + path + ": " + error.message());
+            return;
+        }
+        log(Diagnostic::Severity::Info, "Exported the scope to " + path);
     }
 
     void MainWindow::draw_stage_timing(Document& doc)

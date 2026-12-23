@@ -3,6 +3,7 @@
 
 #include "piper/app/main_window.h"
 #include "piper/app/palette.h"
+#include "piper/app/scope_csv.h"
 
 namespace piper::studio
 {
@@ -237,6 +238,8 @@ namespace piper::studio
         }
         add("scope.reset", "scope", "Reset the scope's view", { ImGuiKey_Escape }, scope_reason,
             [d] { d->scope.capture.reset_view(); })->area = KeyArea::scope;
+        add("scope.csv", "scope", "Export the scope to CSV...", {}, scope::csv_blocker(doc.scope.capture),
+            [this, d] { export_scope(*d); });
 
         add("help.shortcuts", "help", "Shortcuts...", {}, {}, [this] { shortcuts_open_ = true; });
         add("help.about", "help", "About Piper...", {}, {}, [this] { about_open_ = true; });
