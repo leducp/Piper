@@ -156,7 +156,8 @@ Add a stage when:
 - A loop closes back on itself and you need a 1-tick break to
   cut the cycle.
 - A subgraph should run at a different cadence than the rest
-  (a host can call `tick(stage)` selectively instead of `play()`).
+  (a host can call `tick(stage)` selectively instead of `play()`;
+  see `examples/multi_rate_demo/`).
 - You want the editor to visually separate phases of the
   pipeline.
 
@@ -180,7 +181,8 @@ A step active on several stages can ask which of its pins a tick is
 about with `Step::pin_active(pin, stage)`. Staging an input pin on an
 event stage (ticked when new data arrives) and the output on a periodic
 stage lets one step reset on each sample and resample in between, with
-no stage name written in the step.
+no stage name written in the step: the built-in `alpha_beta` does so in
+`examples/multi_rate_demo/`.
 
 ### External I/O
 

@@ -109,6 +109,7 @@ and unsigned 8/16/32/64-bit integers -- so the type name is
 | `quantize`        | math    | filter     | `float`, `double`| Round to the nearest multiple of `step` (encoder counts) |
 | `random`          | math    | generator  | --               | Uniform random float (seed/min/max) |
 | `low_pass`        | math    | filter     | `float`, `double`| First-order low-pass (cutoff member) |
+| `alpha_beta`      | math    | filter     | `float`, `double`| Alpha-beta tracker: corrects on the stages of `in`, extrapolates on the stages of `out` |
 | `cast`            | math    | convert    | every ordered scalar pair | `cast<From,To>`, `static_cast` semantics |
 | `mux3`            | control | control    | all scalars      | 3-input mux, `int32_t` selector |
 | `clamp`           | control | control    | all scalars      | Saturate to [min, max] |

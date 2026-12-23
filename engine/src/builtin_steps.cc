@@ -12,6 +12,7 @@
 
 #include "step/abs.h"
 #include "step/add.h"
+#include "step/alpha_beta.h"
 #include "step/cast.h"
 #include "step/clamp.h"
 #include "step/constant.h"
@@ -60,6 +61,7 @@ namespace piper::engine
             register_step<step::CyclicError<T>>(sr);
             register_step<step::Quantize<T>>(sr);
             register_step<step::LowPass<T>>(sr);
+            register_step<step::AlphaBeta<T>>(sr);
             register_step<step::Pid<T>>    (sr);
         }
 

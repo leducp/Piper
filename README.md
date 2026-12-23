@@ -55,7 +55,7 @@ The editor opens to a low-pass filter demo
 walkthrough see `docs/motor_control_walkthrough.md`.
 
 Each bundled example has its own runner binary + plot script under
-`examples/<name>/`: `filter_demo`, `am_radio`, `pid_demo`.
+`examples/<name>/`: `filter_demo`, `am_radio`, `pid_demo`, `multi_rate_demo`.
 `examples/signals/` is an editor-only tour of the built-in generators.
 
 ## User guide

@@ -41,6 +41,7 @@ add_subdirectory(engine)
 if (BUILD_EXAMPLES)
     add_subdirectory(examples/filter_demo)
     add_subdirectory(examples/am_radio)
+    add_subdirectory(examples/multi_rate_demo)
     add_subdirectory(examples/pid_demo)
 endif()
 
