@@ -1,0 +1,467 @@
+{
+  "pipelines": [
+    {
+      "default_profile": "default",
+      "links": [
+        {
+          "data_type": "double",
+          "from": {
+            "attr": "out",
+            "node": 1
+          },
+          "id": 1,
+          "to": {
+            "attr": "in",
+            "node": 3
+          }
+        },
+        {
+          "data_type": "double",
+          "from": {
+            "attr": "out",
+            "node": 1
+          },
+          "id": 2,
+          "to": {
+            "attr": "in",
+            "node": 4
+          }
+        },
+        {
+          "data_type": "double",
+          "from": {
+            "attr": "out",
+            "node": 1
+          },
+          "id": 3,
+          "to": {
+            "attr": "in",
+            "node": 5
+          }
+        },
+        {
+          "data_type": "int64_t",
+          "from": {
+            "attr": "out",
+            "node": 2
+          },
+          "id": 4,
+          "to": {
+            "attr": "stamp",
+            "node": 3
+          }
+        },
+        {
+          "data_type": "int64_t",
+          "from": {
+            "attr": "out",
+            "node": 2
+          },
+          "id": 5,
+          "to": {
+            "attr": "stamp",
+            "node": 5
+          }
+        },
+        {
+          "data_type": "double",
+          "from": {
+            "attr": "out",
+            "node": 1
+          },
+          "id": 6,
+          "to": {
+            "attr": "in",
+            "node": 6
+          }
+        },
+        {
+          "data_type": "double",
+          "from": {
+            "attr": "out",
+            "node": 3
+          },
+          "id": 7,
+          "to": {
+            "attr": "in",
+            "node": 7
+          }
+        },
+        {
+          "data_type": "double",
+          "from": {
+            "attr": "out",
+            "node": 4
+          },
+          "id": 8,
+          "to": {
+            "attr": "in",
+            "node": 8
+          }
+        },
+        {
+          "data_type": "double",
+          "from": {
+            "attr": "out",
+            "node": 5
+          },
+          "id": 9,
+          "to": {
+            "attr": "in",
+            "node": 9
+          }
+        }
+      ],
+      "nodes": [
+        {
+          "attrs": [
+            {
+              "data_type": "double",
+              "name": "value",
+              "role": "external_input",
+              "value": "sensor_value"
+            },
+            {
+              "data_type": "double",
+              "name": "min",
+              "role": "member",
+              "value": -1.0
+            },
+            {
+              "data_type": "double",
+              "name": "max",
+              "role": "member",
+              "value": 1.0
+            },
+            {
+              "data_type": "double",
+              "name": "out",
+              "role": "output"
+            }
+          ],
+          "id": 1,
+          "name": "sensor_value",
+          "pos": [
+            -350.0,
+            0.0
+          ],
+          "stage": "sample",
+          "type": "external_input<double>"
+        },
+        {
+          "attrs": [
+            {
+              "data_type": "int64_t",
+              "name": "value",
+              "role": "external_input",
+              "value": "sensor_stamp"
+            },
+            {
+              "data_type": "int64_t",
+              "name": "min",
+              "role": "member",
+              "value": -100
+            },
+            {
+              "data_type": "int64_t",
+              "name": "max",
+              "role": "member",
+              "value": 100
+            },
+            {
+              "data_type": "int64_t",
+              "name": "out",
+              "role": "output"
+            }
+          ],
+          "id": 2,
+          "name": "sensor_stamp",
+          "pos": [
+            -350.0,
+            120.0
+          ],
+          "stage": "sample",
+          "type": "external_input<int64_t>"
+        },
+        {
+          "attrs": [
+            {
+              "data_type": "double",
+              "name": "in",
+              "role": "input",
+              "stages": [
+                "sample"
+              ]
+            },
+            {
+              "data_type": "int64_t",
+              "name": "stamp",
+              "role": "input",
+              "stages": [
+                "sample"
+              ]
+            },
+            {
+              "data_type": "double",
+              "name": "alpha",
+              "role": "member",
+              "value": 1.0
+            },
+            {
+              "data_type": "double",
+              "name": "beta",
+              "role": "member",
+              "value": 1.0
+            },
+            {
+              "data_type": "double",
+              "name": "out",
+              "role": "output"
+            }
+          ],
+          "id": 3,
+          "name": "foh_stamp",
+          "pos": [
+            0.0,
+            0.0
+          ],
+          "stage": "control",
+          "type": "alpha_beta<double>"
+        },
+        {
+          "attrs": [
+            {
+              "data_type": "double",
+              "name": "in",
+              "role": "input",
+              "stages": [
+                "sample"
+              ]
+            },
+            {
+              "data_type": "int64_t",
+              "name": "stamp",
+              "role": "input"
+            },
+            {
+              "data_type": "double",
+              "name": "alpha",
+              "role": "member",
+              "value": 1.0
+            },
+            {
+              "data_type": "double",
+              "name": "beta",
+              "role": "member",
+              "value": 1.0
+            },
+            {
+              "data_type": "double",
+              "name": "out",
+              "role": "output"
+            }
+          ],
+          "id": 4,
+          "name": "foh_reception",
+          "pos": [
+            0.0,
+            180.0
+          ],
+          "stage": "control",
+          "type": "alpha_beta<double>"
+        },
+        {
+          "attrs": [
+            {
+              "data_type": "double",
+              "name": "in",
+              "role": "input",
+              "stages": [
+                "sample"
+              ]
+            },
+            {
+              "data_type": "int64_t",
+              "name": "stamp",
+              "role": "input",
+              "stages": [
+                "sample"
+              ]
+            },
+            {
+              "data_type": "double",
+              "name": "alpha",
+              "role": "member",
+              "value": 0.7
+            },
+            {
+              "data_type": "double",
+              "name": "beta",
+              "role": "member",
+              "value": 0.3
+            },
+            {
+              "data_type": "double",
+              "name": "out",
+              "role": "output"
+            }
+          ],
+          "id": 5,
+          "name": "tracker",
+          "pos": [
+            0.0,
+            360.0
+          ],
+          "stage": "control",
+          "type": "alpha_beta<double>"
+        },
+        {
+          "attrs": [
+            {
+              "data_type": "double",
+              "name": "in",
+              "role": "input"
+            },
+            {
+              "data_type": "double",
+              "name": "value",
+              "role": "external_output",
+              "value": "probe_zoh"
+            }
+          ],
+          "id": 6,
+          "name": "probe_zoh",
+          "pos": [
+            350.0,
+            -120.0
+          ],
+          "stage": "control",
+          "type": "external_output<double>"
+        },
+        {
+          "attrs": [
+            {
+              "data_type": "double",
+              "name": "in",
+              "role": "input"
+            },
+            {
+              "data_type": "double",
+              "name": "value",
+              "role": "external_output",
+              "value": "probe_foh_stamp"
+            }
+          ],
+          "id": 7,
+          "name": "probe_foh_stamp",
+          "pos": [
+            350.0,
+            0.0
+          ],
+          "stage": "control",
+          "type": "external_output<double>"
+        },
+        {
+          "attrs": [
+            {
+              "data_type": "double",
+              "name": "in",
+              "role": "input"
+            },
+            {
+              "data_type": "double",
+              "name": "value",
+              "role": "external_output",
+              "value": "probe_foh_reception"
+            }
+          ],
+          "id": 8,
+          "name": "probe_foh_reception",
+          "pos": [
+            350.0,
+            180.0
+          ],
+          "stage": "control",
+          "type": "external_output<double>"
+        },
+        {
+          "attrs": [
+            {
+              "data_type": "double",
+              "name": "in",
+              "role": "input"
+            },
+            {
+              "data_type": "double",
+              "name": "value",
+              "role": "external_output",
+              "value": "probe_tracker"
+            }
+          ],
+          "id": 9,
+          "name": "probe_tracker",
+          "pos": [
+            350.0,
+            360.0
+          ],
+          "stage": "control",
+          "type": "external_output<double>"
+        }
+      ],
+      "profiles": [
+        {
+          "name": "default",
+          "per_node": [
+            {
+              "mode": "enable",
+              "node": 1
+            },
+            {
+              "mode": "enable",
+              "node": 2
+            },
+            {
+              "mode": "enable",
+              "node": 3
+            },
+            {
+              "mode": "enable",
+              "node": 4
+            },
+            {
+              "mode": "enable",
+              "node": 5
+            },
+            {
+              "mode": "enable",
+              "node": 6
+            },
+            {
+              "mode": "enable",
+              "node": 7
+            },
+            {
+              "mode": "enable",
+              "node": 8
+            },
+            {
+              "mode": "enable",
+              "node": 9
+            }
+          ]
+        }
+      ],
+      "stages": [
+        {
+          "color": "#E0A030FF",
+          "name": "sample"
+        },
+        {
+          "color": "#4E69C6FF",
+          "name": "control"
+        }
+      ]
+    }
+  ],
+  "version": 3
+}

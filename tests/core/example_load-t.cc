@@ -45,6 +45,18 @@ std::string dual_example_path()
            "/examples/motor_control_dual_jacobian/motor_control_dual_jacobian.piper";
 }
 
+std::string multi_rate_demo_path()
+{
+    return std::string(PIPER_SOURCE_DIR) +
+           "/examples/multi_rate_demo/multi_rate_demo.piper";
+}
+
+std::string multi_rate_studio_path()
+{
+    return std::string(PIPER_SOURCE_DIR) +
+           "/examples/multi_rate_demo/multi_rate_studio.piper";
+}
+
 std::string signals_path()
 {
     return std::string(PIPER_SOURCE_DIR) + "/examples/signals/signals.piper";
@@ -112,6 +124,38 @@ TEST(Example, MotorControlDualJacobianLoadsCleanly)
     EXPECT_EQ(loaded.graph.links().size(),         6u);
     EXPECT_EQ(loaded.graph.stages().size(),        3u);
     EXPECT_EQ(loaded.graph.profiles().size(), 1u);
+}
+
+TEST(Example, MultiRateDemoLoadsCleanly)
+{
+    NodeRegistry reg;
+    register_builtin_nodes(reg);
+
+    std::string text = read_file(multi_rate_demo_path());
+    ASSERT_FALSE(text.empty()) << "missing " << multi_rate_demo_path();
+
+    auto loaded = v2::deserialize(text, reg);
+    EXPECT_TRUE(loaded.diagnostics.empty());
+    EXPECT_EQ(loaded.graph.nodes().size(),         9u);
+    EXPECT_EQ(loaded.graph.links().size(),         9u);
+    EXPECT_EQ(loaded.graph.stages().size(),        2u);
+    EXPECT_EQ(loaded.graph.profiles().size(), 1u);
+}
+
+TEST(Example, MultiRateStudioLoadsCleanly)
+{
+    NodeRegistry reg;
+    register_builtin_nodes(reg);
+
+    std::string text = read_file(multi_rate_studio_path());
+    ASSERT_FALSE(text.empty()) << "missing " << multi_rate_studio_path();
+
+    auto loaded = v2::deserialize(text, reg);
+    EXPECT_TRUE(loaded.diagnostics.empty());
+    EXPECT_EQ(loaded.graph.nodes().size(),         24u);
+    EXPECT_EQ(loaded.graph.links().size(),         30u);
+    EXPECT_EQ(loaded.graph.stages().size(),        2u);
+    EXPECT_EQ(loaded.graph.profiles().size(), 3u);
 }
 
 TEST(Example, SignalsLoadsCleanly)

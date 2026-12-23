@@ -191,6 +191,29 @@ namespace piper
     }
 
     template<typename T>
+    NodeType make_alpha_beta()
+    {
+        NodeType nt;
+        nt.type     = typed_node_name<T>("alpha_beta");
+        nt.category = "filter";
+        nt.help     = std::string("Alpha-beta tracker (") + data_type_string<T>() + "). "
+                      "Corrects on the stages where `in` is active, outputs the prediction "
+                      "at the engine's time on the stages where `out` is active: stage `in` "
+                      "on the stage that carries new samples to resample them. `stamp` is the "
+                      "measurement time in nanoseconds on the engine's clock; unwired, the tick "
+                      "time is used. "
+                      "alpha = beta = 1 is a first-order hold.";
+        nt.attributes = {
+            { "in",    data_type_string<T>(), AttributeSpec::Role::Input,  ""       },
+            { "stamp", "int64_t",             AttributeSpec::Role::Input,  "", true },
+            { "alpha", "double",              AttributeSpec::Role::Member, "1.0"    },
+            { "beta",  "double",              AttributeSpec::Role::Member, "1.0"    },
+            { "out",   data_type_string<T>(), AttributeSpec::Role::Output, ""       },
+        };
+        return nt;
+    }
+
+    template<typename T>
     NodeType make_probe()
     {
         NodeType nt;
@@ -465,6 +488,7 @@ namespace piper
             reg.add("math",    make_cyclic_error<T>());
             reg.add("math",    make_quantize<T>());
             reg.add("math",    make_low_pass<T>());
+            reg.add("math",    make_alpha_beta<T>());
             reg.add("control", make_pid<T>());
         }
 
