@@ -475,52 +475,12 @@ namespace piper::engine
         // alone would drag e.g. a write-staged back-link between two
         // read+write nodes into the read stage and report a false cycle
         // (see tests/engine/cross_stage_link-t.cc).
-        std::map<piper::NodeId, std::map<std::string, std::vector<uint16_t>>> pin_stages;
-        for (auto const& node : graph.nodes())
+        auto pin_active = [this](piper::PinRef const& pin, uint64_t stage_id)
         {
-            auto const home = stage_index_of(node.stage);
-            for (auto const& attr : node.attrs)
-            {
-                if (not piper::is_pin(attr.role))
-                {
-                    continue;
-                }
-                std::vector<uint16_t> active_on;
-                if (attr.stages.empty())
-                {
-                    if (home < stage_data_.size())
-                    {
-                        active_on.push_back(static_cast<uint16_t>(home));
-                    }
-                }
-                else
-                {
-                    for (auto const& sname : attr.stages)
-                    {
-                        auto const idx = stage_index_of(sname);
-                        if (idx < stage_data_.size())
-                        {
-                            active_on.push_back(static_cast<uint16_t>(idx));
-                        }
-                    }
-                }
-                std::sort(active_on.begin(), active_on.end());
-                pin_stages[node.id][attr.name] = std::move(active_on);
-            }
-        }
-        auto pin_active = [&pin_stages](piper::NodeId id, std::string const& attr, uint16_t s)
-        {
-            auto nit = pin_stages.find(id);
-            if (nit == pin_stages.end())
-            {
-                return false;
-            }
-            auto ait = nit->second.find(attr);
-            if (ait == nit->second.end())
-            {
-                return false;
-            }
-            return std::binary_search(ait->second.begin(), ait->second.end(), s);
+            auto const& pin_stages = blocks_.at(pin.node).pin_stages;
+            auto const it = pin_stages.find(pin.attr);
+            return it != pin_stages.end()
+                and std::find(it->second.begin(), it->second.end(), stage_id) != it->second.end();
         };
 
         // Use ordered containers so the resulting tick order is
@@ -550,8 +510,8 @@ namespace piper::engine
                 {
                     continue;
                 }
-                if (not pin_active(link.from.node, link.from.attr, s)
-                    or not pin_active(link.to.node, link.to.attr, s))
+                if (not pin_active(link.from, stage_data_[s].id)
+                    or not pin_active(link.to, stage_data_[s].id))
                 {
                     continue;
                 }
