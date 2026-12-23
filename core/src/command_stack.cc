@@ -5,10 +5,19 @@
 
 namespace piper
 {
+    void CommandStack::count(Command const& cmd)
+    {
+        ++revision_;
+        if (cmd.affects_execution())
+        {
+            ++execution_revision_;
+        }
+    }
+
     void CommandStack::push(std::unique_ptr<Command> cmd, Graph& g)
     {
         cmd->apply(g);
-        ++revision_;
+        count(*cmd);
         if (group_depth_ > 0)
         {
             // Try to coalesce drag/keystroke runs into one composite.
@@ -35,8 +44,8 @@ namespace piper
         auto cmd = std::move(undo_.back());
         undo_.pop_back();
         cmd->revert(g);
+        count(*cmd);
         redo_.push_back(std::move(cmd));
-        ++revision_;
     }
 
     void CommandStack::redo(Graph& g)
@@ -48,9 +57,9 @@ namespace piper
         auto cmd = std::move(redo_.back());
         redo_.pop_back();
         cmd->apply(g);
+        count(*cmd);
         undo_.push_back(std::move(cmd));
         trim_undo();
-        ++revision_;
     }
 
     void CommandStack::open_group()
@@ -85,6 +94,8 @@ namespace piper
         redo_.clear();
         group_.clear();
         group_depth_ = 0;
+        ++revision_;
+        ++execution_revision_;
     }
 
     void CommandStack::trim_undo()

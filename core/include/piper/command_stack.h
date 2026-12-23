@@ -31,11 +31,12 @@ namespace piper
         std::size_t undo_size() const { return undo_.size(); }
         std::size_t redo_size() const { return redo_.size(); }
 
-        // Monotonic counter, +1 on every push / undo / redo. Lets
-        // observers (live-engine rebuild, autosave debounce, ...)
-        // tell whether the graph state has changed since they last
+        // Monotonic counter, +1 on every push / undo / redo / clear. Lets
+        // observers tell whether the graph state has changed since they last
         // looked, without comparing graph contents.
         std::size_t revision() const { return revision_; }
+        // Same, counting only the edits a built engine depends on.
+        std::size_t execution_revision() const { return execution_revision_; }
 
         // Cap the undo stack length. When undo.size() exceeds the cap,
         // entries are dropped from the front. 0 = unbounded (default).
@@ -58,6 +59,7 @@ namespace piper
 
     private:
         void trim_undo();
+        void count(Command const& cmd);
 
         std::vector<std::unique_ptr<Command>> undo_;
         std::vector<std::unique_ptr<Command>> redo_;
@@ -66,6 +68,7 @@ namespace piper
         int         group_depth_{0};
         std::size_t max_undo_{0};
         std::size_t revision_{0};
+        std::size_t execution_revision_{0};
     };
 
     // RAII helper: open a group on construction, close on destruction.

@@ -945,4 +945,18 @@ namespace piper
         }
         return nullptr;
     }
+
+    bool is_scheduled(Graph const& graph, Node const& node)
+    {
+        auto const declared = [&](std::string const& name)
+        {
+            auto const& stages = graph.stages();
+            return std::any_of(stages.begin(), stages.end(), [&](Stage const& s) { return s.name == name; });
+        };
+        return declared(node.stage)
+            or std::any_of(node.attrs.begin(), node.attrs.end(), [&](Attribute const& a)
+               {
+                   return is_pin(a.role) and std::any_of(a.stages.begin(), a.stages.end(), declared);
+               });
+    }
 }

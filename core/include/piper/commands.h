@@ -63,6 +63,7 @@ namespace piper
 
         void apply(Graph& g)         override;
         void revert(Graph& g)        override;
+        bool affects_execution() const override { return false; }
         bool try_merge(Command const& next) override;
         void const* merge_tag() const override;
 
@@ -80,6 +81,7 @@ namespace piper
 
         void apply(Graph& g)  override;
         void revert(Graph& g) override;
+        bool affects_execution() const override { return false; }
 
     private:
         NodeId                     id_;
@@ -95,6 +97,7 @@ namespace piper
 
         void apply(Graph& g)  override;
         void revert(Graph& g) override;
+        bool affects_execution() const override { return false; }
 
     private:
         NodeId                     id_;
@@ -199,6 +202,7 @@ namespace piper
 
         void apply(Graph& g)  override;
         void revert(Graph& g) override;
+        bool affects_execution() const override { return false; }
 
     private:
         NodeId              id_;
@@ -215,6 +219,7 @@ namespace piper
 
         void apply(Graph& g)  override;
         void revert(Graph& g) override;
+        bool affects_execution() const override;
 
         std::size_t size() const { return children_.size(); }
 
@@ -274,6 +279,7 @@ namespace piper
 
         void apply(Graph& g)  override;
         void revert(Graph& g) override;
+        bool affects_execution() const override { return false; }
 
     private:
         std::string         name_;
@@ -290,6 +296,7 @@ namespace piper
 
         void apply(Graph& g)  override;
         void revert(Graph& g) override;
+        bool affects_execution() const override { return false; }
 
         AnnotationId annotation_id() const { return snapshot_.id; }
 
@@ -305,6 +312,7 @@ namespace piper
 
         void apply(Graph& g)  override;
         void revert(Graph& g) override;
+        bool affects_execution() const override { return false; }
 
     private:
         AnnotationId             id_;
@@ -320,6 +328,7 @@ namespace piper
 
         void apply(Graph& g)  override;
         void revert(Graph& g) override;
+        bool affects_execution() const override { return false; }
 
     private:
         AnnotationId               id_;
@@ -335,6 +344,7 @@ namespace piper
 
         void apply(Graph& g)         override;
         void revert(Graph& g)        override;
+        bool affects_execution() const override { return false; }
         bool try_merge(Command const& next) override;
         void const* merge_tag() const override;
 
@@ -352,6 +362,7 @@ namespace piper
 
         void apply(Graph& g)         override;
         void revert(Graph& g)        override;
+        bool affects_execution() const override { return false; }
         bool try_merge(Command const& next) override;
         void const* merge_tag() const override;
 
@@ -369,6 +380,7 @@ namespace piper
 
         void apply(Graph& g)         override;
         void revert(Graph& g)        override;
+        bool affects_execution() const override { return false; }
         bool try_merge(Command const& next) override;
         void const* merge_tag() const override;
 
@@ -439,6 +451,7 @@ namespace piper
 
         void apply(Graph& g)  override;
         void revert(Graph& g) override;
+        bool affects_execution() const override { return false; }
 
     private:
         LabelId              id_;
@@ -456,6 +469,7 @@ namespace piper
 
         void apply(Graph& g)         override;
         void revert(Graph& g)        override;
+        bool affects_execution() const override { return false; }
         bool try_merge(Command const& next) override;
         void const* merge_tag() const override;
 

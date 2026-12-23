@@ -9,16 +9,15 @@
 
 namespace piper::studio
 {
-    // Stage CRUD + current-stage selector. Stage mutations flow
-    // through the host's CommandStack so they undo with the rest.
-    // The selected stage drives pin/link dimming through
-    // PiperCanvasGraph::set_current_stage.
+    // Stage CRUD. Stage mutations flow through the host's CommandStack
+    // so they undo with the rest.
     class StagesPanel
     {
     public:
         // Returns true when the graph's stage list mutated this frame
         // (host should rebuild the canvas adapter to reflect dim
-        // updates that depend on stage membership).
+        // updates that depend on stage membership). Clears `current_stage`
+        // when that stage is removed.
         bool draw(piper::Graph&        graph,
                   piper::CommandStack& stack,
                   std::string&         current_stage);

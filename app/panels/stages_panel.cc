@@ -19,33 +19,6 @@ namespace piper::studio
         ImGui::TextUnformatted("Stages");
         ImGui::Separator();
 
-        // Current-stage combo. "(all)" disables dimming.
-        char const* preview = "(all)";
-        if (not current_stage.empty())
-        {
-            preview = current_stage.c_str();
-        }
-        if (ImGui::BeginCombo("display", preview))
-        {
-            bool const any_selected = current_stage.empty();
-            if (ImGui::Selectable("(all)", any_selected) and not any_selected)
-            {
-                current_stage.clear();
-                dirty = true;
-            }
-            for (auto const& s : graph.stages())
-            {
-                bool const is_selected = (s.name == current_stage);
-                if (ImGui::Selectable(s.name.c_str(), is_selected) and not is_selected)
-                {
-                    current_stage = s.name;
-                    dirty = true;
-                }
-            }
-            ImGui::EndCombo();
-        }
-
-        ImGui::Separator();
         ImGui::TextUnformatted("All stages (top -> bottom = engine order)");
 
         // Collect requests and apply after the loop -- swapping or

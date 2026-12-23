@@ -69,6 +69,11 @@ namespace
             case piper::Diagnostic::Kind::LabelClusterRepaired:  { return "label-cluster-repaired"; }
             case piper::Diagnostic::Kind::DefaultProfileRepaired: { return "default-profile-repaired"; }
             case piper::Diagnostic::Kind::UnknownStageReference: { return "unknown-stage-reference"; }
+            case piper::Diagnostic::Kind::NodeWithoutStage:      { return "node-without-stage"; }
+            case piper::Diagnostic::Kind::DisconnectedNode:      { return "disconnected-node"; }
+            case piper::Diagnostic::Kind::UnnamedExternal:       { return "unnamed-external"; }
+            case piper::Diagnostic::Kind::DuplicateExternalName: { return "duplicate-external-name"; }
+            case piper::Diagnostic::Kind::UnwiredInput:          { return "unwired-input"; }
         }
         return "unknown";
     }

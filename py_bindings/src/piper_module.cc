@@ -54,14 +54,24 @@ NB_MODULE(piper, m)
         .value("UnknownStageReference",  Diagnostic::Kind::UnknownStageReference)
         .value("UnknownMode",            Diagnostic::Kind::UnknownMode)
         .value("MissingMode",            Diagnostic::Kind::MissingMode)
-        .value("DefaultProfileRepaired", Diagnostic::Kind::DefaultProfileRepaired);
+        .value("DefaultProfileRepaired", Diagnostic::Kind::DefaultProfileRepaired)
+        .value("NodeWithoutStage",       Diagnostic::Kind::NodeWithoutStage)
+        .value("DisconnectedNode",       Diagnostic::Kind::DisconnectedNode)
+        .value("UnnamedExternal",        Diagnostic::Kind::UnnamedExternal)
+        .value("DuplicateExternalName",  Diagnostic::Kind::DuplicateExternalName)
+        .value("UnwiredInput",           Diagnostic::Kind::UnwiredInput);
+    nb::enum_<Diagnostic::Severity>(diag_class, "Severity")
+        .value("Error",   Diagnostic::Severity::Error)
+        .value("Warning", Diagnostic::Severity::Warning)
+        .value("Info",    Diagnostic::Severity::Info);
     diag_class
         .def(nb::init<>())
         .def_rw("kind",      &Diagnostic::kind)
         .def_rw("message",   &Diagnostic::message)
         .def_rw("node_id",   &Diagnostic::node_id)
         .def_rw("attr_name", &Diagnostic::attr_name)
-        .def_rw("link_id",   &Diagnostic::link_id);
+        .def_rw("link_id",   &Diagnostic::link_id)
+        .def("severity",     &Diagnostic::severity);
 
     // ---- Point ----
     nb::class_<Point>(m, "Point")

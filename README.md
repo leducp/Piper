@@ -87,8 +87,8 @@ Per-subdir READMEs:
 - [`core/README.md`](core/README.md) -- domain types, file-format
   pointer, how to register a new node type, how to drive it
   programmatically.
-- [`app/README.md`](app/README.md) -- running the editor, layout,
-  mouse + keyboard reference, theme, architecture sketch.
+- [`app/README.md`](app/README.md) -- running the editor, live run,
+  theme, architecture sketch.
 - [`migrate/README.md`](migrate/README.md) -- `piper-migrate` CLI:
   options, exit codes, what does and doesn't translate.
 - [`py_bindings/README.md`](py_bindings/README.md) -- Python module:

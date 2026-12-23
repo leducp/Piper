@@ -291,6 +291,16 @@ Diagnostic kinds:
 | `UnknownMode`              | `piper::check_profile_modes()` reports a profile entry whose mode is outside the node's available modes. |
 | `MissingMode`              | Not emitted by the loader: `piper::check_profile_modes()` reports a node without an entry in a profile. |
 
+The editor adds its own lints with the kinds `NodeWithoutStage`,
+`DisconnectedNode`, `UnnamedExternal`, `DuplicateExternalName` and
+`UnwiredInput`; the loader never emits them.
+
+`Diagnostic::severity()` derives a severity from the kind: `Info` for
+`AttributeAdded`, `LabelClusterRepaired` and `DefaultProfileRepaired`;
+`Warning` for `AttributeMissing`, `AttributeDrift`,
+`OrphanProfileReference`, `NodeWithoutStage`, `DisconnectedNode` and
+`UnnamedExternal`; `Error` for every other kind.
+
 Each diagnostic carries a human-readable `message` plus optional
 locator fields (`node_id`, `attr_name`, `link_id`) that the editor
 uses to focus the offending element on click.

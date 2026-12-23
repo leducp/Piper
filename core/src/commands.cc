@@ -393,6 +393,12 @@ namespace piper
 
     // ---- Stage CRUD ----
 
+    bool CompositeCommand::affects_execution() const
+    {
+        return std::any_of(children_.begin(), children_.end(),
+                           [](auto const& child) { return child->affects_execution(); });
+    }
+
     void AddStageCommand::apply(Graph& g)
     {
         g.add_stage(stage_);
