@@ -53,6 +53,7 @@
         "body_default":       "#1C2024FF",
         "rounding":            5.0,
         "body_alpha_disabled": 0.35,
+        "body_alpha_idle":     0.5,
         "pin_alpha_inactive":  0.25
     },
     "link": {

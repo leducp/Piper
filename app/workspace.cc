@@ -3,12 +3,14 @@
 #include <chrono>
 #include <cstdio>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include <imgui.h>
 
+#include "piper/app/canvas_overlay.h"
 #include "piper/app/main_window.h"
 #include "piper/app/minimap.h"
 #include "piper/app/ui.h"
@@ -43,15 +45,7 @@ namespace piper::studio
     // "1 error", "3 warnings", "2 info".
     std::string severity_count(Diagnostic::Severity severity, std::size_t count)
     {
-        std::string word = "info";
-        if (severity == Diagnostic::Severity::Error)
-        {
-            word = "error";
-        }
-        else if (severity == Diagnostic::Severity::Warning)
-        {
-            word = "warning";
-        }
+        std::string word = severity_name(severity);
         if (count != 1 and severity != Diagnostic::Severity::Info)
         {
             word += "s";
@@ -64,32 +58,6 @@ namespace piper::studio
         Diagnostic::Severity::Warning,
         Diagnostic::Severity::Info,
     };
-
-    // Lints first, then load diagnostics.
-    std::vector<Diagnostic const*> document_problems(Document const& doc)
-    {
-        std::vector<Diagnostic const*> all;
-        all.reserve(doc.lint_diagnostics.size() + doc.diagnostics.size());
-        for (auto const& d : doc.lint_diagnostics)
-        {
-            all.push_back(&d);
-        }
-        for (auto const& d : doc.diagnostics)
-        {
-            all.push_back(&d);
-        }
-        return all;
-    }
-
-    std::array<std::size_t, 3> count_by_severity(std::vector<Diagnostic const*> const& problems)
-    {
-        std::array<std::size_t, 3> counts{};
-        for (Diagnostic const* d : problems)
-        {
-            ++counts[severity_index(d->severity())];
-        }
-        return counts;
-    }
 
     // One segment of a toggle group: optional coloured dot, label, then a
     // muted hint (e.g. the shortcut or a count).
@@ -224,8 +192,7 @@ namespace piper::studio
 
     std::string MainWindow::run_blocker(Document const& doc) const
     {
-        std::size_t const errors =
-            count_by_severity(document_problems(doc))[severity_index(Diagnostic::Severity::Error)];
+        std::size_t const errors = doc.problems.of(Diagnostic::Severity::Error).size();
         if (errors > 0)
         {
             return "Fix " + severity_count(Diagnostic::Severity::Error, errors) + " first (Check, F3)";
@@ -522,6 +489,20 @@ namespace piper::studio
         }
         doc.editor.draw(ImGui::GetContentRegionAvail());
         process_editor_events(doc);
+        refresh_problems(doc);
+
+        OverlayOptions overlay;
+        overlay.problems = workspace_ != Workspace::Check;
+        overlay.callouts = workspace_ == Workspace::Edit;
+        if (workspace_ == Workspace::Edit)
+        {
+            overlay.highlight_profile = profiles_panel_.hovered_profile();
+        }
+        OverlayResult const shown = draw_canvas_overlay(doc, registry_, overlay);
+        if (not shown.fixed.empty())
+        {
+            log(Diagnostic::Severity::Info, "Fixed: " + shown.fixed);
+        }
         if (minimap_visible_)
         {
             draw_minimap(doc, canvas_layout_, dpi_scale_);
@@ -566,7 +547,7 @@ namespace piper::studio
 
         bool const has_help = hnt != nullptr and not hnt->help.empty();
         bool const has_note = hn != nullptr and not hn->note.empty();
-        if (has_help or has_note)
+        if ((has_help or has_note) and not shown.hovered)
         {
             ImGui::BeginTooltip();
             ImGui::PushTextWrapPos(360.0f);
@@ -609,7 +590,8 @@ namespace piper::studio
     void MainWindow::draw_profiles(Document& doc)
     {
         std::string const previous_profile = doc.active_profile;
-        if (profiles_panel_.draw(doc.graph, registry_, doc.command_stack, doc.active_profile))
+        if (profiles_panel_.draw(doc.graph, registry_, doc.command_stack, doc.active_profile,
+                                 doc.profile_rows))
         {
             doc.dirty = true;
             doc.lint_dirty = true;
@@ -646,7 +628,7 @@ namespace piper::studio
 
     void MainWindow::draw_check_side(Document& doc)
     {
-        std::string const problem_count = std::to_string(document_problems(doc).size());
+        std::string const problem_count = std::to_string(doc.problems.all().size());
         std::string const log_count     = std::to_string(log_.entries().size());
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
                             ImVec2{ ui::scaled(2.0f), ImGui::GetStyle().ItemSpacing.y });
@@ -681,9 +663,6 @@ namespace piper::studio
 
     void MainWindow::draw_problems(Document& doc)
     {
-        std::vector<Diagnostic const*> const problems = document_problems(doc);
-        std::array<std::size_t, 3> const counts = count_by_severity(problems);
-
         ImGui::AlignTextToFramePadding();
         ui::muted("Show");
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
@@ -691,10 +670,11 @@ namespace piper::studio
         for (Diagnostic::Severity severity : all_severities)
         {
             std::size_t const i = severity_index(severity);
+            std::size_t const count = doc.problems.of(severity).size();
             ImGui::SameLine();
-            std::string const label = severity_count(severity, counts[i]);
+            std::string const label = severity_count(severity, count);
             std::string reason;
-            if (counts[i] == 0)
+            if (count == 0)
             {
                 reason = "Nothing to show or hide: " + label;
             }
@@ -715,43 +695,33 @@ namespace piper::studio
         int row = 0;
         for (Diagnostic::Severity severity : all_severities)
         {
-            std::size_t const i = severity_index(severity);
-            if (not problems_shown_[i] or counts[i] == 0)
+            std::span<Diagnostic const> const problems = doc.problems.of(severity);
+            if (not problems_shown_[severity_index(severity)] or problems.empty())
             {
                 continue;
             }
             any_shown = true;
-            ui::Tone const tone = ui::severity_tone(severity);
-            ImU32 const color = ui::tone_colour(tone);
             ImGui::Spacing();
-            ui::pill(severity_count(severity, counts[i]).c_str(), tone);
+            ui::pill(severity_count(severity, problems.size()).c_str(), ui::severity_tone(severity));
 
-            for (Diagnostic const* d : problems)
+            for (Diagnostic const& d : problems)
             {
-                if (d->severity() != severity)
-                {
-                    continue;
-                }
-                Node const* node = nullptr;
-                if (d->node_id != invalid_node_id)
-                {
-                    node = doc.graph.find_node(d->node_id);
-                }
+                Node const* node = doc.graph.find_node(d.node_id);
                 std::string where;
                 if (node != nullptr)
                 {
                     where = node->name;
-                    if (not d->attr_name.empty())
+                    if (not d.attr_name.empty())
                     {
-                        where += "." + d->attr_name;
+                        where += "." + d.attr_name;
                     }
                 }
-                std::string const key = d->message + '\n' + std::to_string(d->node_id);
+                std::string const key = d.message + '\n' + std::to_string(d.node_id);
                 bool const selected = problem_selected_ == key;
 
                 float const indent = line + style.ItemSpacing.x;
                 float const wrap_w = std::max(ImGui::GetContentRegionAvail().x - indent, 40.0f);
-                float height = ImGui::CalcTextSize(d->message.c_str(), nullptr, false, wrap_w).y;
+                float height = ImGui::CalcTextSize(d.message.c_str(), nullptr, false, wrap_w).y;
                 if (not where.empty())
                 {
                     height += style.ItemSpacing.y + line;
@@ -773,30 +743,13 @@ namespace piper::studio
                     ImGui::SetItemTooltip("Select and centre %s", node->name.c_str());
                 }
 
-                ImDrawList* dl = ImGui::GetWindowDrawList();
                 float const glyph = line * 0.9f;
-                ImVec2 const c{ p.x + glyph * 0.5f, p.y + line * 0.5f };
-                char const* mark = "!";
-                if (severity == Diagnostic::Severity::Warning)
-                {
-                    dl->AddRectFilled(ImVec2{ c.x - glyph * 0.5f, c.y - glyph * 0.5f },
-                                      ImVec2{ c.x + glyph * 0.5f, c.y + glyph * 0.5f }, color, 2.0f);
-                }
-                else
-                {
-                    dl->AddCircleFilled(c, glyph * 0.5f, color);
-                }
-                if (severity == Diagnostic::Severity::Info)
-                {
-                    mark = "i";
-                }
-                ImVec2 const mark_size = ImGui::CalcTextSize(mark);
-                dl->AddText(ImVec2{ c.x - mark_size.x * 0.5f, c.y - mark_size.y * 0.5f },
-                            ui::palette().view, mark);
+                ui::severity_glyph(ImGui::GetWindowDrawList(), ImVec2{ p.x + glyph * 0.5f, p.y + line * 0.5f }, glyph,
+                                   severity);
 
                 ImGui::SetCursorScreenPos(ImVec2{ p.x + indent, p.y });
                 ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap_w);
-                ImGui::TextUnformatted(d->message.c_str());
+                ImGui::TextUnformatted(d.message.c_str());
                 ImGui::PopTextWrapPos();
                 if (not where.empty())
                 {
@@ -808,7 +761,7 @@ namespace piper::studio
         }
 
         ImGui::Spacing();
-        if (problems.empty())
+        if (doc.problems.all().empty())
         {
             ui::muted("No problems.");
         }
@@ -922,15 +875,11 @@ namespace piper::studio
 
         if (workspace_ != Workspace::Check)
         {
-            std::vector<Diagnostic const*> const problems = document_problems(doc);
-            std::array<std::size_t, 3> const counts = count_by_severity(problems);
+            std::span<Diagnostic const> const problems = doc.problems.all();
             ui::Tone tone = ui::Tone::ok;
-            for (auto it = all_severities.rbegin(); it != all_severities.rend(); ++it)
+            if (not problems.empty())
             {
-                if (counts[severity_index(*it)] > 0)
-                {
-                    tone = ui::severity_tone(*it);
-                }
+                tone = ui::severity_tone(problems.front().severity());
             }
             std::string label = std::to_string(problems.size()) + " problems##status_problems";
             if (problems.size() == 1)
@@ -943,10 +892,12 @@ namespace piper::studio
                 set_workspace(Workspace::Check);
                 check_tab_ = CheckTab::Problems;
             }
-            ImGui::SetItemTooltip("%s - %s - %s - open Check (F3)",
-                                  severity_count(Diagnostic::Severity::Error,   counts[0]).c_str(),
-                                  severity_count(Diagnostic::Severity::Warning, counts[1]).c_str(),
-                                  severity_count(Diagnostic::Severity::Info,    counts[2]).c_str());
+            std::string tip;
+            for (Diagnostic::Severity severity : all_severities)
+            {
+                tip += severity_count(severity, doc.problems.of(severity).size()) + " - ";
+            }
+            ImGui::SetItemTooltip("%sopen Check (F3)", tip.c_str());
         }
 
         ImGui::SameLine(0.0f, gap);

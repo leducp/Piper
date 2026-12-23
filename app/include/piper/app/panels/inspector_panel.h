@@ -7,6 +7,7 @@
 #include "piper/command_stack.h"
 #include "piper/graph.h"
 #include "piper/node.h"
+#include "piper/profile.h"
 #include "piper/registry.h"
 
 namespace piper::studio
@@ -28,7 +29,14 @@ namespace piper::studio
                         piper::Node const&     node,
                         piper::NodeType const* type);
 
-        // Default value, then one row per mode overload.
+        // Mode picker for the active profile, then members x modes values.
+        bool draw_profile_mode(piper::Graph&              graph,
+                               piper::NodeRegistry const& registry,
+                               piper::CommandStack&       stack,
+                               piper::Node const&         node,
+                               piper::Profile const&      profile);
+
+        // Default value; per-mode values live in the profile mode table.
         bool draw_member(piper::Graph&           graph,
                          piper::CommandStack&    stack,
                          piper::Node const&      node,

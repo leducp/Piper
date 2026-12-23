@@ -239,6 +239,15 @@ namespace piper::studio::ui
         }
     }
 
+    void tooltip(std::string const& text)
+    {
+        ImGui::BeginTooltip();
+        ImGui::PushTextWrapPos(scaled(360.0f));
+        ImGui::TextUnformatted(text.c_str());
+        ImGui::PopTextWrapPos();
+        ImGui::EndTooltip();
+    }
+
     bool button(char const* label, Look look, std::string_view reason, std::string_view tooltip, ImVec2 size)
     {
         int const pushed = push_look(look);
@@ -303,7 +312,6 @@ namespace piper::studio::ui
 
     bool pill(char const* text, Tone tone, bool clickable)
     {
-        ToneColours const& colours = tone_colours(tone);
         ImVec2 const padding{ scaled(9.0f), scaled(1.0f) };
         ImVec2 const label = ImGui::CalcTextSize(text, nullptr, true);
         ImVec2 const size{ label.x + 2.0f * padding.x, label.y + 2.0f * padding.y };
@@ -317,12 +325,47 @@ namespace piper::studio::ui
         {
             ImGui::Dummy(size);
         }
-        ImDrawList* drawing = ImGui::GetWindowDrawList();
-        ImVec2 const end{ at.x + size.x, at.y + size.y };
-        drawing->AddRectFilled(at, end, colours.fill, size.y / 2.0f);
-        drawing->AddRect(at, end, colours.border, size.y / 2.0f);
-        drawing->AddText(ImVec2{ at.x + padding.x, at.y + padding.y }, colours.text, text, std::strstr(text, "##"));
+        tone_box(ImGui::GetWindowDrawList(), at, ImVec2{ at.x + size.x, at.y + size.y }, text, tone);
         return clicked;
+    }
+
+    void tone_box(ImDrawList* drawing, ImVec2 min, ImVec2 max, char const* text, Tone tone, float font_size)
+    {
+        if (font_size == 0.0f)
+        {
+            font_size = ImGui::GetFontSize();
+        }
+        ToneColours const& colours = tone_colours(tone);
+        char const* const end      = std::strstr(text, "##");
+        ImVec2 const label         = ImGui::GetFont()->CalcTextSizeA(font_size, FLT_MAX, 0.0f, text, end);
+        float const rounding       = (max.y - min.y) / 2.0f;
+        drawing->AddRectFilled(min, max, colours.fill, rounding);
+        drawing->AddRect(min, max, colours.border, rounding);
+        drawing->AddText(ImGui::GetFont(), font_size,
+                         ImVec2{ (min.x + max.x - label.x) / 2.0f, (min.y + max.y - label.y) / 2.0f },
+                         colours.text, text, end);
+    }
+
+    void severity_glyph(ImDrawList* drawing, ImVec2 centre, float size, Diagnostic::Severity severity)
+    {
+        ImU32 const colour = tone_colour(severity_tone(severity));
+        float const r      = size / 2.0f;
+        if (severity == Diagnostic::Severity::Warning)
+        {
+            drawing->AddRectFilled(ImVec2{ centre.x - r, centre.y - r }, ImVec2{ centre.x + r, centre.y + r }, colour,
+                                   scaled(2.0f));
+        }
+        else
+        {
+            drawing->AddCircleFilled(centre, r, colour);
+        }
+        char const* mark = "!";
+        if (severity == Diagnostic::Severity::Info)
+        {
+            mark = "i";
+        }
+        ImVec2 const mark_size = ImGui::CalcTextSize(mark);
+        drawing->AddText(ImVec2{ centre.x - mark_size.x / 2.0f, centre.y - mark_size.y / 2.0f }, palette_.view, mark);
     }
 
     void tag(ImDrawList* drawing, ImVec2 centre, char const* text, ImU32 fill)

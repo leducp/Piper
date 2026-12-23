@@ -9,6 +9,7 @@
 #include "piper/attribute.h"
 #include "piper/node.h"
 #include "piper/node_type.h"
+#include "piper/observed.h"
 
 namespace piper::studio
 {
@@ -294,21 +295,21 @@ namespace piper::studio
         piper::Profile const* active_profile = nullptr;
         if (not active_profile_.empty())
         {
-            for (auto const& mp : graph_.profiles())
-            {
-                if (mp.name == active_profile_)
-                {
-                    active_profile = &mp;
-                    break;
-                }
-            }
+            active_profile = find_profile(graph_, active_profile_);
         }
+        observed_ = observed_nodes(graph_, registry_, active_profile);
+        disabled_.clear();
+        unscheduled_.clear();
 
         // Pin spans below alias inputs_/outputs_ inner vectors; do
         // not push more pins after this point.
         for (std::size_t i = 0; i < src_nodes.size(); ++i)
         {
             piper::Node const& n = src_nodes[i];
+            if (not is_scheduled(graph_, n))
+            {
+                unscheduled_.insert(n.id);
+            }
 
             bool const  active   = node_active_in_stage(n, current_stage_);
             ImU32       header_c = default_header;
@@ -326,11 +327,21 @@ namespace piper::studio
             }
             if (mode == "disable")
             {
-                body_a = theme_.node_body_alpha_disabled;
+                disabled_.insert(n.id);
+                body_a   = theme_.node_body_alpha_disabled;
+                header_c = darken(header_c, 0.6f);
             }
-            else if (not mode.empty() and mode != "enable")
+            else
             {
-                body_c = to_imu32(color_for_mode(theme_, mode));
+                if (not mode.empty() and mode != "enable")
+                {
+                    body_c = to_imu32(color_for_mode(theme_, mode));
+                }
+                if (observed_.count(n.id) == 0)
+                {
+                    body_a   = theme_.node_body_alpha_idle;
+                    header_c = darken(header_c, 0.75f);
+                }
             }
 
             if (not active)
@@ -452,6 +463,7 @@ namespace piper::studio
         }
 
         ImU32 const default_link = IM_COL32(0xC0, 0xC0, 0xC0, 0xFF);
+        ImU32 const idle_link    = (to_imu32(theme_.ui.dim) & ~IM_COL32_A_MASK) | IM_COL32(0, 0, 0, 0x90);
         for (auto const& l : graph_.links())
         {
             canvas::PinId const from = ref_to_pin_id(l.from);
@@ -460,11 +472,16 @@ namespace piper::studio
             {
                 continue;
             }
+            ImU32 color = idle_link;
+            if (observed_.count(l.from.node) > 0 and observed_.count(l.to.node) > 0)
+            {
+                color = default_link;
+            }
             mirror_links_.push_back(canvas::Link{
                 canvas::LinkId{ l.id },
                 from,
                 to,
-                default_link,
+                color,
             });
         }
     }

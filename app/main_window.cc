@@ -420,27 +420,6 @@ namespace piper::studio
         return documents_[active_doc_idx_].get();
     }
 
-    Document const* MainWindow::active() const
-    {
-        if (active_doc_idx_ < 0
-            or active_doc_idx_ >= int(documents_.size()))
-        {
-            return nullptr;
-        }
-        return documents_[active_doc_idx_].get();
-    }
-
-    std::vector<Diagnostic> const& MainWindow::diagnostics() const
-    {
-        static std::vector<Diagnostic> const empty{};
-        Document const* d = active();
-        if (d == nullptr)
-        {
-            return empty;
-        }
-        return d->diagnostics;
-    }
-
     Document& MainWindow::add_untitled_document()
     {
         auto doc = std::make_unique<Document>(theme_, registry_);
@@ -1062,7 +1041,7 @@ namespace piper::studio
                     target->load_diagnostics.push_back(d);
                 }
             }
-            target->diagnostics   = target->load_diagnostics;
+            target->problems.assign({});
             target->lint_dirty    = true;
             target->loaded_path   = path;
             target->pipeline_name = std::move(p.name);
@@ -1882,10 +1861,23 @@ namespace piper::studio
         apply_live_profile(doc);
     }
 
-    void MainWindow::recompute_lints(Document& doc)
+    void MainWindow::refresh_problems(Document& doc)
     {
-        doc.diagnostics = still_applying(doc.load_diagnostics, doc.graph, registry_);
-        doc.lint_diagnostics.clear();
+        if (not doc.lint_dirty)
+        {
+            return;
+        }
+        doc.lint_dirty = false;
+        std::vector<Diagnostic> problems;
+        auto const add = [&](Diagnostic::Kind kind, Node const& node, std::string attr, std::string message)
+        {
+            Diagnostic d;
+            d.kind      = kind;
+            d.message   = std::move(message);
+            d.node_id   = node.id;
+            d.attr_name = std::move(attr);
+            problems.push_back(std::move(d));
+        };
 
         std::set<std::pair<NodeId, std::string>> connected;
         for (auto const& l : doc.graph.links())
@@ -1900,11 +1892,7 @@ namespace piper::studio
         {
             if (stages_defined and n.stage.empty() and not is_scheduled(doc.graph, n))
             {
-                Diagnostic d;
-                d.kind    = Diagnostic::Kind::NodeWithoutStage;
-                d.message = "node '" + n.name + "' has no stage";
-                d.node_id = n.id;
-                doc.lint_diagnostics.push_back(d);
+                add(Diagnostic::Kind::NodeWithoutStage, n, {}, "node '" + n.name + "' has no stage");
             }
 
             bool any_io        = false;
@@ -1924,17 +1912,13 @@ namespace piper::studio
             }
             if (any_io and not any_connected)
             {
-                Diagnostic d;
-                d.kind    = Diagnostic::Kind::DisconnectedNode;
-                d.message = "node '" + n.name + "' is disconnected";
-                d.node_id = n.id;
-                doc.lint_diagnostics.push_back(d);
+                add(Diagnostic::Kind::DisconnectedNode, n, {}, "node '" + n.name + "' is disconnected");
             }
         }
 
         for (auto& d : check_profile_modes(doc.graph, registry_))
         {
-            doc.lint_diagnostics.push_back(std::move(d));
+            problems.push_back(std::move(d));
         }
 
         // Unnamed external I/O is not exported (a warning, not a build
@@ -1957,13 +1941,8 @@ namespace piper::studio
                     {
                         what = "external input '";
                     }
-                    Diagnostic d;
-                    d.kind      = Diagnostic::Kind::UnnamedExternal;
-                    d.message   = what + n.name + "." + a.name
-                                + "' has no external name -- not exported to the host";
-                    d.node_id   = n.id;
-                    d.attr_name = a.name;
-                    doc.lint_diagnostics.push_back(d);
+                    add(Diagnostic::Kind::UnnamedExternal, n, a.name,
+                        what + n.name + "." + a.name + "' has no external name -- not exported to the host");
                     continue;
                 }
                 auto* uses = &ext_out_uses;
@@ -1993,29 +1972,26 @@ namespace piper::studio
                 {
                     continue;
                 }
-                Diagnostic d;
-                d.kind      = Diagnostic::Kind::DuplicateExternalName;
-                d.message   = what + " name '" + a.value + "' is used more than once";
-                d.node_id   = n.id;
-                d.attr_name = a.name;
-                doc.lint_diagnostics.push_back(d);
+                add(Diagnostic::Kind::DuplicateExternalName, n, a.name,
+                    what + " name '" + a.value + "' is used more than once");
             }
         }
 
         for (auto const& [nid, attr] : unwired_required_inputs(doc))
         {
-            std::string nname;
-            if (Node const* n = doc.graph.find_node(nid); n != nullptr)
-            {
-                nname = n->name;
-            }
-            Diagnostic d;
-            d.kind      = Diagnostic::Kind::UnwiredInput;
-            d.message   = "input '" + nname + "." + attr + "' has no source";
-            d.node_id   = nid;
-            d.attr_name = attr;
-            doc.lint_diagnostics.push_back(d);
+            Node const& n = *doc.graph.find_node(nid);
+            add(Diagnostic::Kind::UnwiredInput, n, attr, "input '" + n.name + "." + attr + "' has no source");
         }
+
+        std::ranges::move(still_applying(doc.load_diagnostics, doc.graph, registry_), std::back_inserter(problems));
+        doc.problems.assign(std::move(problems));
+
+        std::unordered_set<std::string> keys;
+        for (Diagnostic const& d : doc.problems.all())
+        {
+            keys.insert(problem_key(d));
+        }
+        std::erase_if(doc.pinned_problems, [&](std::string const& key) { return keys.count(key) == 0; });
     }
 
     void MainWindow::add_node_at(Document& doc,
@@ -2273,11 +2249,7 @@ namespace piper::studio
         {
             tick_engine_live(*d);
         }
-        if (doc.lint_dirty)
-        {
-            recompute_lints(doc);
-            doc.lint_dirty = false;
-        }
+        refresh_problems(doc);
 
         ImGuiViewport const* vp = ImGui::GetMainViewport();
         ImGui::SetNextWindowPos(vp->WorkPos);

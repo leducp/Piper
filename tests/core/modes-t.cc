@@ -174,6 +174,7 @@ TEST(Modes, CheckProfileModesFlagsUndeclaredModes)
     ASSERT_EQ(diags.size(), 1u);
     EXPECT_EQ(diags[0].kind,    Diagnostic::Kind::UnknownMode);
     EXPECT_EQ(diags[0].node_id, motor.id);
+    EXPECT_EQ(diags[0].profile, "run");
 
     f.g.set_node_mode("run", motor.id, "torque");
     EXPECT_TRUE(check_profile_modes(f.g, f.reg).empty());
@@ -192,6 +193,7 @@ TEST(Modes, CheckProfileModesFlagsMissingModes)
     ASSERT_EQ(diags.size(), 1u);
     EXPECT_EQ(diags[0].kind,    Diagnostic::Kind::MissingMode);
     EXPECT_EQ(diags[0].node_id, k.id);
+    EXPECT_EQ(diags[0].profile, "run");
 
     Profile with_empty;
     with_empty.name           = "safe";
@@ -200,6 +202,7 @@ TEST(Modes, CheckProfileModesFlagsMissingModes)
     auto const both = check_profile_modes(f.g, f.reg);
     ASSERT_EQ(both.size(), 2u);
     EXPECT_EQ(both[1].kind, Diagnostic::Kind::MissingMode);
+    EXPECT_EQ(both[1].profile, "safe");
 }
 
 TEST(Modes, FillMissingModesUsesFirstModeAndKeepsExistingEntries)
