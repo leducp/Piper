@@ -3,6 +3,7 @@
 
 #include <string_view>
 #include <unordered_set>
+#include <vector>
 
 #include "piper/graph.h"
 #include "piper/node.h"
@@ -20,9 +21,11 @@ namespace piper
     // Nodes and labels whose output reaches something observed (a named
     // external output or a probe node) in `profile`. Disabled nodes and nodes
     // with no declared home or pin stage never run: they are neither observed
-    // nor walked through. Selection inside a node is ignored.
+    // nor walked through. Selection inside a node is ignored. `read` adds
+    // nodes read from outside the graph.
     std::unordered_set<NodeId> observed_nodes(Graph const& graph, NodeRegistry const& reg,
-                                              Profile const* profile);
+                                              Profile const* profile,
+                                              std::vector<NodeId> const& read = {});
 }
 
 #endif

@@ -286,7 +286,7 @@ namespace piper::studio
         {
             active_profile = find_profile(graph_, active_profile_);
         }
-        observed_ = observed_nodes(graph_, registry_, active_profile);
+        observed_ = observed_nodes(graph_, registry_, active_profile, probed_);
         disabled_.clear();
         unscheduled_.clear();
 

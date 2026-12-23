@@ -112,6 +112,25 @@ namespace piper::engine
             return &ref->get();
         }
 
+        // Any declared output pin, by node and pin name, through this engine's
+        // own I/O block: right for a step shared with another engine too.
+        // Same lifetime and nullptr cases as above.
+        template<typename T>
+        T const* output(piper::NodeId id, std::string_view pin) const
+        {
+            auto const* slot = find_output(id, pin);
+            if (slot == nullptr)
+            {
+                return nullptr;
+            }
+            auto const* ref = std::any_cast<std::reference_wrapper<T const>>(&slot->ref_any);
+            if (ref == nullptr)
+            {
+                return nullptr;
+            }
+            return &ref->get();
+        }
+
         // Pointer invalidated by build(). Returns nullptr for unknown ids.
         Step*       step_for(piper::NodeId id);
         Step const* step_for(piper::NodeId id) const;
@@ -153,6 +172,7 @@ namespace piper::engine
 
         static ExternalSlot const* find_external(ExternalTable const& table,
                                                  std::string_view name);
+        OutputSlot const* find_output(piper::NodeId id, std::string_view pin) const;
     };
 }
 

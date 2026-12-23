@@ -183,10 +183,7 @@ namespace piper::studio
         {
             return {};
         }
-        doc.command_stack.push(fix.make(), doc.graph);
-        doc.dirty      = true;
-        doc.lint_dirty = true;
-        doc.adapter.rebuild();
+        doc.edit(fix.make());
         return fix.label;
     }
 

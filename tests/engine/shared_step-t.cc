@@ -183,3 +183,41 @@ TEST(EngineSharedStep, OneLiveInstanceServesTwoEngines)
     EXPECT_DOUBLE_EQ(device->state(), -1.25);
     EXPECT_DOUBLE_EQ(sink->last(), -1.25);
 }
+
+// The device is bound to the engine that used it last; a lookup through one
+// engine must not depend on that binding.
+TEST(EngineSharedStep, OutputLookupStaysInItsEngine)
+{
+    using namespace piper_engine_test;
+
+    auto device = std::make_shared<SharedDeviceStep>();
+    StepRegistry sr;
+    sr.add("shared_device", [device] { return device; });
+
+    Graph g;
+    g.add_stage(piper::Stage{ "read", 0xFFFFFFFFu });
+    auto const dev = g.add_node(device_meta(), "device", "read", Point{});
+    // A distinct id for the device in the second engine.
+    Graph other;
+    other.add_stage(piper::Stage{ "read", 0xFFFFFFFFu });
+    other.add_node(source_meta(), "unused", "", Point{});
+    auto const other_dev = other.add_node(device_meta(), "device", "read", Point{});
+    sr.add("test_source", [] { return std::make_shared<SourceStep>(); });
+
+    Engine a;
+    ASSERT_TRUE(a.build(g, sr).ok);
+    auto b = std::make_unique<Engine>();
+    ASSERT_TRUE(b->build(other, sr).ok);
+
+    a.play();
+    b->play();
+    double const* measured = a.output<double>(dev, "measured");
+    ASSERT_NE(measured, nullptr);
+    EXPECT_EQ(measured, b->output<double>(other_dev, "measured"));
+    EXPECT_EQ(a.output<double>(other_dev, "measured"), nullptr);
+
+    b.reset();
+    EXPECT_EQ(a.output<double>(dev, "measured"), measured);
+    EXPECT_EQ(a.output<float>(dev, "measured"), nullptr);
+    EXPECT_EQ(a.output<double>(dev, "nope"), nullptr);
+}

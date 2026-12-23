@@ -32,8 +32,10 @@ run, the mouse and the keyboard.
   `scope_capture` holds the acquisition and has no ImGui dependency; `scope.cc`
   draws it with ImPlot, from per-column min/max traces that are recomputed only
   when the picture changes.
-- All app shortcuts use `ImGui::Shortcut` with `RouteAlways` so ImGui's
-  default keyboard navigation never claims them first.
+- `MainWindow::menu_actions()` is the one table of what the studio can do:
+  label, key chords, why it is greyed. It drives the keyboard, the menus, the
+  shortcut list and the palette. Chords use `ImGui::Shortcut` with
+  `RouteAlways` so ImGui's own keyboard navigation never claims them first.
 
 ## Theme
 

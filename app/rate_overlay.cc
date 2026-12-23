@@ -213,7 +213,8 @@ namespace piper::studio
         }
     }
 
-    void rate_legend_draw(Document& doc, piper::Theme const& theme, ColourBy colour_by, float right, RateOverlayResult& result)
+    void rate_legend_draw(Document& doc, piper::Theme const& theme, ColourBy colour_by, float right,
+                          RateOverlayResult& result)
     {
         auto const vp = doc.editor.viewport();
         std::vector<LegendEntry> const entries = rate_legend(doc, theme, colour_by);

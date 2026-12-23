@@ -24,34 +24,41 @@ namespace piper::studio
         return ImVec2{ p.x, p.y };
     }
 
-    // Scope channel index of each shown external output, by node.
-    std::unordered_map<NodeId, std::size_t> map_probes(Document const& doc)
+    // Channel colour of each node shown on the scope.
+    std::unordered_map<NodeId, ImU32> map_channels(Document const& doc)
     {
-        std::unordered_map<std::string_view, std::size_t> shown;
-        for (std::size_t i = 0; i < doc.scope.channels.size(); ++i)
+        std::unordered_map<std::string_view, ImU32> shown;
+        for (scope::Channel const& channel : doc.scope.channels)
         {
-            if (doc.scope.channels[i].on)
+            if (channel.on)
             {
-                shown.emplace(doc.scope.channels[i].name, i);
+                shown.emplace(channel.signal.id, scope::channel_colour(channel));
             }
         }
-        std::unordered_map<NodeId, std::size_t> probes;
+        std::unordered_map<NodeId, ImU32> nodes;
+        auto const mark = [&](NodeId node, std::string const& channel)
+        {
+            auto const it = shown.find(channel);
+            if (it != shown.end())
+            {
+                nodes.emplace(node, it->second);
+            }
+        };
         for (Node const& n : doc.graph.nodes())
         {
             for (Attribute const& a : n.attrs)
             {
-                if (a.role != AttributeSpec::Role::ExternalOutput or a.value.empty())
+                if (a.role == AttributeSpec::Role::ExternalOutput)
                 {
-                    continue;
-                }
-                auto const it = shown.find(a.value);
-                if (it != shown.end())
-                {
-                    probes.emplace(n.id, it->second);
+                    mark(n.id, scope::external_id(a.value));
                 }
             }
         }
-        return probes;
+        for (Probes::Entry const& entry : doc.probes.entries())
+        {
+            mark(entry.probe.node, probe_channel_id(entry.probe));
+        }
+        return nodes;
     }
 
     std::optional<canvas::Aabb> minimap_rect(Document const& doc)
@@ -157,7 +164,7 @@ namespace piper::studio
         {
             graph_nodes.emplace(n.id, &n);
         }
-        std::unordered_map<NodeId, std::size_t> const probes = map_probes(doc);
+        std::unordered_map<NodeId, ImU32> const channels = map_channels(doc);
         auto const selection = doc.editor.selection_ids();
         float const ring = ui::scaled(1.5f);
         float const least = ui::scaled(3.0f);
@@ -205,17 +212,17 @@ namespace piper::studio
                 dl->AddRect(ImVec2{ lo.x - out, lo.y - out }, ImVec2{ hi.x + out, hi.y + out },
                             ImGui::GetColorU32(palette.ink, alpha), ui::scaled(2.5f), 0, ring);
             }
-            auto const probe = probes.find(id);
-            if (probe != probes.end())
+            auto const channel = channels.find(id);
+            if (channel != channels.end())
             {
-                ImU32 const c = palette.channels[probe->second % palette.channels.size()];
-                dl->AddCircleFilled(ImVec2{ hi.x, lo.y }, ui::scaled(2.5f), ImGui::GetColorU32(c, alpha));
+                dl->AddCircleFilled(ImVec2{ hi.x, lo.y }, ui::scaled(2.5f), ImGui::GetColorU32(channel->second, alpha));
             }
         }
 
         if (view_map.width() > 0.0f and view_map.height() > 0.0f)
         {
-            dl->AddRectFilled(map_vec(view_map.min), map_vec(view_map.max), ImGui::GetColorU32(palette.accent, 0.10f * alpha));
+            dl->AddRectFilled(map_vec(view_map.min), map_vec(view_map.max),
+                              ImGui::GetColorU32(palette.accent, 0.10f * alpha));
             dl->AddRect(map_vec(view_map.min), map_vec(view_map.max), ImGui::GetColorU32(palette.accent, alpha),
                         ui::scaled(2.0f), 0, ui::scaled(1.5f));
         }

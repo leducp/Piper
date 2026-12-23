@@ -23,8 +23,6 @@ namespace piper::canvas
         PasteRequested,        // pos
         CutRequested,          // selection
         DuplicateRequested,    // selection
-        UndoRequested,         // (no payload)
-        RedoRequested,         // (no payload)
         // Host-owned (annotation) drag lifecycle. Editor emits these
         // when set_extra_hit_test claims a left mouse-down on empty
         // canvas; the host applies the drag to its own entities.

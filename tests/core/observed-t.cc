@@ -54,6 +54,19 @@ namespace piper_observed_test
 
 using piper_observed_test::Fixture;
 
+TEST(Observed, NodesReadFromOutsideCountAsObserved)
+{
+    Fixture f;
+    f.chain("");
+    EXPECT_TRUE(observed_nodes(f.g, f.reg, nullptr).empty());
+    std::unordered_set<NodeId> const seen = observed_nodes(f.g, f.reg, nullptr, { f.spare });
+    EXPECT_EQ(seen, (std::unordered_set<NodeId>{ f.source, f.spare }));
+
+    Profile off;
+    off.per_node[f.spare] = "disable";
+    EXPECT_TRUE(observed_nodes(f.g, f.reg, &off, { f.spare }).empty());
+}
+
 TEST(Observed, WalksUpstreamOfNamedExternalOutputs)
 {
     Fixture f;

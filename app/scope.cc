@@ -15,30 +15,59 @@
 
 namespace piper::studio::scope
 {
-    void sync_channels(Scope& scope, std::vector<std::string> const& outputs)
+    std::size_t free_colour(std::vector<Channel> const& taken)
     {
-        bool same = scope.channels.size() == outputs.size();
-        for (std::size_t i = 0; same and i < outputs.size(); ++i)
+        std::size_t const count = ui::palette().channels.size();
+        for (std::size_t colour = 0; colour < count; ++colour)
         {
-            same = scope.channels[i].name == outputs[i];
+            auto const used = std::find_if(taken.begin(), taken.end(),
+                                           [&](Channel const& c) { return c.colour % count == colour; });
+            if (used == taken.end())
+            {
+                return colour;
+            }
+        }
+        return taken.size();
+    }
+
+    void sync_channels(Scope& scope, std::vector<Signal> const& signals)
+    {
+        bool same = scope.channels.size() == signals.size();
+        for (std::size_t i = 0; same and i < signals.size(); ++i)
+        {
+            same = scope.channels[i].signal.id == signals[i].id;
         }
         if (same)
         {
+            for (std::size_t i = 0; i < signals.size(); ++i)
+            {
+                scope.channels[i].signal.label = signals[i].label;
+            }
             return;
         }
-        std::vector<Channel> next;
-        for (auto const& name : outputs)
+        std::vector<Channel>     next;
+        std::vector<Channel>     coloured;
+        std::vector<std::size_t> fresh;
+        for (Signal const& signal : signals)
         {
             auto const it = std::find_if(scope.channels.begin(), scope.channels.end(),
-                                         [&](Channel const& c) { return c.name == name; });
+                                         [&](Channel const& c) { return c.signal.id == signal.id; });
             if (it != scope.channels.end())
             {
-                next.push_back(std::move(*it));
+                next.push_back(*it);
+                next.back().signal = signal;
+                coloured.push_back(*it);
                 continue;
             }
-            Channel fresh;
-            fresh.name = name;
-            next.push_back(std::move(fresh));
+            Channel channel;
+            channel.signal = signal;
+            fresh.push_back(next.size());
+            next.push_back(std::move(channel));
+        }
+        for (std::size_t const i : fresh)
+        {
+            next[i].colour = free_colour(coloured);
+            coloured.push_back(next[i]);
         }
         scope.channels = std::move(next);
         scope.selected = std::clamp(scope.selected, 0, std::max(0, int(scope.channels.size()) - 1));
@@ -88,10 +117,10 @@ namespace piper::studio::scope
         return buf;
     }
 
-    ImU32 channel_colour(std::size_t index)
+    ImU32 channel_colour(Channel const& channel)
     {
         auto const& colours = ui::palette().channels;
-        return colours[index % colours.size()];
+        return colours[channel.colour % colours.size()];
     }
 
     Channel* selected_channel(Scope& scope)
@@ -128,7 +157,7 @@ namespace piper::studio::scope
     {
         for (auto& c : scope.channels)
         {
-            Extent const e = extent(data, data.channel(c.name), t0, t1);
+            Extent const e = extent(data, data.channel(c.signal.id), t0, t1);
             if (e.count >= 2)
             {
                 c.scale      = fit(e.min, e.max);
@@ -159,7 +188,7 @@ namespace piper::studio::scope
             {
                 continue;
             }
-            Measurements const m = measure(data, data.channel(c.name), newest - 4.0, newest);
+            Measurements const m = measure(data, data.channel(c.signal.id), newest - 4.0, newest);
             if (m.frequency)
             {
                 capture.set_timebase(fit_timebase(m.frequency, capture.timebase()));
@@ -372,14 +401,14 @@ namespace piper::studio::scope
         ImGui::AlignTextToFramePadding();
         ui::muted("trigger");
         ImGui::SameLine();
-        std::string preview = trigger.name;
+        std::string preview = trigger.label;
         if (trigger.name.empty())
         {
             preview = "(none)";
         }
         else if (trigger.source == Source::stage)
         {
-            preview = "stage " + trigger.name;
+            preview = "stage " + trigger.label;
         }
         ImGui::SetNextItemWidth(ui::scaled(150.0f));
         if (ImGui::BeginCombo("##trigger_source", preview.c_str()))
@@ -390,13 +419,16 @@ namespace piper::studio::scope
                 {
                     continue;
                 }
-                bool const current = trigger.source == Source::channel and trigger.name == c.name;
-                if (ImGui::Selectable(c.name.c_str(), current))
+                bool const current = trigger.source == Source::channel and trigger.name == c.signal.id;
+                ImGui::PushID(c.signal.id.c_str());
+                if (ImGui::Selectable(c.signal.label.c_str(), current))
                 {
                     trigger.source = Source::channel;
-                    trigger.name   = c.name;
+                    trigger.name   = c.signal.id;
+                    trigger.label  = c.signal.label;
                     changed        = true;
                 }
+                ImGui::PopID();
             }
             for (std::size_t i = 0; i < stages.size(); ++i)
             {
@@ -413,6 +445,7 @@ namespace piper::studio::scope
                 {
                     trigger.source = Source::stage;
                     trigger.name   = s;
+                    trigger.label  = s;
                     changed        = true;
                 }
                 ui::end_greyed(reason);
@@ -509,7 +542,7 @@ namespace piper::studio::scope
             return;
         }
         c.lines.clear();
-        int const index = shown.data->channel(c.name);
+        int const index = shown.data->channel(c.signal.id);
         for (auto const& segment : shown.segments)
         {
             std::vector<TracePoint>& line = c.lines.emplace_back();
@@ -659,7 +692,7 @@ namespace piper::studio::scope
         }
         for (Channel const& c : scope.channels)
         {
-            if (c.name != trigger.name or not c.on)
+            if (c.signal.id != trigger.name or not c.on)
             {
                 continue;
             }
@@ -695,6 +728,52 @@ namespace piper::studio::scope
                 ImPlot::TagY(at, ink, "%d", k + 1);
             }
         }
+    }
+
+    char const* channel_close_tip(Channel const& c)
+    {
+        if (c.signal.probe)
+        {
+            return "Probe of an output pin. Middle-click here, or click its clip on the wire, to remove it.";
+        }
+        return "Named external output of the pipeline: a channel as long as it is named. "
+               "Uncheck it to hide the trace.";
+    }
+
+    // Middle press and release over the same channel closes it; returns it then.
+    std::string middle_close(Scope& scope, std::string const& over)
+    {
+        if (not over.empty() and ImGui::IsMouseClicked(ImGuiMouseButton_Middle))
+        {
+            scope.middle_press = over;
+        }
+        if (over.empty() or over != scope.middle_press or not ImGui::IsMouseReleased(ImGuiMouseButton_Middle))
+        {
+            return {};
+        }
+        return over;
+    }
+
+    // Tooltip and middle-click of the channel tags left of the screen; returns the channel to close.
+    std::string channel_tags_input(Scope& scope)
+    {
+        ImVec2 const mouse  = ImGui::GetIO().MousePos;
+        float const reach   = ImGui::GetTextLineHeight() / 2.0f + ImPlot::GetStyle().AnnotationPadding.y;
+        if (not ImPlot::IsAxisHovered(ImAxis_Y1))
+        {
+            return {};
+        }
+        std::string over;
+        for (std::size_t i = scope.channels.size(); i-- > 0 and over.empty();)
+        {
+            Channel const& c = scope.channels[i];
+            if (c.on and std::abs(ImPlot::PlotToPixels(0.0, on_screen(c.scale.offset)).y - mouse.y) <= reach)
+            {
+                over = c.signal.id;
+                ImGui::SetTooltip("%zu  %s\n%s", i + 1, c.signal.label.c_str(), channel_close_tip(c));
+            }
+        }
+        return middle_close(scope, over);
     }
 
     void draw_message(char const* text, double divisions, ImU32 ink)
@@ -764,16 +843,16 @@ namespace piper::studio::scope
         return {};
     }
 
-    void draw_pair(Scope const& scope, Channel const& c, std::optional<double> a, std::optional<double> b)
+    void draw_pair(Channel const& c, std::optional<double> a, std::optional<double> b)
     {
         std::optional<double> delta;
         if (a and b)
         {
             delta = *b - *a;
         }
-        std::string const text = c.name + "   1: " + format_reading(a) + "   2: " + format_reading(b)
+        std::string const text = c.signal.label + "   1: " + format_reading(a) + "   2: " + format_reading(b)
                                  + "   \xCE\x94 " + format_reading(delta);
-        ImGui::PushStyleColor(ImGuiCol_Text, channel_colour(std::size_t(scope.selected)));
+        ImGui::PushStyleColor(ImGuiCol_Text, channel_colour(c));
         ImGui::TextUnformatted(text.c_str());
         ImGui::PopStyleColor();
     }
@@ -784,7 +863,7 @@ namespace piper::studio::scope
         int index = -1;
         if (channel != nullptr)
         {
-            index = shown.data->channel(channel->name);
+            index = shown.data->channel(channel->signal.id);
         }
         if (scope.cursors == Cursors::time)
         {
@@ -817,7 +896,7 @@ namespace piper::studio::scope
                 }
             }
             ImGui::SameLine(0.0f, ui::scaled(18.0f));
-            draw_pair(scope, *channel, at[0], at[1]);
+            draw_pair(*channel, at[0], at[1]);
             return;
         }
         if (scope.cursors == Cursors::level and channel != nullptr)
@@ -827,7 +906,7 @@ namespace piper::studio::scope
             {
                 v[k] = (scope.level_cursors[k] - channel->scale.offset) * channel->scale.per_division;
             }
-            draw_pair(scope, *channel, v[0], v[1]);
+            draw_pair(*channel, v[0], v[1]);
             return;
         }
         ui::muted("wheel: time   \xC2\xB7   drag: browse   \xC2\xB7   Shift+wheel: scale   \xC2\xB7   Esc: reset");
@@ -935,7 +1014,7 @@ namespace piper::studio::scope
         }
     }
 
-    void draw_screen(Scope& scope, Window const& shown)
+    void draw_screen(Scope& scope, Window const& shown, std::string& close)
     {
         Capture& capture = scope.capture;
         float const height = ImGui::GetContentRegionAvail().y - ImGui::GetTextLineHeightWithSpacing();
@@ -963,10 +1042,11 @@ namespace piper::studio::scope
                 Channel const& c = scope.channels[i];
                 if (c.on)
                 {
-                    draw_trace(c, int(i), channel_colour(i));
-                    ImPlot::TagY(on_screen(c.scale.offset), colour(channel_colour(i)), "%d", int(i + 1));
+                    draw_trace(c, int(i), channel_colour(c));
+                    ImPlot::TagY(on_screen(c.scale.offset), colour(channel_colour(c)), "%d", int(i + 1));
                 }
             }
+            close = channel_tags_input(scope);
             if (shown.write >= 0.0)
             {
                 ImPlot::SetNextLineStyle(colour(ImGui::GetColorU32(ui::palette().ink, 0.6f)), ui::scaled(1.5f));
@@ -1007,7 +1087,7 @@ namespace piper::studio::scope
         if (refresh(c.measured, shown, 0))
         {
             auto const [t0, t1] = shown.range();
-            c.measurements = measure(*shown.data, shown.data->channel(c.name), t0, t1);
+            c.measurements = measure(*shown.data, shown.data->channel(c.signal.id), t0, t1);
         }
         Measurements const& m = c.measurements;
         std::optional<double> values[6];
@@ -1081,12 +1161,12 @@ namespace piper::studio::scope
         draw_measurements(c, shown);
     }
 
-    void draw_channels(Scope& scope, Window const& shown)
+    void draw_channels(Scope& scope, Window const& shown, std::string& close)
     {
         ImGui::TextUnformatted("Channels");
         if (scope.channels.empty())
         {
-            ui::note("Every named external output becomes a channel.");
+            ui::note("Every named external output becomes a channel. In Run, click a wire on the canvas to probe it.");
             return;
         }
         float const swatch = ImGui::GetFrameHeight();
@@ -1094,6 +1174,7 @@ namespace piper::studio::scope
         {
             Channel& c = scope.channels[i];
             ImGui::PushID(int(i));
+            ImVec2 const row_min = ImGui::GetCursorScreenPos();
             ImGui::Checkbox("##on", &c.on);
             ImGui::SetItemTooltip("Show on the screen");
             ImGui::SameLine(0.0f, ui::scaled(4.0f));
@@ -1101,9 +1182,9 @@ namespace piper::studio::scope
             ImGui::Dummy(ImVec2{ swatch, swatch });
             std::string const number = std::to_string(i + 1);
             ui::tag(ImGui::GetWindowDrawList(), ImVec2{ at.x + swatch / 2.0f, at.y + swatch / 2.0f }, number.c_str(),
-                channel_colour(i));
+                    channel_colour(c));
             ImGui::SameLine(0.0f, ui::scaled(4.0f));
-            std::string const value = format_reading(scope.capture.latest(c.name));
+            std::string const value = format_reading(scope.capture.latest(c.signal.id));
             float const value_w = ImGui::CalcTextSize(value.c_str()).x;
             float const name_w  = std::max(ui::scaled(40.0f),
                                            ImGui::GetContentRegionAvail().x - value_w - ui::scaled(8.0f));
@@ -1112,7 +1193,7 @@ namespace piper::studio::scope
             {
                 ImGui::PushStyleColor(ImGuiCol_Text, ui::palette().dim);
             }
-            if (ImGui::Selectable(c.name.c_str(), scope.selected == int(i), ImGuiSelectableFlags_None,
+            if (ImGui::Selectable(c.signal.label.c_str(), scope.selected == int(i), ImGuiSelectableFlags_None,
                                   ImVec2{ name_w, 0.0f }))
             {
                 scope.selected = int(i);
@@ -1121,8 +1202,20 @@ namespace piper::studio::scope
             {
                 ImGui::PopStyleColor();
             }
+            ImGui::SetItemTooltip("%s", channel_close_tip(c));
             ImGui::SameLine();
             ui::muted(value.c_str());
+            ImVec2 const row_max{ row_min.x + ImGui::GetWindowContentRegionMax().x, ImGui::GetItemRectMax().y };
+            std::string over;
+            if (ImGui::IsWindowHovered() and ImGui::IsMouseHoveringRect(row_min, row_max))
+            {
+                over = c.signal.id;
+            }
+            std::string const closed = middle_close(scope, over);
+            if (not closed.empty())
+            {
+                close = closed;
+            }
             ImGui::PopID();
         }
 
@@ -1133,25 +1226,26 @@ namespace piper::studio::scope
         }
         ImGui::Spacing();
         ImGui::Separator();
-        ImGui::PushStyleColor(ImGuiCol_Text, channel_colour(std::size_t(scope.selected)));
-        ImGui::TextUnformatted(selected->name.c_str());
+        ImGui::PushStyleColor(ImGuiCol_Text, channel_colour(*selected));
+        ImGui::TextUnformatted(selected->signal.label.c_str());
         ImGui::PopStyleColor();
         draw_channel_settings(*selected, shown);
     }
 
-    void draw(Scope& scope, std::vector<std::string> const& stages, bool acquiring, Log const& log)
+    std::string draw(Scope& scope, std::vector<std::string> const& stages, bool acquiring, Log const& log)
     {
+        std::string close;
         Capture& capture = scope.capture;
         if (not acquiring)
         {
             capture.cancel_single("the engine stopped");
         }
-        std::vector<std::string> shown_channels;
+        std::vector<Signal> shown_channels;
         for (auto const& c : scope.channels)
         {
             if (c.on)
             {
-                shown_channels.push_back(c.name);
+                shown_channels.push_back(c.signal);
             }
         }
         capture.check_source(shown_channels, stages);
@@ -1172,11 +1266,16 @@ namespace piper::studio::scope
         float const list_w   = std::min(ui::scaled(250.0f), avail.x * 0.4f);
         ImGui::BeginChild("##scope_screen", ImVec2{ avail.x - list_w - spacing, avail.y }, ImGuiChildFlags_None,
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-        draw_screen(scope, shown);
+        draw_screen(scope, shown, close);
         ImGui::EndChild();
         ImGui::SameLine();
         ImGui::BeginChild("##scope_channels", ImVec2{ 0.0f, avail.y }, ImGuiChildFlags_None);
-        draw_channels(scope, shown);
+        draw_channels(scope, shown, close);
         ImGui::EndChild();
+        if (ImGui::IsMouseReleased(ImGuiMouseButton_Middle))
+        {
+            scope.middle_press.clear();
+        }
+        return close;
     }
 }
