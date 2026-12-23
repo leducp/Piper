@@ -11,6 +11,7 @@
 #include <imgui.h>
 
 #include "piper/app/scope_capture.h"
+#include "piper/app/scope_measure.h"
 #include "piper/diagnostic.h"
 
 namespace piper::studio::scope

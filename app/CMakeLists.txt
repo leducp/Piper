@@ -72,6 +72,7 @@ add_library(piper_studio STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/minimap.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/node_packs.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/palette.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/panels/inspector_modes.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/panels/inspector_panel.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/panels/mode_picker.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/panels/profiles_panel.cc
@@ -87,6 +88,9 @@ add_library(piper_studio STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/scope_bars.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/scope_capture.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/scope_csv.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/scope_measure.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/scope_samples.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/scope_scale.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/scope_screen.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/session_log.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/settings.cc
