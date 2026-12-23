@@ -34,13 +34,13 @@ namespace piper_bench
     void add_stage(Graph& g, char const* name);
 
     template<typename T>
-    T* require(T* external, char const* name)
+    T* require(piper::result<T*> external, char const* name)
     {
-        if (external == nullptr)
+        if (not external)
         {
-            fail(std::string("missing external ") + name);
+            fail(std::string{ name } + ": " + external.error().message());
         }
-        return external;
+        return *external;
     }
 }
 

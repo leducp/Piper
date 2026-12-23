@@ -74,7 +74,7 @@ and the modes offered on a new node.
 ### Put the calculation behind the box
 
 Start with `compute()` at the bottom of the example. The whole calculation
-is one line. `declare_io()` tells the engine where the two pins connect in
+is one line; `return {}` says it went well. `declare_io()` tells the engine where the two pins connect in
 your code, using the same names and types as the node description.
 `on_mode_change()` reads the configured factor and prepares it for the next
 tick. Piper supplies the override automatically when the selected mode has
@@ -84,13 +84,17 @@ one, so the same multiplication also works for `boost`.
 --8<-- "assets/gain_demo.cc:step"
 ```
 
+Each method returns an error when it cannot do its work. During setup the
+build fails and names the node; from `compute()`, the tick stops there and the
+host gets the error.
+
 The engine calls `on_mode_change()` during setup to check each available
 mode. Use it to prepare settings, as the demo does when it parses the
 factor. Put the work that should happen on each tick in `compute()`.
 
 `input<float>("in")` finds the pin by name on every tick. To skip that
-lookup, keep the handle `declare_input()` returns and read with
-`input(handle)`, as the built-in steps do; see
+lookup, let `declare_input("in", handle)` set an `InputRef<float>` and read
+with `input(handle)`, as the built-in steps do; see
 [How the engine works](engine.md#data-flow-without-copies).
 
 ### Connect the description to the implementation

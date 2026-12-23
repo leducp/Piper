@@ -86,11 +86,10 @@ namespace piper::studio
         {
             with_scalar_type(ext.data_type, [&]<typename T>()
             {
-                T const* out = engine.output<T>(ext.value);
-                if (out != nullptr)
+                if (auto const out = engine.output<T>(ext.value))
                 {
                     channels.push_back(scope::external_id(ext.value));
-                    doc.scope.readers.push_back([out] { return static_cast<double>(*out); });
+                    doc.scope.readers.push_back([value = *out] { return static_cast<double>(*value); });
                 }
             });
         });
@@ -187,9 +186,9 @@ namespace piper::studio
             }
             with_scalar_type(ext.data_type, [&]<typename T>()
             {
-                if (T* in = doc.engine->input<T>(ext.value))
+                if (auto const in = doc.engine->input<T>(ext.value))
                 {
-                    *in = live_value_as<T>(it->second);
+                    **in = live_value_as<T>(it->second);
                 }
             });
         });
@@ -198,7 +197,16 @@ namespace piper::studio
         uint64_t const due = timeline.due_ticks(wall_now());
         for (uint64_t i = 0; i < due; ++i)
         {
-            run_base_tick(*doc.engine, timeline, doc.scope);
+            if (std::error_code const error = run_base_tick(*doc.engine, timeline, doc.scope))
+            {
+                Diagnostic const problem = step_problem(*doc.engine, doc.graph, error);
+                log(Diagnostic::Severity::Error, problem.message);
+                doc.build_problems          = { problem };
+                doc.build_problems_revision = doc.command_stack.execution_revision();
+                doc.lint_dirty              = true;
+                stop_live_engine(doc);
+                return;
+            }
         }
     }
 

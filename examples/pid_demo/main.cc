@@ -3,6 +3,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <system_error>
 #include <utility>
 
 #include "piper/builtin_nodes.h"
@@ -92,10 +93,10 @@ int main(int argc, char** argv)
     }
 
     // Host-driven setpoint and probe handles, all looked up by name.
-    auto*       command        = engine.input<float>("command");
-    auto const* probe_command  = engine.output<float>("probe_command");
-    auto const* probe_pid_out  = engine.output<float>("probe_pid_out");
-    auto const* probe_measured = engine.output<float>("probe_measured");
+    auto const       command        = engine.input<float>("command");
+    auto const probe_command  = engine.output<float>("probe_command");
+    auto const probe_pid_out  = engine.output<float>("probe_pid_out");
+    auto const probe_measured = engine.output<float>("probe_measured");
     if (not (command and probe_command and probe_pid_out and probe_measured))
     {
         std::fprintf(stderr, "pid_demo: missing 'command' input or a probe "
@@ -105,9 +106,9 @@ int main(int argc, char** argv)
 
     using Probe = std::pair<char const*, float const*>;
     Probe const probes[] = {
-        { "probe_command",  probe_command  },
-        { "probe_pid_out",  probe_pid_out  },
-        { "probe_measured", probe_measured },
+        { "probe_command",  *probe_command  },
+        { "probe_pid_out",  *probe_pid_out  },
+        { "probe_measured", *probe_measured },
     };
 
     std::ofstream csv(csv_path);
@@ -138,9 +139,13 @@ int main(int argc, char** argv)
         }
 
         double const t = static_cast<double>(i) * tick_period;
-        *command = square_setpoint(t);
+        **command = square_setpoint(t);
 
-        engine.play();
+        if (std::error_code const error = engine.play())
+        {
+            std::fprintf(stderr, "pid_demo: tick %d failed: %s\n", i, error.message().c_str());
+            return 1;
+        }
 
         csv << i << ',' << t << ',' << profile_index(current_profile);
         for (auto const& [_, p] : probes)

@@ -90,10 +90,9 @@ namespace piper::studio
         Attribute const* attr = graph.find_node(probe.node)->find_attr(probe.pin);
         with_scalar_type(attr->data_type, [&]<typename T>()
         {
-            T const* value = engine.output<T>(probe.node, probe.pin);
-            if (value != nullptr)
+            if (auto const output = engine.output<T>(probe.node, probe.pin))
             {
-                read = [value] { return static_cast<double>(*value); };
+                read = [value = *output] { return static_cast<double>(*value); };
             }
         });
         if (not read)

@@ -19,15 +19,16 @@ namespace piper::engine::step
                  + "," + piper::data_type_string<To>() + ">";
         }
 
-        void declare_io() override
+        std::error_code declare_io() override
         {
-            in_ = declare_input<From>("in");
-            declare_output<To>("out", out_);
+            return first_error({ declare_input("in", in_),
+                                 declare_output("out", out_) });
         }
 
-        void compute(HashedString) override
+        std::error_code compute(HashedString) override
         {
-            out_ = static_cast<To>(input(in_));
+            out_ = static_cast<To>(input(in_)->get());
+            return {};
         }
 
     private:

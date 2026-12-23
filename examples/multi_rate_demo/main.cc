@@ -8,6 +8,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "piper/builtin_nodes.h"
@@ -80,6 +81,14 @@ namespace multi_rate_demo
         return buf.str();
     }
 
+    void tick(piper::engine::Engine& engine, HashedString stage)
+    {
+        if (std::error_code const error = engine.tick(stage))
+        {
+            throw std::system_error(error, "stage " + std::string{ stage.name });
+        }
+    }
+
     int run(int argc, char** argv)
     {
         std::string pipeline_path = std::string{ PIPER_SOURCE_DIR } + "/examples/multi_rate_demo/multi_rate_demo.piper";
@@ -124,8 +133,8 @@ namespace multi_rate_demo
             throw std::runtime_error("build failed");
         }
 
-        double* sensor_value = engine.input<double>("sensor_value");
-        int64_t* sensor_stamp = engine.input<int64_t>("sensor_stamp");
+        auto const sensor_value = engine.input<double>("sensor_value");
+        auto const sensor_stamp = engine.input<int64_t>("sensor_stamp");
         if (not (sensor_value and sensor_stamp))
         {
             throw std::runtime_error("missing external input sensor_value or sensor_stamp");
@@ -140,12 +149,12 @@ namespace multi_rate_demo
         std::vector<Probe> probes;
         for (char const* name : { "probe_zoh", "probe_foh_stamp", "probe_foh_reception", "probe_tracker" })
         {
-            double const* value = engine.output<double>(name);
-            if (value == nullptr)
+            auto const value = engine.output<double>(name);
+            if (not value)
             {
-                throw std::runtime_error(std::string{ "missing external output " } + name);
+                throw std::runtime_error(std::string{ name } + ": " + value.error().message());
             }
-            probes.push_back(Probe{ name, value, 0.0 });
+            probes.push_back(Probe{ name, *value, 0.0 });
         }
 
         std::ofstream csv(csv_path);
@@ -174,13 +183,13 @@ namespace multi_rate_demo
             // Producer-driven: the "sample" stage runs only when a measurement arrived.
             while (pending.received <= sim_time)
             {
-                *sensor_value = pending.value;
-                *sensor_stamp = pending.stamp.count();
-                engine.tick(sample_stage);
+                **sensor_value = pending.value;
+                **sensor_stamp = pending.stamp.count();
+                tick(engine, sample_stage);
                 ++received;
                 pending = sensor.next();
             }
-            engine.tick(control_stage);
+            tick(engine, control_stage);
 
             double const expected = truth(sim_time);
             csv << i << ',' << seconds_f(sim_time).count() << ',' << expected;

@@ -26,7 +26,7 @@ namespace piper_bench
     class NoopStep final : public Step
     {
     public:
-        void compute(HashedString) override {}
+        std::error_code compute(HashedString) override { return {}; }
     };
 
     enum class ReadBy
@@ -42,18 +42,21 @@ namespace piper_bench
     public:
         SumStep(std::vector<std::string> names) : names_{std::move(names)} {}
 
-        void declare_io() override
+        std::error_code declare_io() override
         {
             handles_.clear();
             pointers_.clear();
             for (auto const& n : names_)
             {
-                handles_.push_back(declare_input<double>(n));
+                if (std::error_code const error = declare_input(n, handles_.emplace_back()))
+                {
+                    return error;
+                }
             }
-            declare_output<double>("out", out_);
+            return declare_output("out", out_);
         }
 
-        void compute(HashedString) override
+        std::error_code compute(HashedString) override
         {
             if constexpr (By == ReadBy::Pointer)
             {
@@ -61,7 +64,7 @@ namespace piper_bench
                 {
                     for (auto const& n : names_)
                     {
-                        pointers_.push_back(&input<double>(n));
+                        pointers_.push_back(&input<double>(n)->get());
                     }
                 }
             }
@@ -70,14 +73,14 @@ namespace piper_bench
             {
                 for (auto const& n : names_)
                 {
-                    acc += input<double>(n);
+                    acc += *input<double>(n);
                 }
             }
             else if constexpr (By == ReadBy::Handle)
             {
                 for (auto h : handles_)
                 {
-                    acc += input(h);
+                    acc += *input(h);
                 }
             }
             else
@@ -88,6 +91,7 @@ namespace piper_bench
                 }
             }
             out_ = acc;
+            return {};
         }
 
     private:
@@ -153,7 +157,7 @@ namespace piper_bench
 
             engine.tick("s");
             check_close(1.5 * static_cast<double>(names.size()),
-                        engine.step_for(sum)->output<double>("out"), "bench_sum");
+                        *engine.step_for(sum)->output<double>("out"), "bench_sum");
         }
     };
 
@@ -256,21 +260,21 @@ namespace piper_bench
         std::string const long_name = long_pin_name(0);
         SumPipeline<ReadBy::Name> p{ reg, { "in0", long_name } };
         Step* s = p.engine.step_for(p.sum);
-        double const& direct = s->input<double>("in0");
+        double const& direct = *s->input<double>("in0");
 
         measure_row("input<double>(\"in0\")", 1, [&](std::size_t)
         {
-            double const& v = s->input<double>("in0");
+            double const& v = *s->input<double>("in0");
             escape(v);
         }, opt);
         measure_row("input<double>(40-char name)", 1, [&](std::size_t)
         {
-            double const& v = s->input<double>(long_name);
+            double const& v = *s->input<double>(long_name);
             escape(v);
         }, opt);
-        measure_row("has_input(\"dt_in\"), not wired", 1, [&](std::size_t)
+        measure_row("input<double>(\"dt_in\"), not wired", 1, [&](std::size_t)
         {
-            bool const b = s->has_input("dt_in");
+            bool const b = s->input<double>("dt_in").has_value();
             escape(b);
         }, opt);
         measure_row("read through a reference", 1, [&](std::size_t)

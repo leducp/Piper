@@ -3,6 +3,7 @@
 
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 #include "piper/app/live_timeline.h"
@@ -18,12 +19,16 @@ namespace piper::studio
     // before it runs that profile.
     std::string activate_profile(piper::engine::Engine& engine, std::string_view profile);
 
-    // Next base tick: runs the stages due on it, then samples the scope.
-    void run_base_tick(piper::engine::Engine& engine, LiveTimeline& timeline, scope::Scope& scope);
+    // Next base tick: runs the stages due on it, then samples the scope. Stops
+    // at the first step that fails, with its error and no sample.
+    std::error_code run_base_tick(piper::engine::Engine& engine, LiveTimeline& timeline, scope::Scope& scope);
 
     // What stopped the build, as problems of the graph. A cycle names its wire
     // and the pin that wire feeds; the others name no wire.
     std::vector<Diagnostic> build_problems(piper::engine::Engine::BuildResult const& result, Graph const& graph);
+
+    // The step that stopped the run, as a problem of the graph.
+    Diagnostic step_problem(piper::engine::Engine const& engine, Graph const& graph, std::error_code error);
 
     // Skips those on a pin that has an error already: a lint, or the same cause in another mode.
     void add_build_problems(std::vector<Diagnostic>& problems, std::vector<Diagnostic> const& failures);

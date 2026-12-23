@@ -11,8 +11,8 @@ a step looking up a pin or a member by name.
 
 `Engine::build(graph, step_registry)` resolves the graph in eight passes.
 It keeps going after an error, so one build reports every problem it can
-find. If any error was found, `BuildResult::ok` is false and the engine
-ignores `tick()` and `play()` until the next successful build. The clock
+find. If any error was found, `BuildResult::ok` is false, and `tick()` and
+`play()` return `EngineError::NotBuilt` until the next successful build. The clock
 is read once at the start, so `Step::now()` is valid in `declare_io()`
 and `on_mode_change()`.
 
@@ -34,7 +34,7 @@ flowchart LR
    node's type creates its `Step` (`UnknownStepFactory` if there is
    none). The node's member values and per-mode overrides are copied
    into the step's I/O block, then `declare_io()` publishes the step's
-   pins (`StepDeclareIoFailed` if it throws). `on_mode_change()` runs
+   pins (`StepDeclareIoFailed` if it fails). `on_mode_change()` runs
    once per mode of the node, then once more with the default member
    values and an empty mode name, to validate every value
    (`ModeChangeFailed`).
@@ -84,15 +84,16 @@ address of a field; the engine never allocates a buffer for it:
 class Gain final : public piper::engine::Step
 {
 public:
-    void declare_io() override
+    std::error_code declare_io() override
     {
-        in_ = declare_input<float>("in");
-        declare_output<float>("out", out_);   // the engine keeps &out_
+        return piper::first_error({ declare_input("in", in_),
+                                    declare_output("out", out_) });   // the engine keeps &out_
     }
 
-    void compute(piper::engine::HashedString) override
+    std::error_code compute(piper::engine::HashedString) override
     {
-        out_ = input(in_) * 2.0f;             // reads the producer's field
+        out_ = *input(in_) * 2.0f;                                    // reads the producer's field
+        return {};
     }
 
 private:
@@ -102,16 +103,28 @@ private:
 ```
 
 Wiring a link stores the address of the producer's field in the
-consumer's I/O block. `input(in_)` returns a `T const&` to that field: no
-value is copied, queued or double-buffered, whatever the size of `T`.
-Fan-out is free, since every consumer reads the same field.
+consumer's I/O block. `input(in_)` returns a reference to that field, as a
+`result<std::reference_wrapper<T const>>`: no value is copied, queued or
+double-buffered, whatever the size of `T`. Fan-out is free, since every
+consumer reads the same field.
 
-`declare_input<T>(name)` returns an `InputRef<T>`, the input's index in
-declaration order. `input(ref)` and `has_input(ref)` read the slot at that
-index in the I/O block of the engine that is ticking. The name-based
-`input<T>("in")` and `has_input("in")` read the same field after a lookup
-by name. Reading an unwired optional input throws `std::out_of_range`
-either way. Python steps only read by name (`read_input_float("in")`, ...)
+`declare_input(name, ref)` sets `ref`, an `InputRef<T>`, to the input's index
+in declaration order. `input(ref)` reads the slot at that index in the I/O
+block of the engine that is ticking; `input<T>("in")` reads the same field
+after a lookup by name. Either way an unwired input is
+`EngineError::UnwiredInput`. `compute()` can dereference a required input
+unchecked, since the build fails when it is unwired, but it must check an
+optional one:
+
+```cpp
+double gain = gain_member_;
+if (auto const wired = input(gain_in_))
+{
+    gain = *wired;
+}
+```
+
+Python steps only read by name (`read_input_float("in")`, ...)
 and cannot declare an optional input.
 
 Because a read always sees the producer's latest write, what a consumer
@@ -158,8 +171,13 @@ it skips the ones disabled by the active profile, points the step at its
 I/O block, and calls `compute(stage)`. `play()` does the same for every
 stage in graph order, with a single clock read for the whole pass.
 
+When a step returns an error, the tick stops there and returns it;
+`failed_node()` says which node it was. The steps after it do not run, and
+the next tick starts again from the first step. An exception from a step
+propagates the same way.
+
 The engine's loop does not allocate, and neither do lookups by name:
-`input()`, `output()`, `has_input()` and `member()` search a hash map with
+`input()`, `output()` and `member()` search a hash map with
 the name as given. Each call still hashes the name, and `input()` and
 `output()` check the type. An `InputRef` skips both: it indexes a vector
 and checks for null, and its type was checked when the link was wired.
@@ -191,8 +209,8 @@ that changed its mode.
 | Kind | Cause |
 |---|---|
 | `UnknownStepFactory` | no factory for the node's type, or the factory returned null |
-| `StepDeclareIoFailed` | `declare_io()` threw, e.g. because it declared the same input twice |
-| `ModeChangeFailed` | `on_mode_change()` threw for one of the node's modes |
+| `StepDeclareIoFailed` | `declare_io()` returned an error or threw, e.g. the same input declared twice |
+| `ModeChangeFailed` | `on_mode_change()` returned an error or threw for one of the node's modes |
 | `UnresolvedInput` | a link names a pin the step did not declare, or a required input is unwired |
 | `TypeMismatchAtLink` | producer and consumer declared different C++ types |
 | `ExternalIoConflict` | external attribute not declared by the step, declared with another type or also as a linkable pin; external declared by the step but absent from the node; or an external name used twice in the same direction |

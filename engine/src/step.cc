@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <stdexcept>
 #include <string>
 
 #include "piper/engine/step.h"
@@ -8,90 +7,86 @@ namespace piper::engine
 {
     Step::~Step() = default;
 
-    std::string const& Step::member(std::string_view name) const
+    result<std::reference_wrapper<std::string const>> Step::member(std::string_view name) const
     {
-        auto it = io().members.find(name);
-        if (it == io().members.end())
+        if (io_ == nullptr)
         {
-            throw std::out_of_range("Step::member: unknown member '" + std::string(name) + "'");
+            return std::unexpected(EngineError::NotBuilt);
+        }
+        auto const it = io_->members.find(name);
+        if (it == io_->members.end())
+        {
+            return std::unexpected(EngineError::UnknownMember);
         }
         return it->second;
     }
 
-    std::vector<HashedString> const& Step::supported_modes() const
+    result<std::span<HashedString const>> Step::supported_modes() const
     {
-        return io().supported_modes;
+        if (io_ == nullptr)
+        {
+            return std::unexpected(EngineError::NotBuilt);
+        }
+        return io_->supported_modes;
     }
 
-    HashedString Step::current_profile() const
+    result<HashedString> Step::current_profile() const
     {
-        if (io().current_profile == nullptr)
+        if (io_ == nullptr)
+        {
+            return std::unexpected(EngineError::NotBuilt);
+        }
+        if (io_->current_profile == nullptr)
         {
             return {};
         }
-        return *io().current_profile;
+        return *io_->current_profile;
     }
 
-    HashedString Step::current_mode() const
+    result<HashedString> Step::current_mode() const
     {
-        return io().current_mode;
-    }
-
-    nanoseconds Step::now() const
-    {
-        return *io().now;
-    }
-
-    bool Step::pin_active(std::string_view name, HashedString stage) const
-    {
-        auto it = io().pin_stages.find(name);
-        if (it == io().pin_stages.end())
+        if (io_ == nullptr)
         {
-            throw std::out_of_range("Step::pin_active: unknown pin '" + std::string(name) + "'");
+            return std::unexpected(EngineError::NotBuilt);
         }
-        return std::find(it->second.begin(), it->second.end(), stage.id) != it->second.end();
+        return io_->current_mode;
     }
 
-    uint32_t Step::add_input_slot(std::string_view name, bool (*matches)(std::any const&), bool optional)
+    result<nanoseconds> Step::now() const
     {
-        auto const index = static_cast<uint32_t>(io().input_data.size());
-        if (not io().input_slots.try_emplace(std::string(name), InputSlot{ matches, optional, index }).second)
+        if (io_ == nullptr)
         {
-            throw std::logic_error("Step::declare_input: '" + std::string(name) + "' is already declared");
+            return std::unexpected(EngineError::NotBuilt);
         }
-        io().input_data.push_back(nullptr);
+        return *io_->now;
+    }
+
+    result<bool> Step::pin_active(std::string_view name, HashedString stage) const
+    {
+        if (io_ == nullptr)
+        {
+            return std::unexpected(EngineError::NotBuilt);
+        }
+        auto const it = io_->pin_stages.find(name);
+        if (it == io_->pin_stages.end())
+        {
+            return std::unexpected(EngineError::UnknownPin);
+        }
+        return std::ranges::contains(it->second, stage.id);
+    }
+
+    result<uint32_t> Step::add_input_slot(std::string_view name, bool (*matches)(std::any const&), bool optional)
+    {
+        if (io_ == nullptr)
+        {
+            return std::unexpected(EngineError::NotBuilt);
+        }
+        auto const index = static_cast<uint32_t>(io_->input_data.size());
+        if (not io_->input_slots.try_emplace(std::string(name), InputSlot{ matches, optional, index }).second)
+        {
+            return std::unexpected(EngineError::DuplicateInput);
+        }
+        io_->input_data.push_back(nullptr);
         return index;
-    }
-
-    void Step::throw_unwired_input(uint32_t index) const
-    {
-        for (auto const& [name, slot] : io().input_slots)
-        {
-            if (slot.index == index)
-            {
-                throw std::out_of_range("Step::input: unwired input '" + name + "'");
-            }
-        }
-        throw std::out_of_range("Step::input: unwired input #" + std::to_string(index));
-    }
-
-    OutputSlot& Step::output_slot(std::string_view name)
-    {
-        auto it = io().output_slots.find(name);
-        if (it == io().output_slots.end())
-        {
-            throw std::out_of_range("Step::output: unknown output '" + std::string(name) + "'");
-        }
-        return it->second;
-    }
-
-    OutputSlot const& Step::output_slot(std::string_view name) const
-    {
-        auto it = io().output_slots.find(name);
-        if (it == io().output_slots.end())
-        {
-            throw std::out_of_range("Step::output: unknown output '" + std::string(name) + "'");
-        }
-        return it->second;
     }
 }

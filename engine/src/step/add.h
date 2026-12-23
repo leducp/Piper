@@ -13,16 +13,17 @@ namespace piper::engine::step
     public:
         static std::string type_name() { return std::string("add") + type_suffix<T>(); }
 
-        void declare_io() override
+        std::error_code declare_io() override
         {
-            a_ = declare_input<T>("a");
-            b_ = declare_input<T>("b");
-            declare_output<T>("out", out_);
+            return first_error({ declare_input("a", a_),
+                                 declare_input("b", b_),
+                                 declare_output("out", out_) });
         }
 
-        void compute(HashedString) override
+        std::error_code compute(HashedString) override
         {
-            out_ = static_cast<T>(input(a_) + input(b_));
+            out_ = static_cast<T>(input(a_)->get() + input(b_)->get());
+            return {};
         }
 
     private:

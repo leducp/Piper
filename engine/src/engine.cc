@@ -55,6 +55,7 @@ namespace piper::engine
         clock_                = std::move(other.clock_);
         now_                  = other.now_;
         ok_                   = other.ok_;
+        failed_node_          = other.failed_node_;
 
         current_profile_ = HashedString{};
         if (not current_profile_name_.empty())
@@ -90,6 +91,7 @@ namespace piper::engine
         current_profile_ = HashedString{};
         profile_modes_.clear();
         ok_ = false;
+        failed_node_ = piper::invalid_node_id;
 
         // ---- Snapshot stages ----
         // stage_names_ is reserved before the loop so the strings keep
@@ -147,6 +149,7 @@ namespace piper::engine
 
             auto [it, inserted] = blocks_.emplace(node.id, IoBlock{});
             auto& block         = it->second;
+            block.node          = node.id;
             block.step          = std::move(step_ptr);
 
             for (auto const& attr : node.attrs)
@@ -197,16 +200,22 @@ namespace piper::engine
                 }
             }
             block.step->init(block);
+            std::string failure;
             try
             {
-                block.step->declare_io();
+                if (std::error_code const error = block.step->declare_io())
+                {
+                    failure = "declare_io failed: " + error.message();
+                }
             }
             catch (std::exception const& e)
             {
+                failure = std::string{"declare_io threw: "} + e.what();
+            }
+            if (not failure.empty())
+            {
                 result.diagnostics.push_back(
-                    make_build_diagnostic(BuildDiagnostic::Kind::StepDeclareIoFailed,
-                              std::string{"declare_io threw: "} + e.what(),
-                              node.id));
+                    make_build_diagnostic(BuildDiagnostic::Kind::StepDeclareIoFailed, failure, node.id));
                 has_error = true;
                 continue;
             }
@@ -221,15 +230,21 @@ namespace piper::engine
                 block.current_mode = HashedString{block.mode_buf};
                 try
                 {
-                    apply_mode(block);
+                    if (std::error_code const error = apply_mode(block))
+                    {
+                        failure = "on_mode_change failed for mode '" + mode + "': " + error.message();
+                    }
                 }
                 catch (std::exception const& e)
                 {
+                    failure = "on_mode_change threw for mode '" + mode + "': " + e.what();
+                }
+                if (not failure.empty())
+                {
                     result.diagnostics.push_back(
-                        make_build_diagnostic(BuildDiagnostic::Kind::ModeChangeFailed,
-                                  "on_mode_change threw for mode '" + mode + "': " + e.what(),
-                                  node.id));
+                        make_build_diagnostic(BuildDiagnostic::Kind::ModeChangeFailed, failure, node.id));
                     has_error = true;
+                    failure.clear();
                 }
             }
         }
@@ -446,7 +461,7 @@ namespace piper::engine
             std::sort(block.active_stage_indices.begin(), block.active_stage_indices.end());
 
             // A scheduled step reading a declared, non-optional input
-            // that no link wired throws std::out_of_range on first read
+            // that no link wired dereferences an error on first read
             // -- fail the build so no host (studio or embedder) ticks
             // into a crash.
             if (not active.empty())
@@ -625,15 +640,22 @@ namespace piper::engine
         }
         else if (not has_error)
         {
+            std::string failure;
             try
             {
-                set_profile(graph.default_profile_name());
+                if (std::error_code const error = set_profile(graph.default_profile_name()))
+                {
+                    failure = "on_mode_change failed: " + error.message();
+                }
             }
             catch (std::exception const& ex)
             {
+                failure = std::string{"on_mode_change threw: "} + ex.what();
+            }
+            if (not failure.empty())
+            {
                 result.diagnostics.push_back(
-                    make_build_diagnostic(BuildDiagnostic::Kind::ModeChangeFailed,
-                              std::string{"on_mode_change threw: "} + ex.what()));
+                    make_build_diagnostic(BuildDiagnostic::Kind::ModeChangeFailed, failure, failed_node_));
                 has_error = true;
             }
         }
@@ -670,21 +692,19 @@ namespace piper::engine
             block.current_mode = HashedString{block.mode_buf};
             if (mode != "disable")
             {
-                try
+                bool const was_ok = ok_;
+                ok_ = false;
+                if (std::error_code const error = apply_mode(block))
                 {
-                    apply_mode(block);
+                    return error;
                 }
-                catch (...)
-                {
-                    ok_ = false;
-                    throw;
-                }
+                ok_ = was_ok;
             }
         }
         return {};
     }
 
-    void Engine::apply_mode(IoBlock& block)
+    std::error_code Engine::apply_mode(IoBlock& block)
     {
         block.members = block.member_defaults;
         auto const it = block.member_overloads.find(block.mode_buf);
@@ -696,10 +716,15 @@ namespace piper::engine
             }
         }
         block.step->init(block);
-        block.step->on_mode_change(block.current_mode);
+        std::error_code const error = block.step->on_mode_change(block.current_mode);
+        if (error)
+        {
+            failed_node_ = block.node;
+        }
+        return error;
     }
 
-    void Engine::tick_at(std::size_t idx)
+    std::error_code Engine::tick_at(std::size_t idx)
     {
         HashedString const& stage = stage_data_[idx];
         auto const&  order = per_stage_order_[idx];
@@ -713,15 +738,20 @@ namespace piper::engine
             // several engines (hardware singletons); input()/output()
             // must resolve against THIS engine's wiring.
             block->step->init(*block);
-            block->step->compute(stage);
+            if (std::error_code const error = block->step->compute(stage))
+            {
+                failed_node_ = block->node;
+                return error;
+            }
         }
+        return {};
     }
 
-    void Engine::tick(HashedString current)
+    std::error_code Engine::tick(HashedString current)
     {
         if (not ok_)
         {
-            return;
+            return EngineError::NotBuilt;
         }
         // Hash-id compare: one uint64 per iteration. stage_data_ is
         // typically <10 entries, so linear is faster than a hash map
@@ -731,23 +761,27 @@ namespace piper::engine
             if (stage_data_[i].id == current.id)
             {
                 now_ = clock_();
-                tick_at(i);
-                return;
+                return tick_at(i);
             }
         }
+        return EngineError::UnknownStage;
     }
 
-    void Engine::play()
+    std::error_code Engine::play()
     {
         if (not ok_)
         {
-            return;
+            return EngineError::NotBuilt;
         }
         now_ = clock_();
         for (std::size_t i = 0; i < stage_data_.size(); ++i)
         {
-            tick_at(i);
+            if (std::error_code const error = tick_at(i))
+            {
+                return error;
+            }
         }
+        return {};
     }
 
     Step* Engine::step_for(piper::NodeId id)

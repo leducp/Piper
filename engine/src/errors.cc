@@ -15,6 +15,15 @@ namespace piper::engine
             {
                 case EngineError::UnknownProfile: { return "the graph has no profile of that name"; }
                 case EngineError::DuplicateStep:  { return "a step of that type is already registered"; }
+                case EngineError::NotBuilt:       { return "not built yet, pins, members, modes and now() are valid from declare_io() on"; }
+                case EngineError::WrongType:      { return "the value has another type"; }
+                case EngineError::UnwiredInput:   { return "the input is not wired"; }
+                case EngineError::UnknownPin:     { return "the node has no pin of that name"; }
+                case EngineError::UnknownMember:  { return "the node has no member of that name"; }
+                case EngineError::InvalidMember:  { return "a member value is not valid"; }
+                case EngineError::UnknownExternal: { return "no external input or output has that name"; }
+                case EngineError::UnknownStage:   { return "the graph has no stage of that name"; }
+                case EngineError::DuplicateInput: { return "the input is already declared"; }
             }
             return "unknown engine error";
         }
@@ -23,18 +32,38 @@ namespace piper::engine
         {
             switch (static_cast<EngineError>(value))
             {
-                case EngineError::UnknownProfile: { return std::errc::no_such_file_or_directory; }
-                case EngineError::DuplicateStep:  { return std::errc::file_exists; }
+                case EngineError::UnknownProfile:
+                case EngineError::UnwiredInput:
+                case EngineError::UnknownPin:
+                case EngineError::UnknownMember:
+                case EngineError::UnknownExternal:
+                case EngineError::UnknownStage:
+                {
+                    return std::errc::no_such_file_or_directory;
+                }
+                case EngineError::WrongType:
+                case EngineError::InvalidMember:
+                {
+                    return std::errc::invalid_argument;
+                }
+                case EngineError::DuplicateStep:
+                case EngineError::DuplicateInput:
+                {
+                    return std::errc::file_exists;
+                }
+                case EngineError::NotBuilt:
+                {
+                    return std::errc::operation_not_permitted;
+                }
             }
             return { value, *this };
         }
     };
 
-    constinit EngineCategory const the_engine_category{};
-
     std::error_category const& engine_category()
     {
-        return the_engine_category;
+        static EngineCategory const category;
+        return category;
     }
 
     std::error_code make_error_code(EngineError e)

@@ -49,7 +49,7 @@ namespace piper_engine_test
 
         Engine e;
         EXPECT_TRUE(e.build(g, steps).ok);
-        auto const* out = e.output<double>("out");
+        auto const* out = e.output<double>("out").value_or(nullptr);
         std::vector<double> samples;
         for (int i = 0; i < ticks; ++i)
         {
@@ -134,8 +134,8 @@ TEST(Quantize, RoundsToNearestStep)
 
     Engine e;
     ASSERT_TRUE(e.build(g, steps).ok);
-    double* value = e.input<double>("in");
-    auto const* out = e.output<double>("out");
+    double* value = e.input<double>("in").value_or(nullptr);
+    auto const* out = e.output<double>("out").value_or(nullptr);
     ASSERT_NE(value, nullptr);
     ASSERT_NE(out, nullptr);
 
@@ -148,8 +148,8 @@ TEST(Quantize, RoundsToNearestStep)
 
     g.set_attr_value(q, "step", "0.0");
     ASSERT_TRUE(e.build(g, steps).ok);
-    value = e.input<double>("in");
-    out   = e.output<double>("out");
+    value = e.input<double>("in").value_or(nullptr);
+    out   = e.output<double>("out").value_or(nullptr);
     *value = 0.26;
     e.play();
     EXPECT_DOUBLE_EQ(*out, 0.26);
@@ -179,7 +179,7 @@ TEST(SignalsExample, RunsInTheEngine)
     std::vector<double const*> outputs;
     for (auto const& [name, limit] : peaks)
     {
-        outputs.push_back(e.output<double>(name));
+        outputs.push_back(e.output<double>(name).value_or(nullptr));
         ASSERT_NE(outputs.back(), nullptr) << name;
     }
     std::vector<double> peak(peaks.size(), 0.0);

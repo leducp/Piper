@@ -5,6 +5,7 @@
 #include <string>
 
 #include "piper/engine/step.h"
+#include "step/member.h"
 
 namespace piper::engine::step
 {
@@ -18,39 +19,46 @@ namespace piper::engine::step
     public:
         static std::string type_name() { return std::string("alpha_beta") + type_suffix<T>(); }
 
-        void declare_io() override
+        std::error_code declare_io() override
         {
-            in_    = declare_input<T>("in");
-            stamp_ = declare_input<int64_t>("stamp", /*optional=*/true);
-            declare_output<T>("out", out_);
+            return first_error({ declare_input("in", in_),
+                                 declare_input("stamp", stamp_, /*optional=*/true),
+                                 declare_output("out", out_) });
         }
 
-        void on_mode_change(HashedString) override
+        std::error_code on_mode_change(HashedString) override
         {
-            alpha_ = std::stod(member("alpha"));
-            beta_  = std::stod(member("beta"));
+            return first_error({ load_member(*this, "alpha", alpha_),
+                                 load_member(*this, "beta", beta_) });
         }
 
-        void compute(HashedString stage) override
+        std::error_code compute(HashedString stage) override
         {
-            if (pin_active("in", stage))
+            result<bool> const measured  = pin_active("in", stage);
+            result<bool> const predicted = pin_active("out", stage);
+            if (not measured or not predicted)
             {
-                correct(static_cast<double>(input(in_)), measurement_time());
+                return EngineError::UnknownPin;
             }
-            if (pin_active("out", stage) and initialized_)
+            if (*measured)
             {
-                out_ = static_cast<T>(x_ + v_ * seconds_f(now() - t_).count());
+                correct(static_cast<double>(input(in_)->get()), measurement_time());
             }
+            if (*predicted and initialized_)
+            {
+                out_ = static_cast<T>(x_ + v_ * seconds_f(*now() - t_).count());
+            }
+            return {};
         }
 
     private:
         nanoseconds measurement_time() const
         {
-            if (has_input(stamp_))
+            if (auto const stamp = input(stamp_))
             {
-                return nanoseconds{ input(stamp_) };
+                return nanoseconds{ stamp->get() };
             }
-            return now();
+            return *now();
         }
 
         void correct(double z, nanoseconds t)

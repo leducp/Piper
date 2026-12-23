@@ -1,9 +1,8 @@
 #include <gtest/gtest.h>
 
-#include <stdexcept>
-
 #include "piper/engine/step.h"
 
+using piper::engine::EngineError;
 using piper::engine::HashedString;
 using piper::engine::Step;
 
@@ -12,35 +11,37 @@ namespace piper_engine_test
     class EarlyClockStep final : public Step
     {
     public:
-        EarlyClockStep() { now(); }
-        void compute(HashedString) override {}
+        EarlyClockStep() : early{ now() } {}
+        std::error_code compute(HashedString) override { return {}; }
+
+        piper::result<piper::engine::nanoseconds> early;
     };
 
     class IdleStep final : public Step
     {
     public:
-        void compute(HashedString) override {}
+        std::error_code compute(HashedString) override { return {}; }
     };
 }
 
-TEST(UnbuiltStep, AccessorsThrow)
+TEST(UnbuiltStep, AccessorsFail)
 {
-    EXPECT_THROW(piper_engine_test::EarlyClockStep{}, std::logic_error);
+    EXPECT_EQ(piper_engine_test::EarlyClockStep{}.early.error(), EngineError::NotBuilt);
 
     piper_engine_test::IdleStep step;
     double storage = 0.0;
-    EXPECT_THROW(step.now(),                                 std::logic_error);
-    EXPECT_THROW(step.pin_active("in", "control"),           std::logic_error);
-    EXPECT_THROW(step.member("gain"),                        std::logic_error);
-    EXPECT_THROW(step.input<double>("in"),                   std::logic_error);
-    EXPECT_THROW(step.has_input("in"),                       std::logic_error);
-    EXPECT_THROW(step.output<double>("out"),                 std::logic_error);
-    EXPECT_THROW(step.set_output("out", 1.0),                std::logic_error);
-    EXPECT_THROW(step.current_profile(),                     std::logic_error);
-    EXPECT_THROW(step.current_mode(),                        std::logic_error);
-    EXPECT_THROW(step.supported_modes(),                     std::logic_error);
-    EXPECT_THROW(step.declare_input<double>("in"),           std::logic_error);
-    EXPECT_THROW(step.declare_output("out", storage),        std::logic_error);
-    EXPECT_THROW(step.declare_external_input("x", storage),  std::logic_error);
-    EXPECT_THROW(step.declare_external_output("y", storage), std::logic_error);
+    EXPECT_EQ(step.now().error(), EngineError::NotBuilt);
+    EXPECT_EQ(step.pin_active("in", "control").error(), EngineError::NotBuilt);
+    EXPECT_EQ(step.member("gain").error(), EngineError::NotBuilt);
+    EXPECT_EQ(step.input<double>("in").error(), EngineError::NotBuilt);
+    EXPECT_EQ(step.input<double>("in").error(), EngineError::NotBuilt);
+    EXPECT_EQ(step.output<double>("out").error(), EngineError::NotBuilt);
+    EXPECT_EQ(step.set_output("out", 1.0), EngineError::NotBuilt);
+    EXPECT_EQ(step.current_profile().error(), EngineError::NotBuilt);
+    EXPECT_EQ(step.current_mode().error(), EngineError::NotBuilt);
+    EXPECT_EQ(step.supported_modes().error(), EngineError::NotBuilt);
+    EXPECT_EQ(step.declare_input<double>("in"), EngineError::NotBuilt);
+    EXPECT_EQ(step.declare_output("out", storage), EngineError::NotBuilt);
+    EXPECT_EQ(step.declare_external_input("x", storage), EngineError::NotBuilt);
+    EXPECT_EQ(step.declare_external_output("y", storage), EngineError::NotBuilt);
 }

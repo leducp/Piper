@@ -74,16 +74,27 @@ namespace piper
         }
     };
 
-    constinit GraphCategory const the_graph_category{};
-
     std::unexpected<std::error_code> not_found()
     {
         return std::unexpected(std::make_error_code(std::errc::no_such_file_or_directory));
     }
 
+    std::error_code first_error(std::initializer_list<std::error_code> errors)
+    {
+        for (std::error_code const& error : errors)
+        {
+            if (error)
+            {
+                return error;
+            }
+        }
+        return {};
+    }
+
     std::error_category const& graph_category()
     {
-        return the_graph_category;
+        static GraphCategory const category;
+        return category;
     }
 
     std::error_code make_error_code(GraphError e)

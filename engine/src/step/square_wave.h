@@ -6,6 +6,7 @@
 #include <string>
 
 #include "piper/engine/step.h"
+#include "step/member.h"
 
 namespace piper::engine::step
 {
@@ -17,22 +18,22 @@ namespace piper::engine::step
     public:
         static std::string type_name() { return std::string("square_wave") + type_suffix<T>(); }
 
-        void declare_io() override
+        std::error_code declare_io() override
         {
-            dt_in_ = declare_input<T>("dt_in", /*optional=*/true);
-            declare_output<T>("out", out_);
+            return first_error({ declare_input("dt_in", dt_in_, /*optional=*/true),
+                                 declare_output("out", out_) });
         }
 
-        void on_mode_change(HashedString) override
+        std::error_code on_mode_change(HashedString) override
         {
-            frequency_ = std::stod(member("frequency"));
-            amplitude_ = std::stod(member("amplitude"));
-            phase_     = std::stod(member("phase"));
-            duty_      = std::stod(member("duty"));
-            dt_member_ = std::stod(member("dt"));
+            return first_error({ load_member(*this, "frequency", frequency_),
+                                 load_member(*this, "amplitude", amplitude_),
+                                 load_member(*this, "phase", phase_),
+                                 load_member(*this, "duty", duty_),
+                                 load_member(*this, "dt", dt_member_) });
         }
 
-        void compute(HashedString) override
+        std::error_code compute(HashedString) override
         {
             double const dt     = resolve_dt(dt_in_, dt_member_);
             double const cycles = frequency_ * t_ + phase_ / (2.0 * std::numbers::pi_v<double>);
@@ -44,6 +45,7 @@ namespace piper::engine::step
             }
             out_ = static_cast<T>(level);
             t_ += dt;
+            return {};
         }
 
     private:

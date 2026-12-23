@@ -21,6 +21,7 @@ using piper::PinRef;
 using piper::Point;
 using piper::engine::BuildDiagnostic;
 using piper::engine::Engine;
+using piper::engine::EngineError;
 using piper::engine::StepRegistry;
 
 namespace
@@ -80,18 +81,20 @@ namespace
     class Device final : public piper::engine::Step
     {
     public:
-        void declare_io() override
+        std::error_code declare_io() override
         {
             declare_external_input<float>("cmd", cmd_);
             declare_external_input<int32_t>("gain", gain_);
             declare_external_output<float>("scaled", scaled_);
             declare_external_output<int32_t>("ticks", ticks_);
+            return {};
         }
 
-        void compute(piper::engine::HashedString) override
+        std::error_code compute(piper::engine::HashedString) override
         {
             scaled_ = cmd_ * static_cast<float>(gain_);
             ++ticks_;
+            return {};
         }
 
         float const* cmd_addr() const { return &cmd_; }
@@ -120,8 +123,8 @@ namespace
     class WrongKindStep final : public piper::engine::Step
     {
     public:
-        void declare_io() override { declare_output<float>("value", v_); }
-        void compute(piper::engine::HashedString) override {}
+        std::error_code declare_io() override { declare_output<float>("value", v_); return {}; }
+        std::error_code compute(piper::engine::HashedString) override { return {}; }
 
     private:
         float v_{0.0f};
@@ -130,8 +133,8 @@ namespace
     class WrongRoleStep final : public piper::engine::Step
     {
     public:
-        void declare_io() override { declare_external_input<float>("value", v_); }
-        void compute(piper::engine::HashedString) override {}
+        std::error_code declare_io() override { declare_external_input<float>("value", v_); return {}; }
+        std::error_code compute(piper::engine::HashedString) override { return {}; }
 
     private:
         float v_{0.0f};
@@ -140,7 +143,7 @@ namespace
     class SilentStep final : public piper::engine::Step
     {
     public:
-        void compute(piper::engine::HashedString) override {}
+        std::error_code compute(piper::engine::HashedString) override { return {}; }
     };
 
     NodeType single_attr_meta(std::string type, AttributeSpec::Role role)
@@ -192,8 +195,8 @@ TEST(EngineExternalIO, SetInputFlowsThroughPipelineToOutput)
     auto res = e.build(g, sr);
     ASSERT_TRUE(res.ok) << first_message(res);
 
-    float*       target   = e.input<float>("target");
-    float const* measured = e.output<float>("measured");
+    float*       target   = e.input<float>("target").value_or(nullptr);
+    float const* measured = e.output<float>("measured").value_or(nullptr);
     ASSERT_NE(target, nullptr);
     ASSERT_NE(measured, nullptr);
 
@@ -223,8 +226,8 @@ TEST(EngineExternalIO, DoubleSetInputFlowsThroughPipelineToOutput)
     auto res = e.build(g, sr);
     ASSERT_TRUE(res.ok) << first_message(res);
 
-    double*       target   = e.input<double>("target");
-    double const* measured = e.output<double>("measured");
+    double*       target   = e.input<double>("target").value_or(nullptr);
+    double const* measured = e.output<double>("measured").value_or(nullptr);
     ASSERT_NE(target, nullptr);
     ASSERT_NE(measured, nullptr);
 
@@ -244,14 +247,14 @@ TEST(EngineExternalIO, UnknownNameOrWrongTypeReturnsNullptr)
     Engine e;
     ASSERT_TRUE(e.build(g, sr).ok);
 
-    EXPECT_EQ(e.input<float>("does_not_exist"),  nullptr);
-    EXPECT_EQ(e.output<float>("does_not_exist"), nullptr);
-    EXPECT_EQ(e.input<int32_t>("target"),        nullptr);   // wrong type
-    EXPECT_EQ(e.input<double>("target"),         nullptr);   // wrong width
-    EXPECT_EQ(e.output<double>("measured"),      nullptr);
+    EXPECT_EQ(e.input<float>("does_not_exist").error(),  EngineError::UnknownExternal);
+    EXPECT_EQ(e.output<float>("does_not_exist").error(), EngineError::UnknownExternal);
+    EXPECT_EQ(e.input<int32_t>("target").error(),        EngineError::WrongType);
+    EXPECT_EQ(e.input<double>("target").error(),         EngineError::WrongType);   // wrong width
+    EXPECT_EQ(e.output<double>("measured").error(),      EngineError::WrongType);
     // Directions are separate namespaces.
-    EXPECT_EQ(e.output<float>("target"),         nullptr);
-    EXPECT_EQ(e.input<float>("measured"),        nullptr);
+    EXPECT_EQ(e.output<float>("target").error(),         EngineError::UnknownExternal);
+    EXPECT_EQ(e.input<float>("measured").error(),        EngineError::UnknownExternal);
 }
 
 TEST(EngineExternalIO, StepWithSeveralExternalInputsAndOutputs)
@@ -271,10 +274,10 @@ TEST(EngineExternalIO, StepWithSeveralExternalInputsAndOutputs)
     auto res = e.build(g, sr);
     ASSERT_TRUE(res.ok) << first_message(res);
 
-    float*         cmd    = e.input<float>("dev.cmd");
-    int32_t*       gain   = e.input<int32_t>("dev.gain");
-    float const*   scaled = e.output<float>("dev.scaled");
-    int32_t const* ticks  = e.output<int32_t>("dev.ticks");
+    float*         cmd    = e.input<float>("dev.cmd").value_or(nullptr);
+    int32_t*       gain   = e.input<int32_t>("dev.gain").value_or(nullptr);
+    float const*   scaled = e.output<float>("dev.scaled").value_or(nullptr);
+    int32_t const* ticks  = e.output<int32_t>("dev.ticks").value_or(nullptr);
     ASSERT_NE(cmd, nullptr);
     ASSERT_NE(gain, nullptr);
     ASSERT_NE(scaled, nullptr);
@@ -312,8 +315,8 @@ TEST(EngineExternalIO, InputAndOutputMayShareAName)
     Engine e;
     auto res = e.build(g, sr);
     ASSERT_TRUE(res.ok) << first_message(res);
-    EXPECT_NE(e.input<float>("x"), nullptr);
-    EXPECT_NE(e.output<float>("x"), nullptr);
+    EXPECT_TRUE(e.input<float>("x"));
+    EXPECT_TRUE(e.output<float>("x"));
 }
 
 TEST(EngineExternalIO, EmptyOutputNameIsNotExportedButStillTicks)
@@ -340,10 +343,10 @@ TEST(EngineExternalIO, EmptyOutputNameIsNotExportedButStillTicks)
 
     e.tick("control");
 
-    EXPECT_EQ(e.output<float>(""), nullptr);
+    EXPECT_FALSE(e.output<float>(""));
     auto const* by_id = e.step_for(sink_id);
     ASSERT_NE(by_id, nullptr);
-    EXPECT_FLOAT_EQ(by_id->input<float>("in"), 2.0f);
+    EXPECT_FLOAT_EQ(*by_id->input<float>("in"), 2.0f);
 }
 
 TEST(EngineExternalIO, EmptyInputNameIsNotExportedButStillTicks)
@@ -365,11 +368,11 @@ TEST(EngineExternalIO, EmptyInputNameIsNotExportedButStillTicks)
     Engine e;
     auto res = e.build(g, sr);
     ASSERT_TRUE(res.ok) << first_message(res);
-    EXPECT_EQ(e.input<float>(""), nullptr);
+    EXPECT_FALSE(e.input<float>(""));
 
     // The unnamed input keeps its default value, like an unwired pin.
     e.tick("control");
-    auto const* measured = e.output<float>("measured");
+    auto const* measured = e.output<float>("measured").value_or(nullptr);
     ASSERT_NE(measured, nullptr);
     EXPECT_FLOAT_EQ(*measured, 0.0f);
 }
@@ -468,7 +471,7 @@ TEST(EngineExternalIO, ExternalAttributeDeclaredAsPinFailsBuild)
     auto res = e.build(g, sr);
     EXPECT_FALSE(res.ok);
     EXPECT_TRUE(has_conflict(res, "declared by the step as a linkable pin"));
-    EXPECT_EQ(e.output<float>("v"), nullptr);
+    EXPECT_FALSE(e.output<float>("v"));
 }
 
 TEST(EngineExternalIO, ExternalDeclarationOnNonExternalAttributeFailsBuild)
@@ -506,7 +509,7 @@ TEST(EngineExternalIO, DataTypeMismatchBetweenGraphAndStepFailsBuild)
     auto res = e.build(g, sr);
     EXPECT_FALSE(res.ok);
     EXPECT_TRUE(has_conflict(res, "is declared as 'double' in the graph, but the step exposes 'float'"));
-    EXPECT_EQ(e.input<float>("command"), nullptr);
+    EXPECT_FALSE(e.input<float>("command"));
 }
 
 TEST(EngineExternalIO, HandBuiltLinkToExternalAttributeFailsBuild)

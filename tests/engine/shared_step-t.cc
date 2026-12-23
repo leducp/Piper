@@ -17,6 +17,7 @@ using piper::NodeType;
 using piper::PinRef;
 using piper::Point;
 using piper::engine::Engine;
+using piper::engine::EngineError;
 using piper::engine::hash_name;
 using piper::engine::Step;
 using piper::engine::StepRegistry;
@@ -31,24 +32,26 @@ namespace piper_engine_test
         static constexpr auto READ  = hash_name("read");
         static constexpr auto WRITE = hash_name("write");
 
-        void declare_io() override
+        std::error_code declare_io() override
         {
             declare_output<double>("measured", measured_);
             // Optional: the monitor pipeline wires only "measured" and
             // leaves "command" unwired; build() must not flag it.
             declare_input<double>("command", /*optional=*/true);
+            return {};
         }
 
-        void compute(piper::engine::HashedString current) override
+        std::error_code compute(piper::engine::HashedString current) override
         {
             if (current.id == READ)
             {
                 measured_ = state_;
             }
-            else if (current.id == WRITE and has_input("command"))
+            else if (current.id == WRITE and input<double>("command"))
             {
-                state_ = input<double>("command");
+                state_ = *input<double>("command");
             }
+            return {};
         }
 
         double state() const { return state_; }
@@ -61,8 +64,8 @@ namespace piper_engine_test
     class SourceStep final : public Step
     {
     public:
-        void declare_io() override { declare_output<double>("out", value_); }
-        void compute(piper::engine::HashedString) override {}
+        std::error_code declare_io() override { declare_output<double>("out", value_); return {}; }
+        std::error_code compute(piper::engine::HashedString) override { return {}; }
         void set(double v) { value_ = v; }
 
     private:
@@ -72,8 +75,8 @@ namespace piper_engine_test
     class SinkStep final : public Step
     {
     public:
-        void declare_io() override { declare_input<double>("in"); }
-        void compute(piper::engine::HashedString) override { last_ = input<double>("in"); }
+        std::error_code declare_io() override { declare_input<double>("in"); return {}; }
+        std::error_code compute(piper::engine::HashedString) override { last_ = *input<double>("in"); return {}; }
         double last() const { return last_; }
 
     private:
@@ -211,13 +214,13 @@ TEST(EngineSharedStep, OutputLookupStaysInItsEngine)
 
     a.play();
     b->play();
-    double const* measured = a.output<double>(dev, "measured");
+    double const* measured = a.output<double>(dev, "measured").value_or(nullptr);
     ASSERT_NE(measured, nullptr);
-    EXPECT_EQ(measured, b->output<double>(other_dev, "measured"));
-    EXPECT_EQ(a.output<double>(other_dev, "measured"), nullptr);
+    EXPECT_EQ(b->output<double>(other_dev, "measured"), measured);
+    EXPECT_EQ(a.output<double>(other_dev, "measured").error(), EngineError::UnknownPin);
 
     b.reset();
     EXPECT_EQ(a.output<double>(dev, "measured"), measured);
-    EXPECT_EQ(a.output<float>(dev, "measured"), nullptr);
-    EXPECT_EQ(a.output<double>(dev, "nope"), nullptr);
+    EXPECT_EQ(a.output<float>(dev, "measured").error(), EngineError::WrongType);
+    EXPECT_EQ(a.output<double>(dev, "nope").error(), EngineError::UnknownPin);
 }

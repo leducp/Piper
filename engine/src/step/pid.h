@@ -4,6 +4,7 @@
 #include <string>
 
 #include "piper/engine/step.h"
+#include "step/member.h"
 
 namespace piper::engine::step
 {
@@ -21,32 +22,32 @@ namespace piper::engine::step
     public:
         static std::string type_name() { return std::string("pid") + type_suffix<T>(); }
 
-        void declare_io() override
+        std::error_code declare_io() override
         {
-            setpoint_ = declare_input<T>("setpoint");
-            measured_ = declare_input<T>("measured");
-            kp_       = declare_input<T>("kp");
-            ki_       = declare_input<T>("ki");
-            kd_       = declare_input<T>("kd");
-            dt_in_    = declare_input<T>("dt_in", /*optional=*/true);
-            declare_output<T>("out", out_);
             first_tick_ = true;
+            return first_error({ declare_input("setpoint", setpoint_),
+                                 declare_input("measured", measured_),
+                                 declare_input("kp", kp_),
+                                 declare_input("ki", ki_),
+                                 declare_input("kd", kd_),
+                                 declare_input("dt_in", dt_in_, /*optional=*/true),
+                                 declare_output("out", out_) });
         }
 
-        void on_mode_change(HashedString) override
+        std::error_code on_mode_change(HashedString) override
         {
-            dt_member_ = std::stod(member("dt"));
-            out_min_   = std::stod(member("out_min"));
-            out_max_   = std::stod(member("out_max"));
+            return first_error({ load_member(*this, "dt", dt_member_),
+                                 load_member(*this, "out_min", out_min_),
+                                 load_member(*this, "out_max", out_max_) });
         }
 
-        void compute(HashedString) override
+        std::error_code compute(HashedString) override
         {
-            T const sp = input(setpoint_);
-            T const m  = input(measured_);
-            T const kp = input(kp_);
-            T const ki = input(ki_);
-            T const kd = input(kd_);
+            T const sp = input(setpoint_)->get();
+            T const m  = input(measured_)->get();
+            T const kp = input(kp_)->get();
+            T const ki = input(ki_)->get();
+            T const kd = input(kd_)->get();
 
             double const dt = resolve_dt(dt_in_, dt_member_);
 
@@ -94,6 +95,7 @@ namespace piper::engine::step
                 integral_ = next_integral;
             }
             out_ = u;
+            return {};
         }
 
     private:

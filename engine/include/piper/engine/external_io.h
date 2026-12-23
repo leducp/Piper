@@ -14,12 +14,12 @@ namespace piper::engine::step
     public:
         static std::string type_name() { return std::string("external_input") + type_suffix<T>(); }
 
-        void declare_io() override
+        std::error_code declare_io() override
         {
-            declare_external_input<T>("value", out_);
-            declare_output<T>("out", out_);
+            return first_error({ declare_external_input("value", out_),
+                                 declare_output("out", out_) });
         }
-        void compute(HashedString) override {}
+        std::error_code compute(HashedString) override { return {}; }
 
     private:
         T out_{};
@@ -32,12 +32,16 @@ namespace piper::engine::step
     public:
         static std::string type_name() { return std::string("external_output") + type_suffix<T>(); }
 
-        void declare_io() override
+        std::error_code declare_io() override
         {
-            in_ = declare_input<T>("in");
-            declare_external_output<T>("value", last_);
+            return first_error({ declare_input("in", in_),
+                                 declare_external_output("value", last_) });
         }
-        void compute(HashedString) override { last_ = input(in_); }
+        std::error_code compute(HashedString) override
+        {
+            last_ = input(in_)->get();
+            return {};
+        }
 
     private:
         InputRef<T> in_;
