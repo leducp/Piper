@@ -140,10 +140,7 @@ namespace piper::studio
                     theme_.font_path   = font_path_buf_;
                     theme_.font_size   = font_pending_size_;
                     wants_font_reload_ = true;
-                    Settings s;
-                    s.font_path = theme_.font_path;
-                    s.font_size = theme_.font_size;
-                    store_settings(s);
+                    save_font();
                 }
                 ImGui::CloseCurrentPopup();
             }
@@ -154,10 +151,7 @@ namespace piper::studio
                 {
                     theme_.font_path.clear();
                     wants_font_reload_ = true;
-                    Settings s;
-                    s.font_path = theme_.font_path;
-                    s.font_size = theme_.font_size;
-                    store_settings(s);
+                    save_font();
                 }
                 ImGui::CloseCurrentPopup();
             }

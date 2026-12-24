@@ -56,7 +56,7 @@ namespace piper::studio
         for (canvas::Node const& cn : doc.adapter.nodes())
         {
             Node const* n = doc.graph.find_node(cn.id.v);
-            if (n != nullptr and std::ranges::find(doc.editor.selection_ids(), cn.id) != doc.editor.selection_ids().end())
+            if (n != nullptr and doc.editor.selected(cn.id))
             {
                 targets.push_back({ n->id, n->pos, canvas::node_aabb(cn, doc.editor.layout()) });
             }
@@ -69,12 +69,9 @@ namespace piper::studio
         ImVec2 mean{ 0.0f, 0.0f };
         for (Target const& t : targets)
         {
-            bounds.min.x = std::min(bounds.min.x, t.box.min.x);
-            bounds.max.x = std::max(bounds.max.x, t.box.max.x);
-            bounds.min.y = std::min(bounds.min.y, t.box.min.y);
-            bounds.max.y = std::max(bounds.max.y, t.box.max.y);
-            mean.x += 0.5f * (t.box.min.x + t.box.max.x) / float(targets.size());
-            mean.y += 0.5f * (t.box.min.y + t.box.max.y) / float(targets.size());
+            bounds = bounds.joined(t.box);
+            mean.x += t.box.centre().x / float(targets.size());
+            mean.y += t.box.centre().y / float(targets.size());
         }
 
         doc.command_stack.open_group();
@@ -87,8 +84,8 @@ namespace piper::studio
                 case AlignMode::Right:   { np.x += bounds.max.x - t.box.max.x; break; }
                 case AlignMode::Top:     { np.y += bounds.min.y - t.box.min.y; break; }
                 case AlignMode::Bottom:  { np.y += bounds.max.y - t.box.max.y; break; }
-                case AlignMode::CenterH: { np.y += mean.y - 0.5f * (t.box.min.y + t.box.max.y); break; }
-                case AlignMode::CenterV: { np.x += mean.x - 0.5f * (t.box.min.x + t.box.max.x); break; }
+                case AlignMode::CenterH: { np.y += mean.y - t.box.centre().y; break; }
+                case AlignMode::CenterV: { np.x += mean.x - t.box.centre().x; break; }
             }
             if (np != t.pos)
             {

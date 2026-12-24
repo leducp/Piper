@@ -25,8 +25,6 @@ namespace piper::canvas
         // Each mutator returns true iff the selection actually changed.
         bool clear();
         bool set(std::span<NodeId const> ids);
-        bool add(NodeId id);
-        bool remove(NodeId id);
         bool toggle(NodeId id);
 
     private:

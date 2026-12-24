@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 #include <imgui.h>
@@ -43,11 +44,8 @@ namespace piper::canvas
             auto const pin_hit = pin_at(cursor_canvas);
             if (pin_hit.has_value())
             {
-                EventPayload ev{};
-                ev.kind     = Event::PinSideToggled;
-                ev.node     = pin_hit->node_id;
-                ev.pin_from = pin_hit->pin->id;
-                pending_events_.push_back(ev);
+                pending_events_.push_back({ .kind = Event::PinSideToggled, .node = pin_hit->node_id,
+                                            .pin_from = pin_hit->pin->id });
             }
         }
 
@@ -62,12 +60,6 @@ namespace piper::canvas
                 context_menu_pin_ = pin_hit->pin->id;
             }
             context_menu_canvas_ = cursor_canvas;
-
-            EventPayload ev{};
-            ev.kind = Event::ContextMenuRequested;
-            ev.node = context_menu_node_;
-            ev.pos  = cursor_canvas;
-            pending_events_.push_back(ev);
 
             ImGui::OpenPopup("##canvas_ctx");
         }
@@ -89,11 +81,8 @@ namespace piper::canvas
         if (left_double_clicked)
         {
             auto const hit = hit_test_node(nodes, cursor_canvas, layout_);
-            EventPayload ev{};
-            ev.kind = Event::DoubleClicked;
-            ev.node = hit.value_or(invalid_node_id);
-            ev.pos  = cursor_canvas;
-            pending_events_.push_back(ev);
+            pending_events_.push_back({ .kind = Event::DoubleClicked, .node = hit.value_or(invalid_node_id),
+                                        .pos = cursor_canvas });
         }
 
         // Mouse-down dispatch: pin > node > empty.
@@ -139,39 +128,18 @@ namespace piper::canvas
                         pending_reduce_node_      = *node_hit;
                     }
 
-                    drag_lead_start_pos_ = ImVec2{ 0.0f, 0.0f };
-                    bool lead_found      = false;
-                    for (auto const& n : nodes)
-                    {
-                        if (n.id == *node_hit)
-                        {
-                            drag_lead_start_pos_ = n.pos;
-                            lead_found           = true;
-                            break;
-                        }
-                    }
-                    // hit_test_node just returned this id, so missing
-                    // it from `nodes` means the host's mirror is out
-                    // of sync. Skip the drag setup rather than anchor
-                    // the snap at the canvas origin.
-                    if (lead_found)
-                    {
-                    dragging_nodes_     = true;
-                    drag_start_canvas_  = cursor_canvas;
-                    drag_delta_         = ImVec2{ 0.0f, 0.0f };
+                    dragging_nodes_      = true;
+                    drag_start_canvas_   = cursor_canvas;
+                    drag_delta_          = ImVec2{ 0.0f, 0.0f };
+                    drag_lead_start_pos_ = std::ranges::find(nodes, *node_hit, &Node::id)->pos;
                     drag_start_positions_.clear();
-                    drag_start_positions_.reserve(selection_.size());
                     for (NodeId const id : selection_.ids())
                     {
-                        for (auto const& n : nodes)
+                        auto const n = std::ranges::find(nodes, id, &Node::id);
+                        if (n != nodes.end())
                         {
-                            if (n.id == id)
-                            {
-                                drag_start_positions_.emplace_back(id, n.pos);
-                                break;
-                            }
+                            drag_start_positions_.emplace_back(id, n->pos);
                         }
-                    }
                     }
                 }
                 else
@@ -201,10 +169,7 @@ namespace piper::canvas
                         {
                             selection_changed = true;
                         }
-                        EventPayload ev{};
-                        ev.kind = Event::ExtraDragStarted;
-                        ev.pos  = cursor_canvas;
-                        pending_events_.push_back(ev);
+                        pending_events_.push_back({ .kind = Event::ExtraDragStarted, .pos = cursor_canvas });
                     }
                     else
                     {
@@ -228,44 +193,20 @@ namespace piper::canvas
 
     void Editor::drag_extra(ImVec2 const& cursor_canvas)
     {
-        if (extra_dragging_)
+        if (not extra_dragging_)
         {
-            // Defensive: if the button has been released but we never
-            // saw the IsMouseReleased frame (canvas wasn't drawn,
-            // drag escaped the window), synthesize a single Ended
-            // event so we don't re-emit Moved forever next visit.
-            // Skip when IsMouseReleased is firing this frame -- that
-            // is the normal release and the regular branch handles
-            // it.
-            if (not ImGui::IsMouseDown(ImGuiMouseButton_Left)
-                and not ImGui::IsMouseReleased(ImGuiMouseButton_Left))
-            {
-                extra_dragging_ = false;
-                EventPayload ev{};
-                ev.kind = Event::ExtraDragEnded;
-                ev.pos  = cursor_canvas;
-                pending_events_.push_back(ev);
-            }
-            else
-            {
-                if (cursor_canvas.x != extra_drag_last_canvas_.x
-                    or cursor_canvas.y != extra_drag_last_canvas_.y)
-                {
-                    extra_drag_last_canvas_ = cursor_canvas;
-                    EventPayload ev{};
-                    ev.kind = Event::ExtraDragMoved;
-                    ev.pos  = cursor_canvas;
-                    pending_events_.push_back(ev);
-                }
-                if (ImGui::IsMouseReleased(ImGuiMouseButton_Left))
-                {
-                    extra_dragging_ = false;
-                    EventPayload ev{};
-                    ev.kind = Event::ExtraDragEnded;
-                    ev.pos  = cursor_canvas;
-                    pending_events_.push_back(ev);
-                }
-            }
+            return;
+        }
+        if (cursor_canvas.x != extra_drag_last_canvas_.x or cursor_canvas.y != extra_drag_last_canvas_.y)
+        {
+            extra_drag_last_canvas_ = cursor_canvas;
+            pending_events_.push_back({ .kind = Event::ExtraDragMoved, .pos = cursor_canvas });
+        }
+        // Not IsMouseReleased(): the release is missed when the canvas was not drawn on its frame.
+        if (not ImGui::IsMouseDown(ImGuiMouseButton_Left))
+        {
+            extra_dragging_ = false;
+            pending_events_.push_back({ .kind = Event::ExtraDragEnded, .pos = cursor_canvas });
         }
     }
 
@@ -326,12 +267,9 @@ namespace piper::canvas
                 {
                     for (auto const& entry : drag_start_positions_)
                     {
-                        EventPayload ev{};
-                        ev.kind = Event::NodeMoved;
-                        ev.node = entry.first;
-                        ev.pos  = ImVec2{ entry.second.x + drag_delta_.x,
-                                          entry.second.y + drag_delta_.y };
-                        pending_events_.push_back(ev);
+                        pending_events_.push_back({ .kind = Event::NodeMoved, .node = entry.first,
+                                                    .pos = ImVec2{ entry.second.x + drag_delta_.x,
+                                                                   entry.second.y + drag_delta_.y } });
                     }
                 }
                 else if (pending_reduce_to_single_)
@@ -368,7 +306,7 @@ namespace piper::canvas
         {
             box_current_canvas_ = cursor_canvas;
             Aabb const  box     = make_aabb(box_start_canvas_, box_current_canvas_);
-            auto const  hits    = nodes_in_box(nodes, box, layout_);
+            auto const  hits    = cull_visible(nodes, box, layout_);
 
             std::vector<NodeId> next;
             next.reserve(box_select_base_.size() + hits.size());
@@ -398,66 +336,48 @@ namespace piper::canvas
         return selection_changed;
     }
 
+    Connect Editor::check_drop(Pin const& source, PinHit const& target) const
+    {
+        if (target.node_id == connect_from_node_id_)
+        {
+            return Connect::SameNode;
+        }
+        if (target.kind == connect_from_kind_)
+        {
+            return Connect::KindMismatch;
+        }
+        if (connect_from_kind_ == PinKind::Output)
+        {
+            return source_.can_connect(source, *target.pin);
+        }
+        return source_.can_connect(*target.pin, source);
+    }
+
     void Editor::drop_link(ImVec2 const& cursor_canvas)
     {
-        auto const& nodes = source_.nodes();
-        // Defensive: button is up AND this isn't the release frame --
-        // the release event must have been missed; drop the ghost
-        // link silently. The normal connect-release block below
-        // handles the standard case.
-        if (connecting_
-            and not ImGui::IsMouseDown(ImGuiMouseButton_Left)
-            and not ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+        if (not connecting_ or ImGui::IsMouseDown(ImGuiMouseButton_Left))
         {
-            connecting_ = false;
+            return;
         }
-
-        // Connect-release: emits LinkCreated when the user drops the
-        // ghost link on a compatible pin. Re-evaluates can_connect at
-        // release time to match the user-visible ghost color.
-        if (connecting_ and ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+        connecting_ = false;
+        // The release was missed (canvas not drawn on its frame): drop the ghost link silently.
+        if (not ImGui::IsMouseReleased(ImGuiMouseButton_Left))
         {
-            auto const src_it = pin_index_.find(connect_from_pin_id_);
-            if (src_it != pin_index_.end())
-            {
-                Pin const& src_pin = *src_it->second.pin;
-                float const r_hit  = pin_hit_radius();
-                auto const  target = hit_test_pin(nodes, cursor_canvas, layout_, r_hit);
-
-                if (target.has_value()
-                    and target->pin->id  != connect_from_pin_id_
-                    and target->node_id  != connect_from_node_id_
-                    and target->kind     != connect_from_kind_)
-                {
-                    Pin const& tgt_pin = *target->pin;
-                    Connect status = Connect::Allow;
-                    if (connect_from_kind_ == PinKind::Output)
-                    {
-                        status = source_.can_connect(src_pin, tgt_pin);
-                    }
-                    else
-                    {
-                        status = source_.can_connect(tgt_pin, src_pin);
-                    }
-                    if (status == Connect::Allow)
-                    {
-                        EventPayload ev{};
-                        ev.kind = Event::LinkCreated;
-                        if (connect_from_kind_ == PinKind::Output)
-                        {
-                            ev.pin_from = connect_from_pin_id_;
-                            ev.pin_to   = target->pin->id;
-                        }
-                        else
-                        {
-                            ev.pin_from = target->pin->id;
-                            ev.pin_to   = connect_from_pin_id_;
-                        }
-                        pending_events_.push_back(ev);
-                    }
-                }
-            }
-            connecting_ = false;
+            return;
         }
+        auto const source = pin_index_.find(connect_from_pin_id_);
+        auto const target = hit_test_pin(source_.nodes(), cursor_canvas, layout_, pin_hit_radius());
+        if (source == pin_index_.end() or not target.has_value()
+            or check_drop(*source->second.pin, *target) != Connect::Allow)
+        {
+            return;
+        }
+        PinId from = connect_from_pin_id_;
+        PinId to   = target->pin->id;
+        if (connect_from_kind_ == PinKind::Input)
+        {
+            std::swap(from, to);
+        }
+        pending_events_.push_back({ .kind = Event::LinkCreated, .pin_from = from, .pin_to = to });
     }
 }

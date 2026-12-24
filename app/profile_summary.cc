@@ -33,6 +33,15 @@ namespace piper::studio
         return modes.size() > 2 or modes.front() != "enable";
     }
 
+    void append_item(std::string& list, char const* separator, std::string const& item)
+    {
+        if (not list.empty())
+        {
+            list += separator;
+        }
+        list += item;
+    }
+
     std::string describe_mode(Node const& node, std::string const& mode)
     {
         if (mode.empty())
@@ -50,11 +59,7 @@ namespace piper::studio
             {
                 continue;
             }
-            if (not values.empty())
-            {
-                values += ", ";
-            }
-            values += a.name + " = " + member_in(a, mode);
+            append_item(values, ", ", a.name + " = " + member_in(a, mode));
         }
         if (values.empty())
         {
@@ -103,28 +108,16 @@ namespace piper::studio
             std::string const mode = mode_in(profile, node.id);
             if (mode == "disable")
             {
-                if (not disables.empty())
-                {
-                    disables += ", ";
-                }
-                disables += node.name;
+                append_item(disables, ", ", node.name);
             }
             else if (std::find(changed.begin(), changed.end(), node.id) != changed.end())
             {
-                if (not parts.empty())
-                {
-                    parts += "; ";
-                }
-                parts += node.name + ": " + describe_mode(node, mode);
+                append_item(parts, "; ", node.name + ": " + describe_mode(node, mode));
             }
         }
         if (not disables.empty())
         {
-            if (not parts.empty())
-            {
-                parts += "; ";
-            }
-            parts += "disables " + disables;
+            append_item(parts, "; ", "disables " + disables);
         }
         return profile.name + " — " + parts;
     }

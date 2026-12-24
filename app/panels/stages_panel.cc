@@ -1,4 +1,3 @@
-#include <cstring>
 #include <memory>
 
 #include <imgui.h>
@@ -39,11 +38,8 @@ namespace piper::studio
         // Collect requests and apply after the loop -- swapping or
         // erasing during iteration would skip / double-act.
         std::string to_remove;
-        std::string move_up;
-        std::string move_down;
-        std::string drag_from;
-        std::string drag_before;   // empty = move to end
-        bool        drag_to_end = false;
+        std::string moved;
+        std::string target;   // the stage whose place it takes; empty = move to the end
 
         std::size_t const stage_count = graph.stages().size();
         for (std::size_t i = 0; i < stage_count; ++i)
@@ -56,9 +52,10 @@ namespace piper::studio
                 up_reason = "Already first in run order";
             }
             ui::begin_greyed(up_reason);
-            if (ImGui::ArrowButton("##up", ImGuiDir_Up))
+            if (ImGui::ArrowButton("##up", ImGuiDir_Up) and i > 0)
             {
-                move_up = s.name;
+                moved  = s.name;
+                target = graph.stages()[i - 1].name;
             }
             ui::end_greyed(up_reason);
             ImGui::SameLine();
@@ -68,9 +65,10 @@ namespace piper::studio
                 down_reason = "Already last in run order";
             }
             ui::begin_greyed(down_reason);
-            if (ImGui::ArrowButton("##down", ImGuiDir_Down))
+            if (ImGui::ArrowButton("##down", ImGuiDir_Down) and i + 1 < stage_count)
             {
-                move_down = s.name;
+                moved  = s.name;
+                target = graph.stages()[i + 1].name;
             }
             ui::end_greyed(down_reason);
             ImGui::SameLine();
@@ -79,31 +77,13 @@ namespace piper::studio
                 to_remove = s.name;
             }
             ImGui::SameLine();
-            float col[4] = {
-                float(s.color.r()) / 255.0f,
-                float(s.color.g()) / 255.0f,
-                float(s.color.b()) / 255.0f,
-                float(s.color.a()) / 255.0f,
-            };
-            ImGuiColorEditFlags const flags =
-                  ImGuiColorEditFlags_NoInputs
-                | ImGuiColorEditFlags_NoLabel
-                | ImGuiColorEditFlags_AlphaPreview;
-            bool const color_changed = ImGui::ColorEdit3("##color", col, flags);
+            rgba colour = s.color;
+            bool const colour_changed = ui::colour_edit("##color", colour, ImGuiColorEditFlags_NoInputs
+                | ImGuiColorEditFlags_NoLabel | ImGuiColorEditFlags_AlphaPreview | ImGuiColorEditFlags_NoAlpha);
             held.follow_last_item();
-            if (color_changed)
+            if (colour_changed)
             {
-                auto to_byte = [](float x) -> uint8_t
-                {
-                    if (x <= 0.0f) { return 0; }
-                    if (x >= 1.0f) { return 255; }
-                    return uint8_t(x * 255.0f + 0.5f);
-                };
-                rgba const new_c = rgba::from_components(
-                    to_byte(col[0]), to_byte(col[1]), to_byte(col[2]),
-                    s.color.a());
-                stack.push(std::make_unique<SetStageColorCommand>(s.name, new_c),
-                           graph);
+                stack.push(std::make_unique<SetStageColorCommand>(s.name, colour), graph);
                 dirty = true;
             }
             ImGui::SameLine();
@@ -123,8 +103,8 @@ namespace piper::studio
             {
                 if (auto const* payload = ImGui::AcceptDragDropPayload("PIPER_STAGE"))
                 {
-                    drag_from   = static_cast<char const*>(payload->Data);
-                    drag_before = s.name;
+                    moved  = static_cast<char const*>(payload->Data);
+                    target = s.name;
                 }
                 ImGui::EndDragDropTarget();
             }
@@ -137,63 +117,15 @@ namespace piper::studio
         {
             if (auto const* payload = ImGui::AcceptDragDropPayload("PIPER_STAGE"))
             {
-                drag_from   = static_cast<char const*>(payload->Data);
-                drag_to_end = true;
+                moved = static_cast<char const*>(payload->Data);
+                target.clear();
             }
             ImGui::EndDragDropTarget();
         }
 
-        // The arrow buttons are sugar for "move just before / just
-        // after the neighbor", which MoveStageCommand handles via
-        // its before-snapshot semantics.
-        if (not move_up.empty())
+        if (not moved.empty())
         {
-            // Move `move_up` to just before its current predecessor.
-            std::string predecessor;
-            for (std::size_t i = 1; i < graph.stages().size(); ++i)
-            {
-                if (graph.stages()[i].name == move_up)
-                {
-                    predecessor = graph.stages()[i - 1].name;
-                    break;
-                }
-            }
-            if (not predecessor.empty())
-            {
-                stack.push(std::make_unique<MoveStageCommand>(move_up, predecessor),
-                           graph);
-                dirty = true;
-            }
-        }
-        if (not move_down.empty())
-        {
-            // Move `move_down` so it lands at the slot of its
-            // successor (drag-drop semantics).
-            std::string successor;
-            for (std::size_t i = 0; i + 1 < graph.stages().size(); ++i)
-            {
-                if (graph.stages()[i].name == move_down)
-                {
-                    successor = graph.stages()[i + 1].name;
-                    break;
-                }
-            }
-            if (not successor.empty())
-            {
-                stack.push(std::make_unique<MoveStageCommand>(move_down, successor),
-                           graph);
-                dirty = true;
-            }
-        }
-        if (not drag_from.empty())
-        {
-            std::string target;
-            if (not drag_to_end)
-            {
-                target = drag_before;
-            }
-            stack.push(std::make_unique<MoveStageCommand>(drag_from, target),
-                       graph);
+            stack.push(std::make_unique<MoveStageCommand>(moved, target), graph);
             dirty = true;
         }
         if (not to_remove.empty())

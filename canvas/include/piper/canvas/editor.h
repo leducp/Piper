@@ -1,7 +1,6 @@
 #ifndef PIPER_CANVAS_EDITOR_H
 #define PIPER_CANVAS_EDITOR_H
 
-#include <cstddef>
 #include <functional>
 #include <optional>
 #include <span>
@@ -111,6 +110,7 @@ namespace piper::canvas
         // Queues the deletion of the selected link, else of the selected nodes.
         void   delete_selection();
         std::span<NodeId const> selection_ids() const { return selection_.ids(); }
+        bool   selected(NodeId id) const              { return selection_.contains(id); }
         ImVec2 screen_to_canvas(ImVec2 const& screen) const;
         ImVec2 canvas_to_screen(ImVec2 const& canvas) const;
 
@@ -175,6 +175,10 @@ namespace piper::canvas
         // the pin index has been rebuilt during draw().
         result<LinkId> hit_test_link_at(ImVec2 mouse_screen, float tolerance) const;
 
+        void queue_selection_changed();
+        // Verdict on dropping the link being dragged from `source` on `target`.
+        Connect check_drop(Pin const& source, PinHit const& target) const;
+
         // Parts of draw(), in call order.
         void drop_dead_selection();
         void draw_grid(ImDrawList* draw_list, ImVec2 const& origin, ImVec2 const& canvas_min, ImVec2 const& canvas_max);
@@ -194,11 +198,8 @@ namespace piper::canvas
 
         struct PinLocation
         {
-            NodeId      node_id;
-            PinKind     kind;
-            std::size_t index;
-            ImVec2      center;   // canvas-space, drag-offset-adjusted
-            Pin const*  pin;      // valid for the current frame only
+            ImVec2     center;   // canvas-space, drag-offset-adjusted
+            Pin const* pin;      // valid for the current frame only
         };
 
         Graph&             source_;

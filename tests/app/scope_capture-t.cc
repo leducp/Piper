@@ -7,6 +7,8 @@
 #include <vector>
 
 #include "piper/app/scope_capture.h"
+#include "piper/app/scope_measure.h"
+#include "piper/app/scope_scale.h"
 
 using namespace piper::studio::scope;
 

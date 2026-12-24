@@ -8,10 +8,6 @@ namespace piper { class NodeRegistry; }
 
 namespace piper::studio
 {
-    // $XDG_CONFIG_HOME/piper/nodes (fallback $HOME/.config/piper/nodes).
-    // Empty if neither env var is set. Mirrors settings_path().
-    std::string nodes_dir();
-
     struct NodePackLoadResult
     {
         int                      added{0};
@@ -27,8 +23,8 @@ namespace piper::studio
     NodePackLoadResult load_node_pack(std::string const& path,
                                        piper::NodeRegistry& reg);
 
-    // Scans `nodes_dir()` for *.json files (non-recursive, sorted) and
-    // merges each into `reg`. Empty/missing dir returns a zeroed result.
+    // Scans $XDG_CONFIG_HOME/piper/nodes (else $HOME/.config/piper/nodes)
+    // for *.json files (non-recursive, sorted) and merges each into `reg`. Empty/missing dir returns a zeroed result.
     NodePackLoadResult auto_load_node_packs(piper::NodeRegistry& reg);
 }
 

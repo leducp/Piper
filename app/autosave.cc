@@ -1,10 +1,10 @@
 #include <chrono>
-#include <cstdlib>
 #include <filesystem>
 #include <string>
 
 #include "piper/app/autosave.h"
 
+#include "piper/app/settings.h"
 #include "piper/file.h"
 #include "piper/serialize_v2.h"
 
@@ -12,17 +12,7 @@ namespace piper::studio
 {
     std::string autosave_dir()
     {
-        char const* xdg = std::getenv("XDG_DATA_HOME");
-        if (xdg != nullptr and *xdg != '\0')
-        {
-            return std::string(xdg) + "/piper/autosave";
-        }
-        char const* home = std::getenv("HOME");
-        if (home != nullptr and *home != '\0')
-        {
-            return std::string(home) + "/.local/share/piper/autosave";
-        }
-        return std::string{};
+        return user_path("XDG_DATA_HOME", "/.local/share", "autosave");
     }
 
     std::error_code autosave_write(Document& doc)

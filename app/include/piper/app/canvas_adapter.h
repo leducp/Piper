@@ -18,6 +18,9 @@
 
 namespace piper::studio
 {
+    // The first annotation of the graph under `at`; null when none.
+    Annotation const* annotation_at(piper::Graph const& graph, ImVec2 at);
+
     // A pin run on other stages than its node.
     struct StagedPin
     {
@@ -51,7 +54,6 @@ namespace piper::studio
         // (default), "disable" (body_alpha drops). Custom modes
         // resolve to body_color via color_for_mode().
         void set_active_profile(std::string const& name);
-        std::string const& active_profile() const { return active_profile_; }
 
         // In the active profile, as of the last rebuild(): nodes and labels
         // feeding something observed, disabled nodes, and nodes with no
@@ -65,8 +67,7 @@ namespace piper::studio
         // By rate (default): pins, wires and node headers take their stage
         // colour; by type: pins and wires take their data-type colour.
         // Takes effect on the next rebuild().
-        void     set_colour_by(ColourBy colour_by) { colour_by_ = colour_by; }
-        ColourBy colour_by() const                 { return colour_by_; }
+        void set_colour_by(ColourBy colour_by) { colour_by_ = colour_by; }
 
         // Height of one external-output value row in the node body, in
         // canvas units. The app derives it from the current font so the

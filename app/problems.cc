@@ -23,57 +23,6 @@
 
 namespace piper::studio
 {
-    std::vector<std::pair<NodeId, std::string>>
-    MainWindow::unwired_required_inputs(Document const& doc) const
-    {
-        std::set<std::pair<NodeId, std::string>> connected;
-        for (auto const& l : doc.graph.links())
-        {
-            connected.insert({ l.to.node,   l.to.attr });
-            connected.insert({ l.from.node, l.from.attr });
-        }
-
-        std::vector<std::pair<NodeId, std::string>> missing;
-        for (auto const& n : doc.graph.nodes())
-        {
-            if (not is_scheduled(doc.graph, n))
-            {
-                continue;
-            }
-            // Optional inputs set is_optional in the spec and the step
-            // falls back when unwired (e.g. dt_in on sin_wave/low_pass/pid).
-            NodeType const* spec = registry_.find(n.type);
-            for (auto const& a : n.attrs)
-            {
-                if (a.role != AttributeSpec::Role::Input)
-                {
-                    continue;
-                }
-                bool optional = false;
-                if (spec != nullptr)
-                {
-                    for (auto const& s : spec->attributes)
-                    {
-                        if (s.name == a.name and s.is_optional)
-                        {
-                            optional = true;
-                            break;
-                        }
-                    }
-                }
-                if (optional)
-                {
-                    continue;
-                }
-                if (connected.count({ n.id, a.name }) == 0)
-                {
-                    missing.push_back({ n.id, a.name });
-                }
-            }
-        }
-        return missing;
-    }
-
     void MainWindow::refresh_problems(Document& doc)
     {
         if (not doc.lint_dirty)
@@ -136,8 +85,14 @@ namespace piper::studio
 
         // Unnamed external I/O is not exported (a warning, not a build
         // error). Names must be unique within each direction.
-        std::map<std::string, std::size_t> ext_in_uses;
-        std::map<std::string, std::size_t> ext_out_uses;
+        std::map<std::pair<AttributeSpec::Role, std::string>, int> uses;
+        for (auto const& n : doc.graph.nodes())
+        {
+            for (auto const& a : n.attrs)
+            {
+                ++uses[{ a.role, a.value }];
+            }
+        }
         for (auto const& n : doc.graph.nodes())
         {
             for (auto const& a : n.attrs)
@@ -146,54 +101,35 @@ namespace piper::studio
                 {
                     continue;
                 }
-                bool const is_input = a.role == AttributeSpec::Role::ExternalInput;
-                if (a.value.empty())
-                {
-                    std::string what = "external output '";
-                    if (is_input)
-                    {
-                        what = "external input '";
-                    }
-                    add(Diagnostic::Kind::UnnamedExternal, n, a.name,
-                        what + n.name + "." + a.name + "' has no external name -- not exported to the host");
-                    continue;
-                }
-                auto* uses = &ext_out_uses;
-                if (is_input)
-                {
-                    uses = &ext_in_uses;
-                }
-                ++(*uses)[a.value];
-            }
-        }
-        for (auto const& n : doc.graph.nodes())
-        {
-            for (auto const& a : n.attrs)
-            {
-                if (not piper::is_external(a.role) or a.value.empty())
-                {
-                    continue;
-                }
-                auto* uses        = &ext_out_uses;
-                std::string what  = "external output";
+                std::string what = "external output";
                 if (a.role == AttributeSpec::Role::ExternalInput)
                 {
-                    uses = &ext_in_uses;
                     what = "external input";
                 }
-                if ((*uses)[a.value] < 2)
+                if (a.value.empty())
                 {
-                    continue;
+                    add(Diagnostic::Kind::UnnamedExternal, n, a.name,
+                        what + " '" + n.name + "." + a.name + "' has no external name -- not exported to the host");
                 }
-                add(Diagnostic::Kind::DuplicateExternalName, n, a.name,
-                    what + " name '" + a.value + "' is used more than once");
+                else if (uses[{ a.role, a.value }] > 1)
+                {
+                    add(Diagnostic::Kind::DuplicateExternalName, n, a.name,
+                        what + " name '" + a.value + "' is used more than once");
+                }
             }
         }
 
-        for (auto const& [nid, attr] : unwired_required_inputs(doc))
+        for (auto const& n : doc.graph.nodes())
         {
-            Node const& n = *doc.graph.find_node(nid);
-            add(Diagnostic::Kind::UnwiredInput, n, attr, "input '" + n.name + "." + attr + "' has no source");
+            NodeType const* type = registry_.find(n.type);
+            for (auto const& a : n.attrs)
+            {
+                if (a.role == AttributeSpec::Role::Input and not is_optional_input(type, a)
+                    and connected.count({ n.id, a.name }) == 0 and is_scheduled(doc.graph, n))
+                {
+                    add(Diagnostic::Kind::UnwiredInput, n, a.name, "input '" + n.name + "." + a.name + "' has no source");
+                }
+            }
         }
 
         for (Node const& n : doc.graph.nodes())

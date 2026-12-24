@@ -1,5 +1,6 @@
 #include <cfloat>
 #include <cstring>
+#include <utility>
 
 #include "piper/app/ui.h"
 
@@ -376,6 +377,16 @@ namespace piper::studio::ui
         drawing->AddRectFilled(ImVec2{ min.x - pad, min.y }, ImVec2{ min.x + size.x + pad, min.y + size.y }, fill,
                                scaled(2.0f));
         drawing->AddText(min, palette_.view, text);
+    }
+
+    bool colour_edit(char const* label, rgba& colour, ImGuiColorEditFlags flags)
+    {
+        ImVec4 value = vec(to_imu32(colour));
+        ImGui::ColorEdit4(label, &value.x, flags);
+        ImU32 const c = ImGui::ColorConvertFloat4ToU32(value);
+        rgba const picked = rgba::from_components(uint8_t(c >> IM_COL32_R_SHIFT), uint8_t(c >> IM_COL32_G_SHIFT),
+                                                  uint8_t(c >> IM_COL32_B_SHIFT), uint8_t(c >> IM_COL32_A_SHIFT));
+        return std::exchange(colour, picked) != picked;
     }
 
     void muted(char const* text)

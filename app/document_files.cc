@@ -79,9 +79,7 @@ namespace piper::studio
         {
             key = path;
         }
-        recent_files_.erase(
-            std::remove(recent_files_.begin(), recent_files_.end(), key),
-            recent_files_.end());
+        std::erase(recent_files_, key);
         recent_files_.insert(recent_files_.begin(), key);
         constexpr std::size_t cap = 10;
         if (recent_files_.size() > cap)
@@ -294,7 +292,6 @@ namespace piper::studio
         target->pipeline_name = std::move(pipeline.name);
         target->dirty         = false;
         target->command_stack.clear();
-        target->selection.clear();
         target->current_stage.clear();
         target->active_profile = target->graph.default_profile_name();
         target->adapter.set_current_stage(target->current_stage);
@@ -412,41 +409,24 @@ namespace piper::studio
     {
         for (auto& doc : documents_)
         {
-            // First pass: collect nodes whose saved type now resolves
-            // and drop their UnknownNodeType diagnostic. Second pass:
-            // run check_attribute_drift on each so AttributeMissing /
-            // AttributeAdded / AttributeDrift diagnostics that would
-            // have been emitted at load (had the type been known)
-            // surface now without a reload.
-            std::vector<NodeId> resolved_ids;
-            auto const remove_resolved = [&](Diagnostic const& d)
+            std::vector<NodeId> resolved;
+            std::erase_if(doc->load_diagnostics, [&](Diagnostic const& d)
             {
-                if (d.kind != Diagnostic::Kind::UnknownNodeType)
+                Node const* n = doc->graph.find_node(d.node_id);
+                if (d.kind != Diagnostic::Kind::UnknownNodeType or n == nullptr or registry_.find(n->type) == nullptr)
                 {
                     return false;
                 }
-                Node const* n = doc->graph.find_node(d.node_id);
-                if (n == nullptr) { return false; }
-                if (registry_.find(n->type) == nullptr) { return false; }
-                resolved_ids.push_back(d.node_id);
+                resolved.push_back(d.node_id);
                 return true;
-            };
-            std::size_t const before = doc->load_diagnostics.size();
-            doc->load_diagnostics.erase(
-                std::remove_if(doc->load_diagnostics.begin(),
-                                doc->load_diagnostics.end(),
-                                remove_resolved),
-                doc->load_diagnostics.end());
-            for (NodeId id : resolved_ids)
+            });
+            // What the load would have reported, had the type been known.
+            for (NodeId const id : resolved)
             {
-                Node const* n = doc->graph.find_node(id);
-                if (n == nullptr) { continue; }
-                NodeType const* spec = registry_.find(n->type);
-                if (spec == nullptr) { continue; }
-                piper::v2::check_attribute_drift(*n, *spec, doc->load_diagnostics);
+                Node const& n = *doc->graph.find_node(id);
+                piper::v2::check_attribute_drift(n, *registry_.find(n.type), doc->load_diagnostics);
             }
-            if (doc->load_diagnostics.size() != before
-                or not resolved_ids.empty())
+            if (not resolved.empty())
             {
                 doc->lint_dirty = true;
                 doc->adapter.rebuild();

@@ -3,7 +3,6 @@
 
 #include <chrono>
 #include <cstddef>
-#include <functional>
 #include <stdint.h>
 #include <memory>
 #include <string>
@@ -42,36 +41,19 @@ namespace piper::studio
         uint64_t as_unsigned{0};
     };
 
-    // Popup / drag state owned per-document. Switching tabs cannot
-    // corrupt another document by writing through MainWindow-singleton
-    // ids: each doc carries its own popup pointers, and MainWindow's
-    // popup pass runs only against the active doc (with a separate
-    // sweep that coalesces / clears any popup left open on a doc that
-    // is no longer active).
+    // The edit popup and the annotation drag of one document.
     struct PopupState
     {
-        AnnotationId             editing_annotation{invalid_annotation_id};
-        AnnotationId             annotation_buf_id{invalid_annotation_id};
-        std::string              annotation_text_buf;
-        // True between popup open and close: every command pushed
-        // while open is folded into one undo step (CompositeCommand)
-        // via CommandStack open_group / close_group.
-        bool                     annotation_group_open{false};
-        // Captured at popup open. Live-editing writes the buffer
-        // directly into Annotation::text so the canvas updates per
-        // keystroke; on close we restore this and push one command
-        // (original -> final) so undo collapses the session.
-        std::string              anno_original_text;
-        // Inline-rename popup state. Used for both nodes and labels;
-        // exactly one is active at a time. The buf is seeded once per
-        // open via the matching `_buf_id` sentinel.
-        NodeId                   editing_node{invalid_node_id};
-        NodeId                   node_name_buf_id{invalid_node_id};
-        std::string              node_name_buf;
-        LabelId                  editing_label{invalid_label_id};
-        LabelId                  label_name_buf_id{invalid_label_id};
-        std::string              label_name_buf;
-        bool                     label_group_open{false};
+        // `name` renames a node or a label: they share the id space.
+        enum class Item { none, annotation, name };
+
+        // The item whose popup is open: what it edits until it closes is one undo step.
+        Item                     editing{Item::none};
+        uint64_t                 id{0};
+        // Asked for, not drawn yet.
+        bool                     opening{false};
+        std::string              text;
+        std::string              original;
         // Annotation drag (host-owned via editor extra-drag events).
         // Active between ExtraDragStarted and ExtraDragEnded; the
         // command is pushed only on Ended so a single drag = one undo.
@@ -120,7 +102,6 @@ namespace piper::studio
         std::size_t                 file_index{0};
         // Name within the bundle file (the JSON `pipelines[i].name`).
         std::string                 pipeline_name;
-        std::vector<NodeId>         selection;
         std::string                 current_stage;
         std::string                 active_profile;
         // Nodes listed by hand on the profile cards.

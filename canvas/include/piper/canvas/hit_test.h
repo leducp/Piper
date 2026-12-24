@@ -1,9 +1,7 @@
 #ifndef PIPER_CANVAS_HIT_TEST_H
 #define PIPER_CANVAS_HIT_TEST_H
 
-#include <cstddef>
 #include <span>
-#include <vector>
 
 #include <imgui.h>
 
@@ -27,12 +25,6 @@ namespace piper::canvas
 
     // The box with `a` and `b` as opposite corners, in any order.
     Aabb make_aabb(ImVec2 const& a, ImVec2 const& b);
-
-    // Indices into `nodes` whose AABB intersects `box` -- used by
-    // box-select.
-    std::vector<std::size_t> nodes_in_box(std::span<Node const>  nodes,
-                                          Aabb const&            box,
-                                          LayoutMetrics const&   metrics);
 
     // Squared distance from `point` to the curve, flattened to 32 segments.
     float bezier_distance_sq(BezierPoints const& bez, ImVec2 const& point);

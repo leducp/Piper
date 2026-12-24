@@ -17,7 +17,6 @@ namespace piper::canvas
         LinkDeleted,           // link
         PinSideToggled,        // node + pin_from (the pin to flip)
         SelectionChanged,      // selection
-        ContextMenuRequested,  // node (or invalid_*) + pos
         DoubleClicked,         // node (or invalid_*) + pos
         CopyRequested,         // selection
         PasteRequested,        // pos
@@ -39,12 +38,12 @@ namespace piper::canvas
     struct EventPayload
     {
         Event                kind;
-        NodeId               node;
-        ImVec2               pos;
-        PinId                pin_from;
-        PinId                pin_to;
-        LinkId               link;
-        std::vector<NodeId>  selection;
+        NodeId               node{};
+        ImVec2               pos{};
+        PinId                pin_from{};
+        PinId                pin_to{};
+        LinkId               link{};
+        std::vector<NodeId>  selection{};
     };
 }
 

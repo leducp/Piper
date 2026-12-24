@@ -10,10 +10,9 @@
 
 namespace piper::studio
 {
-    // The action as a menu item: shortcut on the right, check mark for a
-    // toggle, greyed with its reason as tooltip. Runs it when clicked.
-    void action_menu_item(Action const& action);
-    // Looks the action up by id; a missing id is a programming error, shown greyed.
+    // The action with this id as a menu item: shortcut on the right, check mark for
+    // a toggle, greyed with its reason as tooltip. Runs it when clicked. A missing
+    // id is a programming error, shown greyed.
     void action_menu_item(std::span<Action const> actions, std::string_view id);
 
     struct PaletteState

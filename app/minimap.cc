@@ -14,16 +14,6 @@
 
 namespace piper::studio
 {
-    Box map_box(canvas::Aabb const& a)
-    {
-        return Box{ Point{ a.min.x, a.min.y }, Point{ a.max.x, a.max.y } };
-    }
-
-    ImVec2 map_vec(Point p)
-    {
-        return ImVec2{ p.x, p.y };
-    }
-
     // Channel colour of each node shown on the scope.
     std::unordered_map<NodeId, ImU32> map_channels(Document const& doc)
     {
@@ -86,21 +76,21 @@ namespace piper::studio
             return false;
         }
 
-        std::unordered_map<NodeId, Box> boxes;
-        Box graph = map_box(canvas::node_aabb(nodes[0], layout));
+        std::unordered_map<NodeId, canvas::Aabb> boxes;
+        canvas::Aabb graph = canvas::node_aabb(nodes[0], layout);
         for (canvas::Node const& cn : nodes)
         {
-            Box const b = map_box(canvas::node_aabb(cn, layout));
+            canvas::Aabb const b = canvas::node_aabb(cn, layout);
             boxes[NodeId(cn.id.v)] = b;
-            graph = merge(graph, b);
+            graph = graph.joined(b);
         }
 
         ImVec2 const at = rect->min;
-        Box const map = map_box(*rect);
+        canvas::Aabb const map = *rect;
         ImVec2 const size{ map.width(), map.height() };
-        Box const view{ Point{ vp.pan.x, vp.pan.y },
-                        Point{ vp.pan.x + vp.size_screen.x / vp.zoom, vp.pan.y + vp.size_screen.y / vp.zoom } };
-        MapTransform const t = fit_map(merge(graph, view), map, ui::scaled(8.0f));
+        canvas::Aabb const view{ ImVec2{ vp.pan.x, vp.pan.y },
+                                 ImVec2{ vp.pan.x + vp.size_screen.x / vp.zoom, vp.pan.y + vp.size_screen.y / vp.zoom } };
+        MapTransform const t = fit_map(graph.joined(view), map, ui::scaled(8.0f));
 
         ImGui::SetCursorScreenPos(at);
         ImGui::BeginChild("##minimap", size, ImGuiChildFlags_None,
@@ -113,13 +103,12 @@ namespace piper::studio
         bool const active  = ImGui::IsItemActive();
         ImGuiIO const& io  = ImGui::GetIO();
 
-        Box const view_map = intersect(t.to_map(view), map);
-        Point const mouse{ io.MousePos.x, io.MousePos.y };
+        canvas::Aabb const view_map = intersect(t.to_map(view), map);
+        ImVec2 const mouse = io.MousePos;
         // The map also covers the view: past the graph, each drag step would scale up the next one.
-        auto const center_on = [&](Point p)
+        auto const center_on = [&](ImVec2 p)
         {
-            Point const c = nearest(graph, p);
-            doc.editor.center_on(ImVec2{ c.x, c.y });
+            doc.editor.center_on(nearest(graph, p));
         };
         if (ImGui::IsItemActivated() and not view_map.contains(mouse))
         {
@@ -127,17 +116,17 @@ namespace piper::studio
         }
         else if (active and (io.MouseDelta.x != 0.0f or io.MouseDelta.y != 0.0f))
         {
-            Point const c = view.centre();
-            center_on(Point{ c.x + io.MouseDelta.x / t.scale, c.y + io.MouseDelta.y / t.scale });
+            ImVec2 const c = view.centre();
+            center_on(ImVec2{ c.x + io.MouseDelta.x / t.scale, c.y + io.MouseDelta.y / t.scale });
         }
         if (hovered and io.MouseWheel != 0.0f)
         {
-            Point const p = nearest(graph, t.to_canvas(mouse));
+            ImVec2 const p = nearest(graph, t.to_canvas(mouse));
             if (not view.contains(p))
             {
                 center_on(p);
             }
-            doc.editor.zoom_around(ImVec2{ p.x, p.y }, io.MouseWheel);
+            doc.editor.zoom_around(p, io.MouseWheel);
         }
 
         float alpha = 1.0f;
@@ -149,7 +138,7 @@ namespace piper::studio
         ImDrawList* dl = ImGui::GetWindowDrawList();
         ui::Palette const& palette = ui::palette();
         float const rounding = ui::scaled(5.0f);
-        dl->AddRectFilled(at, map_vec(map.max), ImGui::GetColorU32(palette.bar, 0.92f * alpha), rounding);
+        dl->AddRectFilled(at, map.max, ImGui::GetColorU32(palette.bar, 0.92f * alpha), rounding);
 
         for (auto const& l : doc.graph.links())
         {
@@ -159,9 +148,9 @@ namespace piper::studio
             {
                 continue;
             }
-            Point const a{ from->second.max.x, from->second.centre().y };
-            Point const b{ to->second.min.x, to->second.centre().y };
-            dl->AddLine(map_vec(t.to_map(a)), map_vec(t.to_map(b)), ImGui::GetColorU32(palette.dim, 0.6f * alpha), 1.0f);
+            ImVec2 const a{ from->second.max.x, from->second.centre().y };
+            ImVec2 const b{ to->second.min.x, to->second.centre().y };
+            dl->AddLine(t.to_map(a), t.to_map(b), ImGui::GetColorU32(palette.dim, 0.6f * alpha), 1.0f);
         }
 
         std::unordered_map<NodeId, Node const*> graph_nodes;
@@ -170,16 +159,15 @@ namespace piper::studio
             graph_nodes.emplace(n.id, &n);
         }
         std::unordered_map<NodeId, ImU32> const channels = map_channels(doc);
-        auto const selection = doc.editor.selection_ids();
         float const ring = ui::scaled(1.5f);
         float const least = ui::scaled(3.0f);
         for (canvas::Node const& cn : nodes)
         {
-            Box b = t.to_map(boxes[NodeId(cn.id.v)]);
+            canvas::Aabb b = t.to_map(boxes[NodeId(cn.id.v)]);
             b.max.x = std::max(b.max.x, b.min.x + least);
             b.max.y = std::max(b.max.y, b.min.y + least);
-            ImVec2 const lo = map_vec(b.min);
-            ImVec2 const hi = map_vec(b.max);
+            ImVec2 const lo = b.min;
+            ImVec2 const hi = b.max;
 
             NodeId const id = NodeId(cn.id.v);
             auto const   node = graph_nodes.find(id);
@@ -211,7 +199,7 @@ namespace piper::studio
                     break;
                 }
             }
-            if (std::find(selection.begin(), selection.end(), cn.id) != selection.end())
+            if (doc.editor.selected(cn.id))
             {
                 float const out = 2.0f * ring;
                 dl->AddRect(ImVec2{ lo.x - out, lo.y - out }, ImVec2{ hi.x + out, hi.y + out },
@@ -226,12 +214,12 @@ namespace piper::studio
 
         if (view_map.width() > 0.0f and view_map.height() > 0.0f)
         {
-            dl->AddRectFilled(map_vec(view_map.min), map_vec(view_map.max),
+            dl->AddRectFilled(view_map.min, view_map.max,
                               ImGui::GetColorU32(palette.accent, 0.10f * alpha));
-            dl->AddRect(map_vec(view_map.min), map_vec(view_map.max), ImGui::GetColorU32(palette.accent, alpha),
+            dl->AddRect(view_map.min, view_map.max, ImGui::GetColorU32(palette.accent, alpha),
                         ui::scaled(2.0f), 0, ui::scaled(1.5f));
         }
-        dl->AddRect(at, map_vec(map.max), ImGui::GetColorU32(palette.line, alpha), rounding);
+        dl->AddRect(at, map.max, ImGui::GetColorU32(palette.line, alpha), rounding);
 
         if (hovered or active)
         {

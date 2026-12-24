@@ -137,6 +137,7 @@ namespace piper::studio
         void apply_current_theme();
         // The font picked in the studio wins over the theme's.
         void use_saved_font(Settings const& settings);
+        void save_font();
 
         void copy_to_clipboard(Document& doc, std::span<canvas::NodeId const> ids);
         bool paste_from_clipboard(Document& doc, ImVec2 const& at_canvas);
@@ -175,11 +176,6 @@ namespace piper::studio
         // Falls back to the default profile when the active one is unset or gone.
         void ensure_active_profile(Document& doc);
 
-        // Required (non-optional) input pins with no incoming link, as
-        // {node, attr}. Nodes the engine never runs are left out.
-        std::vector<std::pair<NodeId, std::string>>
-        unwired_required_inputs(Document const& doc) const;
-
         // Selected nodes (labels excluded) with their positions: what
         // align and distribute move.
         std::vector<std::pair<NodeId, Point>> selected_node_positions(Document const& doc) const;
@@ -197,9 +193,11 @@ namespace piper::studio
 
         // Commits or reverts the edits left open in every document but `shown`.
         void settle_hidden_popups(Document const& shown);
-        void draw_annotation_popup(Document& doc);
-        void draw_node_popup(Document& doc);
-        void draw_label_popup(Document& doc);
+        void open_edit_popup(Document& doc, PopupState::Item item, uint64_t id);
+        // Without `keep_name`, the name typed for a node or a label is dropped.
+        void close_edit_popup(Document& doc, bool keep_name);
+        void draw_edit_popup(Document& doc);
+        void flip_pin(Document& doc, PinRef const& pin);
 
         // Studio actions (studio_actions.cc): the keyboard, the menus and the
         // command palette run the same ones.

@@ -205,14 +205,15 @@ namespace piper::canvas
 
         if (selection_changed)
         {
-            EventPayload ev{};
-            ev.kind      = Event::SelectionChanged;
-            {
-                    auto const ids = selection_.ids();
-                    ev.selection.assign(ids.begin(), ids.end());
-                }
-            pending_events_.push_back(ev);
+            queue_selection_changed();
         }
+    }
+
+    void Editor::queue_selection_changed()
+    {
+        auto const ids = selection_.ids();
+        pending_events_.push_back({ .kind = Event::SelectionChanged,
+                                    .selection = std::vector<NodeId>(ids.begin(), ids.end()) });
     }
 
     void Editor::drop_dead_selection()
@@ -241,34 +242,27 @@ namespace piper::canvas
 
     void Editor::request(Event kind)
     {
-        EventPayload ev{};
-        ev.kind = kind;
-        ev.selection.assign(selection_.ids().begin(), selection_.ids().end());
         ImVec2 at{ last_origin_.x + last_size_.x * 0.5f, last_origin_.y + last_size_.y * 0.5f };
         if (hovered_)
         {
             at = ImGui::GetIO().MousePos;
         }
-        ev.pos = transform_.to_canvas(at, last_origin_);
-        pending_events_.push_back(ev);
+        auto const ids = selection_.ids();
+        pending_events_.push_back({ .kind = kind, .pos = transform_.to_canvas(at, last_origin_),
+                                    .selection = std::vector<NodeId>(ids.begin(), ids.end()) });
     }
 
     void Editor::delete_selection()
     {
-        EventPayload ev{};
         if (selected_link_ != invalid_link_id)
         {
-            ev.kind = Event::LinkDeleted;
-            ev.link = selected_link_;
-            pending_events_.push_back(ev);
+            pending_events_.push_back({ .kind = Event::LinkDeleted, .link = selected_link_ });
             selected_link_ = invalid_link_id;
             return;
         }
-        ev.kind = Event::NodeDeleted;
         for (NodeId const id : selection_.ids())
         {
-            ev.node = id;
-            pending_events_.push_back(ev);
+            pending_events_.push_back({ .kind = Event::NodeDeleted, .node = id });
         }
         set_selection({});
     }
@@ -308,63 +302,34 @@ namespace piper::canvas
         {
             return;
         }
-        auto const& nodes = source_.nodes();
-        if (nodes.empty())
+        std::optional<Aabb> box;
+        for (auto const& n : source_.nodes())
         {
-            return;
-        }
-
-        bool have_aabb = false;
-        Aabb merged{};
-        for (auto const& n : nodes)
-        {
-            bool fit_this = ids.empty();
-            if (not fit_this)
+            if (not ids.empty() and std::ranges::find(ids, n.id) == ids.end())
             {
-                for (NodeId const id : ids)
-                {
-                    if (id == n.id) { fit_this = true; break; }
-                }
+                continue;
             }
-            if (not fit_this) { continue; }
             Aabb const a = node_aabb(n, layout_);
-            if (not have_aabb)
-            {
-                merged    = a;
-                have_aabb = true;
-            }
-            else
-            {
-                merged.min.x = std::min(merged.min.x, a.min.x);
-                merged.min.y = std::min(merged.min.y, a.min.y);
-                merged.max.x = std::max(merged.max.x, a.max.x);
-                merged.max.y = std::max(merged.max.y, a.max.y);
-            }
+            box = box.value_or(a).joined(a);
         }
-        if (not have_aabb)
+        if (not box.has_value())
         {
             return;
         }
 
-        float const w = std::max(merged.max.x - merged.min.x, 1.0f);
-        float const h = std::max(merged.max.y - merged.min.y, 1.0f);
+        float const w = std::max(box->width(), 1.0f);
+        float const h = std::max(box->height(), 1.0f);
         constexpr float margin = 0.10f;
         float const target_w = last_size_.x * (1.0f - 2.0f * margin);
         float const target_h = last_size_.y * (1.0f - 2.0f * margin);
-        float zoom = std::min(target_w / w, target_h / h);
+        float const zoom = std::min(target_w / w, target_h / h);
         float upper = zoom_max;
         if (max_zoom.has_value())
         {
             upper = std::clamp(*max_zoom, zoom_min, zoom_max);
         }
-        zoom = std::clamp(zoom, zoom_min, upper);
-        transform_.zoom = zoom;
-        ImVec2 const center{
-            (merged.min.x + merged.max.x) * 0.5f,
-            (merged.min.y + merged.max.y) * 0.5f,
-        };
-        transform_.pan.x = center.x - (last_size_.x * 0.5f) / zoom;
-        transform_.pan.y = center.y - (last_size_.y * 0.5f) / zoom;
+        transform_.zoom = std::clamp(zoom, zoom_min, upper);
+        center_on(box->centre());
     }
 
     void Editor::center_on(ImVec2 const& canvas_pos)
@@ -392,27 +357,10 @@ namespace piper::canvas
 
     void Editor::center_on(NodeId id)
     {
-        if (transform_.zoom <= 0.0f or last_size_.x <= 0.0f or last_size_.y <= 0.0f)
+        auto const node = std::ranges::find(source_.nodes(), id, &Node::id);
+        if (node != source_.nodes().end())
         {
-            return;
-        }
-        for (auto const& n : source_.nodes())
-        {
-            if (n.id != id)
-            {
-                continue;
-            }
-            Aabb const   aabb = node_aabb(n, layout_);
-            ImVec2 const node_center{
-                (aabb.min.x + aabb.max.x) * 0.5f,
-                (aabb.min.y + aabb.max.y) * 0.5f,
-            };
-            // Pan is the canvas-space top-left of the viewport, so
-            // putting `node_center` at the screen-space middle is:
-            //   pan = node_center - viewport_size_canvas / 2.
-            transform_.pan.x = node_center.x - (last_size_.x * 0.5f) / transform_.zoom;
-            transform_.pan.y = node_center.y - (last_size_.y * 0.5f) / transform_.zoom;
-            return;
+            center_on(node_aabb(*node, layout_).centre());
         }
     }
 
@@ -421,13 +369,7 @@ namespace piper::canvas
         selected_link_ = invalid_link_id;
         if (selection_.set(ids))
         {
-            EventPayload ev{};
-            ev.kind      = Event::SelectionChanged;
-            {
-                    auto const ids = selection_.ids();
-                    ev.selection.assign(ids.begin(), ids.end());
-                }
-            pending_events_.push_back(ev);
+            queue_selection_changed();
         }
     }
 

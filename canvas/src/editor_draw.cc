@@ -99,27 +99,19 @@ namespace piper::canvas
                         Node const& node,
                         Style const& style,
                         LayoutMetrics const& metrics,
-                        Transform const& transform,
-                        ImVec2 const& origin,
-                        ImVec2 const& canvas_offset,
+                        float zoom,
+                        ImVec2 const& top_left,
+                        ImVec2 const& bot_right,
                         bool selected)
     {
-        Aabb local = node_aabb(node, metrics);
-        local.min.x += canvas_offset.x;
-        local.min.y += canvas_offset.y;
-        local.max.x += canvas_offset.x;
-        local.max.y += canvas_offset.y;
-        ImVec2 const top_left  = transform.to_screen(local.min, origin);
-        ImVec2 const bot_right = transform.to_screen(local.max, origin);
-
         if (node.shape != Shape::Rect)
         {
             draw_label_pentagon(draw_list, node, style,
-                                top_left, bot_right, transform.zoom, selected);
+                                top_left, bot_right, zoom, selected);
             return;
         }
 
-        float const header_h_screen = metrics.header_height * transform.zoom;
+        float const header_h_screen = metrics.header_height * zoom;
         ImVec2 const header_br{ bot_right.x, top_left.y + header_h_screen };
 
         ImU32 const body_color = ImGui::GetColorU32(node.body_color, node.body_alpha);
@@ -159,7 +151,7 @@ namespace piper::canvas
         }
 
         std::size_t const pin_rows  = std::max(node.inputs.size(), node.outputs.size());
-        float const       row_h     = metrics.pin_row_height * transform.zoom;
+        float const       row_h     = metrics.pin_row_height * zoom;
         ImU32 const       row_alt   = ImGui::GetColorU32(style.node_row_alt, node.body_alpha);
         for (std::size_t r = 0; r < pin_rows; ++r)
         {
@@ -200,10 +192,10 @@ namespace piper::canvas
         if (not node.title.empty())
         {
             ImFont* const font      = ImGui::GetFont();
-            float   const font_size = ImGui::GetFontSize() * transform.zoom;
+            float   const font_size = ImGui::GetFontSize() * zoom;
             ImVec2  const title_pos{
-                top_left.x + style.node_padding.x * transform.zoom,
-                top_left.y + style.node_padding.y * transform.zoom,
+                top_left.x + style.node_padding.x * zoom,
+                top_left.y + style.node_padding.y * zoom,
             };
             ImU32 title_fill = node.header_color;
             if (not node.header_bands.empty())
@@ -321,23 +313,16 @@ namespace piper::canvas
             {
                 offset = drag_delta_;
             }
-            for (std::size_t i = 0; i < n.inputs.size(); ++i)
+            for (PinKind const kind : { PinKind::Input, PinKind::Output })
             {
-                ImVec2 c = pin_center_in_node(n, PinKind::Input, i, layout_);
-                c.x += offset.x;
-                c.y += offset.y;
-                pin_index_[n.inputs[i].id] = PinLocation{
-                    n.id, PinKind::Input, i, c, &n.inputs[i],
-                };
-            }
-            for (std::size_t i = 0; i < n.outputs.size(); ++i)
-            {
-                ImVec2 c = pin_center_in_node(n, PinKind::Output, i, layout_);
-                c.x += offset.x;
-                c.y += offset.y;
-                pin_index_[n.outputs[i].id] = PinLocation{
-                    n.id, PinKind::Output, i, c, &n.outputs[i],
-                };
+                std::span<Pin const> const pins = pins_of(n, kind);
+                for (std::size_t i = 0; i < pins.size(); ++i)
+                {
+                    ImVec2 c = pin_center_in_node(n, kind, i, layout_);
+                    c.x += offset.x;
+                    c.y += offset.y;
+                    pin_index_[pins[i].id] = PinLocation{ c, &pins[i] };
+                }
             }
         }
     }
@@ -389,46 +374,27 @@ namespace piper::canvas
             {
                 offset = drag_delta_;
             }
-            draw_node_body(draw_list, node, style_, layout_, transform_, origin, offset, selected);
+            Aabb const   box = node_aabb(node, layout_);
+            ImVec2 const tl  = transform_.to_screen({ box.min.x + offset.x, box.min.y + offset.y }, origin);
+            ImVec2 const br  = transform_.to_screen({ box.max.x + offset.x, box.max.y + offset.y }, origin);
+            draw_node_body(draw_list, node, style_, layout_, transform_.zoom, tl, br, selected);
 
             if (body_renderer_)
             {
-                Aabb local = node_aabb(node, layout_);
-                local.min.x += offset.x;
-                local.min.y += offset.y;
-                local.max.x += offset.x;
-                local.max.y += offset.y;
-                ImVec2 const      tl       = transform_.to_screen(local.min, origin);
-                ImVec2 const      br_node  = transform_.to_screen(local.max, origin);
-                std::size_t const pin_rows = std::max(pins_on_side(node, true),
-                                                      pins_on_side(node, false));
+                // Below the header and the pin rows, so host content never overlaps pin labels.
+                std::size_t const pin_rows = std::max(pins_on_side(node, true), pins_on_side(node, false));
                 float  const      header_h = layout_.header_height * transform_.zoom;
                 float  const      pins_h   = float(pin_rows) * layout_.pin_row_height * transform_.zoom;
-                // Skip the pin-row band so host content never overlaps
-                // pin labels.
-                ImVec2 const      body_min{ tl.x, tl.y + header_h + pins_h };
-                body_renderer_(node.id, draw_list, body_min, br_node, transform_.zoom);
+                body_renderer_(node.id, draw_list, ImVec2{ tl.x, tl.y + header_h + pins_h }, br, transform_.zoom);
             }
 
-            for (std::size_t i = 0; i < node.inputs.size(); ++i)
+            for (PinKind const kind : { PinKind::Input, PinKind::Output })
             {
-                ImVec2 c_canvas = pin_center_in_node(node, PinKind::Input, i, layout_);
-                c_canvas.x += offset.x;
-                c_canvas.y += offset.y;
-                ImVec2 const c_screen = transform_.to_screen(c_canvas, origin);
-                draw_pin(draw_list, node.inputs[i], PinKind::Input,
-                         pin_on_left(PinKind::Input, node.inputs[i].flip_side),
-                         c_screen, style_, transform_.zoom);
-            }
-            for (std::size_t i = 0; i < node.outputs.size(); ++i)
-            {
-                ImVec2 c_canvas = pin_center_in_node(node, PinKind::Output, i, layout_);
-                c_canvas.x += offset.x;
-                c_canvas.y += offset.y;
-                ImVec2 const c_screen = transform_.to_screen(c_canvas, origin);
-                draw_pin(draw_list, node.outputs[i], PinKind::Output,
-                         pin_on_left(PinKind::Output, node.outputs[i].flip_side),
-                         c_screen, style_, transform_.zoom);
+                for (Pin const& pin : pins_of(node, kind))
+                {
+                    draw_pin(draw_list, pin, kind, pin_on_left(kind, pin.flip_side),
+                             transform_.to_screen(pin_index_.at(pin.id).center, origin), style_, transform_.zoom);
+                }
             }
         }
     }
@@ -453,26 +419,7 @@ namespace piper::canvas
                 if (target.has_value() and target->pin->id != connect_from_pin_id_)
                 {
                     end_canvas = target->center;
-                    if (target->node_id == connect_from_node_id_)
-                    {
-                        status = Connect::SameNode;
-                    }
-                    else if (target->kind == connect_from_kind_)
-                    {
-                        status = Connect::KindMismatch;
-                    }
-                    else
-                    {
-                        Pin const& tgt_pin = *target->pin;
-                        if (connect_from_kind_ == PinKind::Output)
-                        {
-                            status = source_.can_connect(src_pin, tgt_pin);
-                        }
-                        else
-                        {
-                            status = source_.can_connect(tgt_pin, src_pin);
-                        }
-                    }
+                    status = check_drop(src_pin, *target);
                 }
 
                 ImVec2 a_canvas = src_canvas;

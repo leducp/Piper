@@ -116,6 +116,15 @@ namespace piper::studio
         pending_close_idx_ = idx;
     }
 
+    std::string file_label(Document const& doc)
+    {
+        if (doc.file->path.empty())
+        {
+            return "untitled";
+        }
+        return std::filesystem::path(doc.file->path).filename().string();
+    }
+
     void MainWindow::draw_confirm_close()
     {
         if (confirm_close_pending_)
@@ -130,12 +139,7 @@ namespace piper::studio
                 and confirm_close_idx_ < int(documents_.size()))
             {
                 Document& cd = *documents_[confirm_close_idx_];
-                std::string label{"untitled"};
-                if (not cd.file->path.empty())
-                {
-                    label = std::filesystem::path(cd.file->path).filename().string();
-                }
-                ImGui::Text("'%s' has unsaved changes.", label.c_str());
+                ImGui::Text("'%s' has unsaved changes.", file_label(cd).c_str());
                 ImGui::Separator();
                 if (ImGui::Button("Save"))
                 {
@@ -199,12 +203,7 @@ namespace piper::studio
         if (quit_requested_)
         {
             quit_requested_ = false;
-            bool any_dirty = false;
-            for (auto const& d : documents_)
-            {
-                if (d->dirty) { any_dirty = true; break; }
-            }
-            if (any_dirty)
+            if (std::ranges::any_of(documents_, [](auto const& d) { return d->dirty; }))
             {
                 ImGui::OpenPopup("##confirm_quit");
             }
@@ -235,12 +234,7 @@ namespace piper::studio
             for (auto const& d : documents_)
             {
                 if (not d->dirty) { continue; }
-                std::string label{"untitled"};
-                if (not d->file->path.empty())
-                {
-                    label = std::filesystem::path(d->file->path).filename().string();
-                }
-                ImGui::BulletText("%s", label.c_str());
+                ImGui::BulletText("%s", file_label(*d).c_str());
             }
             ImGui::Separator();
             if (ImGui::Button("Save all and quit"))
@@ -355,9 +349,7 @@ namespace piper::studio
                 if (not recover_autosave(to_open))
                 {
                     log(Diagnostic::Severity::Info, "Recovered " + fname + ": save it to keep it");
-                    autosave_pending_.erase(
-                        std::remove(autosave_pending_.begin(), autosave_pending_.end(), to_open),
-                        autosave_pending_.end());
+                    std::erase(autosave_pending_, to_open);
                     if (autosave_pending_.empty())
                     {
                         ImGui::CloseCurrentPopup();
@@ -373,9 +365,7 @@ namespace piper::studio
             {
                 std::error_code ec;
                 std::filesystem::remove(to_discard, ec);
-                autosave_pending_.erase(
-                    std::remove(autosave_pending_.begin(), autosave_pending_.end(), to_discard),
-                    autosave_pending_.end());
+                std::erase(autosave_pending_, to_discard);
                 if (autosave_pending_.empty())
                 {
                     ImGui::CloseCurrentPopup();

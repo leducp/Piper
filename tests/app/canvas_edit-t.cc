@@ -22,7 +22,7 @@ TEST_F(MainWindowTest, ClickOutsideCommitsANodeName)
     ASSERT_NE(find_pane("Popup"), nullptr);
     click(on_empty_canvas());
     EXPECT_EQ(find_pane("Popup"), nullptr);
-    EXPECT_EQ(doc().popup.editing_node, invalid_node_id);
+    EXPECT_EQ(doc().popup.editing, PopupState::Item::none);
     EXPECT_EQ(doc().graph.find_node(id)->name, "renamed");
 
     double_click(on_node(id));
@@ -75,7 +75,7 @@ TEST_F(MainWindowTest, TheAnnotationMenuOpensItsPopup)
     ImGuiWindow const* menu = find_pane("Popup");
     ASSERT_NE(menu, nullptr);
     ImVec2 const at = menu->Pos;
-    for (float y = 10.0f; y < 100.0f and doc().popup.editing_annotation == invalid_annotation_id; y += 6.0f)
+    for (float y = 10.0f; y < 100.0f and doc().popup.editing == PopupState::Item::none; y += 6.0f)
     {
         click(ImVec2{ at.x + 20.0f, at.y + y });
     }
@@ -84,6 +84,54 @@ TEST_F(MainWindowTest, TheAnnotationMenuOpensItsPopup)
     EXPECT_EQ(find_pane("Popup"), nullptr);
     ASSERT_EQ(doc().graph.annotations().size(), 1u);
     EXPECT_EQ(doc().graph.annotations()[0].text, "text");
+}
+
+TEST_F(MainWindowTest, DeletingASelectionIsOneUndoStep)
+{
+    NodeId const  node  = add_node("sin_wave<float>", "one", Point{ 100.0f, 0.0f });
+    NodeId const  kept  = add_node("sin_wave<float>", "two", Point{ 100.0f, 200.0f });
+    LabelId const label = add_label(LabelKind::In, "net", Point{ 300.0f, 50.0f });
+    link(PinRef{ node, "out" }, PinRef{ label, label_pin_name });
+    select({ node, label });
+    std::size_t const before = undo_size();
+    move(on_empty_canvas());
+    key(ImGuiKey_Delete);
+    ASSERT_EQ(doc().graph.nodes().size(), 1u);
+    EXPECT_EQ(doc().graph.nodes()[0].id, kept);
+    EXPECT_TRUE(doc().graph.labels().empty());
+    EXPECT_TRUE(doc().graph.links().empty());
+    EXPECT_EQ(undo_size(), before + 1);
+    key(ImGuiMod_Ctrl | ImGuiKey_Z);
+    EXPECT_NE(doc().graph.find_node(node), nullptr);
+    EXPECT_NE(doc().graph.find_label(label), nullptr);
+    EXPECT_EQ(doc().graph.links().size(), 1u);
+}
+
+TEST_F(MainWindowTest, MiddleClickAndMenuFlipAPin)
+{
+    NodeId const id = add_node("low_pass<float>", "one", Point{ 0.0f, 0.0f });
+    frames(2);
+    auto const flipped = [&] { return doc().graph.find_node(id)->find_attr("out")->flip_side; };
+    auto const on_pin  = [&]
+    {
+        return *doc().editor.pin_screen_pos(*doc().adapter.ref_to_pin_id(PinRef{ id, "out" }));
+    };
+    std::size_t const before = undo_size();
+    ImVec2 const right = on_pin();
+    move(right);
+    press(true, ImGuiMouseButton_Middle);
+    press(false, ImGuiMouseButton_Middle);
+    EXPECT_TRUE(flipped());
+    EXPECT_LT(on_pin().x, right.x);
+
+    move(on_pin());
+    press(true, ImGuiMouseButton_Right);
+    press(false, ImGuiMouseButton_Right);
+    ImGuiWindow const* menu = find_pane("Popup");
+    ASSERT_NE(menu, nullptr);
+    click(ImVec2{ menu->Pos.x + 20.0f, menu->Pos.y + 15.0f });
+    EXPECT_FALSE(flipped());
+    EXPECT_EQ(undo_size(), before + 2);
 }
 
 TEST_F(MainWindowTest, DeleteAfterUndoingAnAddKeepsRedo)

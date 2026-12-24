@@ -20,6 +20,16 @@ namespace piper::studio
         type,
     };
 
+    // Both null when the pin does not exist.
+    struct PinEnd
+    {
+        Node const*      node{nullptr};
+        Attribute const* attr{nullptr};
+    };
+    PinEnd find_pin(Graph const& graph, PinRef const& ref);
+    // Data type of the output the wire leaves, else the one saved with the wire.
+    std::string wire_type(Graph const& graph, Link const& link);
+
     // An empty `displayed` stage stands for all stages.
     bool attr_active_in_stage(Node const& node, Attribute const& attr, std::string_view displayed);
     bool node_active_in_stage(Node const& node, std::string_view displayed);

@@ -103,24 +103,11 @@ namespace piper::studio
         {
             draw_context_menu(*dp, hovered, canvas_pos);
         });
-        doc.editor.set_extra_hit_test([dp](ImVec2 const& canvas_pos) -> bool
-        {
-            for (auto const& a : dp->graph.annotations())
-            {
-                if (canvas_pos.x >= a.pos.x and canvas_pos.x < a.pos.x + a.size.x
-                    and canvas_pos.y >= a.pos.y and canvas_pos.y < a.pos.y + a.size.y)
-                {
-                    return true;
-                }
-            }
-            return false;
-        });
+        doc.editor.set_extra_hit_test([dp](ImVec2 const& at) { return annotation_at(dp->graph, at) != nullptr; });
     }
 
     void MainWindow::select_and_centre(Document& doc, NodeId id)
     {
-        doc.selection.clear();
-        doc.selection.push_back(id);
         canvas::NodeId const cn{ id };
         std::array<canvas::NodeId, 1> ids{ cn };
         doc.editor.set_selection(ids);
@@ -129,7 +116,6 @@ namespace piper::studio
 
     void MainWindow::select_and_centre(Document& doc, Link const& link)
     {
-        doc.selection.clear();
         doc.editor.select_link(canvas::LinkId{ link.id });
         auto const position = [&](PinRef const& ref)
         {

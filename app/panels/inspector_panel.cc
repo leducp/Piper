@@ -1,8 +1,6 @@
 #include <algorithm>
 #include <cfloat>
-#include <cstddef>
 #include <memory>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -10,13 +8,11 @@
 #include <imgui_stdlib.h>
 
 #include "piper/app/panels/inspector_panel.h"
-#include "piper/app/panels/mode_picker.h"
 #include "piper/app/profile_summary.h"
 #include "piper/app/ui.h"
 
 #include "piper/attribute.h"
 #include "piper/commands.h"
-#include "piper/modes.h"
 #include "piper/observed.h"
 #include "piper/profile.h"
 #include "piper/node_type.h"
@@ -24,21 +20,28 @@
 
 namespace piper::studio
 {
-    std::string mode_name_blocker(std::vector<std::string> const& modes, std::string const& name)
+    // Picks a stage of the graph, or none under the name `none`; true when the choice changed.
+    bool stage_combo(char const* label, std::string const& preview, char const* none,
+                     piper::Graph const& graph, std::string& stage)
     {
-        if (name.empty())
+        if (not ImGui::BeginCombo(label, preview.c_str()))
         {
-            return "Type a mode name";
+            return false;
         }
-        if (name == "disable")
+        std::string const current = stage;
+        if (ImGui::Selectable(none, current.empty()))
         {
-            return "'disable' is reserved: every node has it";
+            stage.clear();
         }
-        if (std::find(modes.begin(), modes.end(), name) != modes.end())
+        for (auto const& s : graph.stages())
         {
-            return "Mode '" + name + "' already exists";
+            if (ImGui::Selectable(s.name.c_str(), s.name == current))
+            {
+                stage = s.name;
+            }
         }
-        return {};
+        ImGui::EndCombo();
+        return stage != current;
     }
 
     bool InspectorPanel::draw(piper::Graph&              graph,
@@ -79,31 +82,13 @@ namespace piper::studio
             // Cluster color: SetLabelColorCommand fans out to all
             // labels sharing this name so a Source and its Sinks
             // stay visually grouped.
-            float col[4] = {
-                float(lbl->color.r()) / 255.0f,
-                float(lbl->color.g()) / 255.0f,
-                float(lbl->color.b()) / 255.0f,
-                float(lbl->color.a()) / 255.0f,
-            };
-            bool const colour_changed = ImGui::ColorEdit4("color", col, ImGuiColorEditFlags_AlphaBar);
+            rgba colour = lbl->color;
+            bool const colour_changed = ui::colour_edit("color", colour, ImGuiColorEditFlags_AlphaBar);
             held.follow_last_item();
             if (colour_changed)
             {
-                auto to_byte = [](float x) -> uint8_t
-                {
-                    if (x <= 0.0f) { return 0; }
-                    if (x >= 1.0f) { return 255; }
-                    return uint8_t(x * 255.0f + 0.5f);
-                };
-                rgba const new_c = rgba::from_components(
-                    to_byte(col[0]), to_byte(col[1]),
-                    to_byte(col[2]), to_byte(col[3]));
-                if (new_c != lbl->color)
-                {
-                    stack.push(std::make_unique<SetLabelColorCommand>(selected, new_c),
-                               graph);
-                    dirty = true;
-                }
+                stack.push(std::make_unique<SetLabelColorCommand>(selected, colour), graph);
+                dirty = true;
             }
             ImGui::PopID();
             return dirty;
@@ -150,33 +135,16 @@ namespace piper::studio
         ImGui::TextUnformatted("Stage");
 
         {
-            char const* preview = "(unset)";
+            std::string preview = "(unset)";
             if (not node->stage.empty())
             {
-                preview = node->stage.c_str();
+                preview = node->stage;
             }
-            if (ImGui::BeginCombo("primary", preview))
+            std::string stage = node->stage;
+            if (stage_combo("primary", preview, "(unset)", graph, stage))
             {
-                bool const unset_sel = node->stage.empty();
-                if (ImGui::Selectable("(unset)", unset_sel) and not unset_sel)
-                {
-                    stack.push(std::make_unique<SetNodeStageCommand>(
-                                   selected, std::string{}),
-                               graph);
-                    dirty = true;
-                }
-                for (auto const& s : graph.stages())
-                {
-                    bool const sel = (s.name == node->stage);
-                    if (ImGui::Selectable(s.name.c_str(), sel) and not sel)
-                    {
-                        stack.push(std::make_unique<SetNodeStageCommand>(
-                                       selected, s.name),
-                                   graph);
-                        dirty = true;
-                    }
-                }
-                ImGui::EndCombo();
+                stack.push(std::make_unique<SetNodeStageCommand>(selected, stage), graph);
+                dirty = true;
             }
         }
 
@@ -218,29 +186,15 @@ namespace piper::studio
                 {
                     preview = current;
                 }
-                if (ImGui::BeginCombo(a.name.c_str(), preview.c_str()))
+                if (stage_combo(a.name.c_str(), preview, "(inherit)", graph, current))
                 {
-                    bool const inherit_sel = current.empty();
-                    if (ImGui::Selectable("(inherit)", inherit_sel) and not inherit_sel)
+                    std::vector<std::string> stages;
+                    if (not current.empty())
                     {
-                        stack.push(std::make_unique<SetAttributeStagesCommand>(
-                                       selected, a.name, std::vector<std::string>{}),
-                                   graph);
-                        dirty = true;
+                        stages.push_back(current);
                     }
-                    for (auto const& s : graph.stages())
-                    {
-                        bool const sel = (s.name == current);
-                        if (ImGui::Selectable(s.name.c_str(), sel) and not sel)
-                        {
-                            stack.push(std::make_unique<SetAttributeStagesCommand>(
-                                           selected, a.name,
-                                           std::vector<std::string>{ s.name }),
-                                       graph);
-                            dirty = true;
-                        }
-                    }
-                    ImGui::EndCombo();
+                    stack.push(std::make_unique<SetAttributeStagesCommand>(selected, a.name, stages), graph);
+                    dirty = true;
                 }
             }
             ImGui::PopID();
@@ -260,16 +214,7 @@ namespace piper::studio
 
         // External I/O attributes store the names used by the host.
         // One table row per attribute: name | direction | attribute | type.
-        bool any_external = false;
-        for (auto const& attr_const : node->attrs)
-        {
-            if (piper::is_external(attr_const.role))
-            {
-                any_external = true;
-                break;
-            }
-        }
-        if (any_external)
+        if (std::ranges::any_of(node->attrs, &piper::is_external, &Attribute::role))
         {
             ImGui::Separator();
             ImGui::TextUnformatted("External I/O");
@@ -381,75 +326,6 @@ namespace piper::studio
         return dirty;
     }
 
-    bool InspectorPanel::draw_modes(piper::Graph&          graph,
-                                    piper::CommandStack&   stack,
-                                    piper::Node const&     node,
-                                    piper::NodeType const* type)
-    {
-        std::vector<std::string> const modes = node.modes;
-
-        ImGui::Separator();
-        if (not ImGui::CollapsingHeader("Modes", ImGuiTreeNodeFlags_DefaultOpen))
-        {
-            return false;
-        }
-
-        std::unique_ptr<Command> cmd;
-        for (std::size_t i = 0; i < modes.size(); ++i)
-        {
-            ImGui::PushID(int(i));
-            bool locked = false;
-            if (type != nullptr)
-            {
-                locked = std::find(type->modes.begin(), type->modes.end(), modes[i]) != type->modes.end();
-            }
-            if (locked)
-            {
-                ImGui::TextUnformatted(modes[i].c_str());
-                ImGui::SameLine();
-                ImGui::TextDisabled("(type)");
-            }
-            else
-            {
-                std::string renamed = modes[i];
-                ImGui::SetNextItemWidth(160.0f);
-                if (ImGui::InputText("##mode", &renamed, ImGuiInputTextFlags_EnterReturnsTrue)
-                    and mode_name_blocker(modes, renamed).empty())
-                {
-                    cmd = std::make_unique<RenameNodeModeCommand>(node.id, modes[i], renamed);
-                }
-                ImGui::SameLine();
-                std::string remove_reason;
-                if (modes.size() == 1)
-                {
-                    remove_reason = "A node keeps at least one mode besides 'disable'";
-                }
-                if (ui::small_button("x", ui::Look::plain, remove_reason, "Remove this mode"))
-                {
-                    cmd = std::make_unique<RemoveNodeModeCommand>(node.id, modes[i]);
-                }
-            }
-            ImGui::PopID();
-        }
-        ImGui::TextDisabled("disable");
-
-        ImGui::SetNextItemWidth(160.0f);
-        ImGui::InputTextWithHint("##new_mode", "new mode", &new_mode_);
-        ImGui::SameLine();
-        if (ui::button("Add mode", ui::Look::plain, mode_name_blocker(modes, new_mode_)))
-        {
-            cmd = std::make_unique<AddNodeModeCommand>(node.id, new_mode_);
-            new_mode_.clear();
-        }
-
-        if (cmd == nullptr)
-        {
-            return false;
-        }
-        stack.push(std::move(cmd), graph);
-        return true;
-    }
-
     bool InspectorPanel::draw_member(piper::Graph&           graph,
                                      piper::CommandStack&    stack,
                                      piper::Node const&      node,
@@ -461,114 +337,6 @@ namespace piper::studio
             return false;
         }
         stack.push(std::make_unique<SetAttributeValueCommand>(node.id, attr.name, value), graph);
-        return true;
-    }
-
-    bool InspectorPanel::draw_profile_mode(piper::Graph&              graph,
-                                           piper::NodeRegistry const& registry,
-                                           piper::CommandStack&       stack,
-                                           piper::Node const&         node,
-                                           piper::Profile const&      profile)
-    {
-        std::unique_ptr<Command> cmd;
-        std::string const current = mode_in(profile, node.id);
-
-        ImGui::Separator();
-        ui::section(("Mode in profile " + profile.name).c_str());
-        ui::row("mode");
-        if (std::string mode = current; mode_combo("##profile_mode", node, registry, mode))
-        {
-            cmd = std::make_unique<SetNodeModeCommand>(profile.name, node.id, mode);
-        }
-        if (current == "disable")
-        {
-            ui::note("Disabled: not run, its outputs hold their last value.");
-        }
-
-        std::vector<std::string> modes = modes_of(node, registry);
-        modes.pop_back();
-        bool any_member = false;
-        for (auto const& a : node.attrs)
-        {
-            any_member = any_member or a.role == AttributeSpec::Role::Member;
-        }
-        if (any_member and modes.size() > 1)
-        {
-            ImGuiTableFlags const flags = ImGuiTableFlags_BordersInner | ImGuiTableFlags_SizingStretchSame;
-            if (ImGui::BeginTable("##mode_values", int(modes.size()) + 1, flags))
-            {
-                ImU32 const highlight = ui::palette().tone_info.fill;
-                ImGui::TableSetupColumn("member");
-                for (auto const& mode : modes)
-                {
-                    ImGui::TableSetupColumn(mode.c_str());
-                }
-                ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
-                for (int column = 0; column <= int(modes.size()); ++column)
-                {
-                    ImGui::TableSetColumnIndex(column);
-                    if (column > 0 and modes[std::size_t(column - 1)] == current)
-                    {
-                        ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, highlight);
-                    }
-                    ImGui::TableHeader(ImGui::TableGetColumnName(column));
-                }
-                for (auto const& a : node.attrs)
-                {
-                    if (a.role != AttributeSpec::Role::Member)
-                    {
-                        continue;
-                    }
-                    ImGui::PushID(a.name.c_str());
-                    ImGui::TableNextRow();
-                    ImGui::TableSetColumnIndex(0);
-                    ImGui::AlignTextToFramePadding();
-                    ImGui::TextUnformatted(a.name.c_str());
-                    for (std::size_t m = 0; m < modes.size(); ++m)
-                    {
-                        ImGui::TableSetColumnIndex(int(m) + 1);
-                        if (modes[m] == current)
-                        {
-                            ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, highlight);
-                        }
-                        auto const it = a.mode_overloads.find(modes[m]);
-                        std::string current_value;
-                        if (it != a.mode_overloads.end())
-                        {
-                            current_value = it->second;
-                        }
-                        std::string text = current_value;
-                        ImGui::PushID(int(m));
-                        ImGui::SetNextItemWidth(-FLT_MIN);
-                        if (ImGui::InputTextWithHint("##value", a.value.c_str(), &text,
-                                                     ImGuiInputTextFlags_EnterReturnsTrue)
-                            and text != current_value)
-                        {
-                            std::optional<std::string> value;
-                            if (not text.empty())
-                            {
-                                value = text;
-                            }
-                            cmd = std::make_unique<SetModeOverloadCommand>(node.id, a.name, modes[m], value);
-                        }
-                        ImGui::SetItemTooltip("%s in mode %s; empty uses the default (%s)",
-                                              a.name.c_str(), modes[m].c_str(), a.value.c_str());
-                        ImGui::PopID();
-                    }
-                    ImGui::PopID();
-                }
-                ImGui::EndTable();
-            }
-            std::string const legend = "Value per mode; the highlighted column is the mode " + profile.name
-                                     + " uses. Empty cells use the member default.";
-            ui::note(legend.c_str());
-        }
-
-        if (cmd == nullptr)
-        {
-            return false;
-        }
-        stack.push(std::move(cmd), graph);
         return true;
     }
 }

@@ -7,21 +7,18 @@
 
 namespace piper::canvas
 {
-    namespace
+    // Width of a pin label at the unscaled (zoom 1) font, or 0
+    // when the label is empty or no ImGui context is active.
+    // Bare ImGui::CalcTextSize works fine at any frame stage as
+    // long as a context exists; tests run without one and skip.
+    float label_width(std::string_view label)
     {
-        // Width of a pin label at the unscaled (zoom 1) font, or 0
-        // when the label is empty or no ImGui context is active.
-        // Bare ImGui::CalcTextSize works fine at any frame stage as
-        // long as a context exists; tests run without one and skip.
-        float label_width(std::string_view label)
+        if (label.empty() or ImGui::GetCurrentContext() == nullptr)
         {
-            if (label.empty() or ImGui::GetCurrentContext() == nullptr)
-            {
-                return 0.0f;
-            }
-            return ImGui::CalcTextSize(label.data(),
-                                       label.data() + label.size()).x;
+            return 0.0f;
         }
+        return ImGui::CalcTextSize(label.data(),
+                                   label.data() + label.size()).x;
     }
 
     bool pin_on_left(PinKind kind, bool flip_side)
@@ -34,17 +31,25 @@ namespace piper::canvas
         return left;
     }
 
+    std::span<Pin const> pins_of(Node const& node, PinKind kind)
+    {
+        if (kind == PinKind::Input)
+        {
+            return node.inputs;
+        }
+        return node.outputs;
+    }
+
     // Count of pins rendered on the given side (left = true).
     std::size_t pins_on_side(Node const& node, bool left)
     {
         std::size_t n = 0;
-        for (auto const& p : node.inputs)
+        for (PinKind const kind : { PinKind::Input, PinKind::Output })
         {
-            if (pin_on_left(PinKind::Input, p.flip_side) == left) { ++n; }
-        }
-        for (auto const& p : node.outputs)
-        {
-            if (pin_on_left(PinKind::Output, p.flip_side) == left) { ++n; }
+            for (Pin const& p : pins_of(node, kind))
+            {
+                if (pin_on_left(kind, p.flip_side) == left) { ++n; }
+            }
         }
         return n;
     }
@@ -54,20 +59,15 @@ namespace piper::canvas
     Pin const* nth_pin_on_side(Node const& node, bool left, std::size_t n)
     {
         std::size_t seen = 0;
-        for (auto const& p : node.inputs)
+        for (PinKind const kind : { PinKind::Input, PinKind::Output })
         {
-            if (pin_on_left(PinKind::Input, p.flip_side) == left)
+            for (Pin const& p : pins_of(node, kind))
             {
-                if (seen == n) { return &p; }
-                ++seen;
-            }
-        }
-        for (auto const& p : node.outputs)
-        {
-            if (pin_on_left(PinKind::Output, p.flip_side) == left)
-            {
-                if (seen == n) { return &p; }
-                ++seen;
+                if (pin_on_left(kind, p.flip_side) == left)
+                {
+                    if (seen == n) { return &p; }
+                    ++seen;
+                }
             }
         }
         return nullptr;
@@ -193,34 +193,23 @@ namespace piper::canvas
             }
             return ImVec2{ a.max.x, mid_y };
         }
-        bool flip = false;
-        if (kind == PinKind::Input)
-        {
-            flip = node.inputs[index].flip_side;
-        }
-        else
-        {
-            flip = node.outputs[index].flip_side;
-        }
-        bool const left = pin_on_left(kind, flip);
+        bool const left = pin_on_left(kind, pins_of(node, kind)[index].flip_side);
 
         // Row within the pin's side-column: count same-side pins that
         // precede it in encounter order (inputs then outputs).
-        std::size_t row   = 0;
-        bool        found = false;
-        for (std::size_t i = 0; i < node.inputs.size(); ++i)
+        std::size_t row = 0;
+        auto const count_before = [&](PinKind counted, std::size_t end)
         {
-            if (kind == PinKind::Input and i == index) { found = true; break; }
-            if (pin_on_left(PinKind::Input, node.inputs[i].flip_side) == left) { ++row; }
-        }
-        if (not found)
-        {
-            for (std::size_t i = 0; i < node.outputs.size(); ++i)
+            for (Pin const& p : pins_of(node, counted).first(end))
             {
-                if (kind == PinKind::Output and i == index) { break; }
-                if (pin_on_left(PinKind::Output, node.outputs[i].flip_side) == left) { ++row; }
+                if (pin_on_left(counted, p.flip_side) == left) { ++row; }
             }
+        };
+        if (kind == PinKind::Output)
+        {
+            count_before(PinKind::Input, node.inputs.size());
         }
+        count_before(kind, index);
 
         float const y = node.pos.y
                       + metrics.header_height

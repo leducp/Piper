@@ -1,48 +1,30 @@
 #include <algorithm>
-#include <cstdlib>
 #include <exception>
 #include <filesystem>
-#include <fstream>
-#include <sstream>
 
 #include "piper/app/node_packs.h"
 
+#include "piper/app/settings.h"
+#include "piper/file.h"
 #include "piper/registry.h"
 #include "piper/serialize_v2.h"
 
 namespace piper::studio
 {
-    std::string nodes_dir()
-    {
-        char const* xdg = std::getenv("XDG_CONFIG_HOME");
-        if (xdg != nullptr and *xdg != '\0')
-        {
-            return std::string(xdg) + "/piper/nodes";
-        }
-        char const* home = std::getenv("HOME");
-        if (home != nullptr and *home != '\0')
-        {
-            return std::string(home) + "/.config/piper/nodes";
-        }
-        return std::string{};
-    }
-
     NodePackLoadResult load_node_pack(std::string const& path,
                                        piper::NodeRegistry& reg)
     {
         NodePackLoadResult r;
-        std::ifstream in{path};
-        if (not in.is_open())
+        result<std::string> const text = read_file(path);
+        if (not text)
         {
             r.errors.push_back(path + ": cannot open");
             return r;
         }
-        std::ostringstream buf;
-        buf << in.rdbuf();
         try
         {
             piper::v2::RegistryLoadResult const loaded =
-                piper::v2::deserialize_registry(buf.str());
+                piper::v2::deserialize_registry(*text);
             for (auto const& d : loaded.diagnostics)
             {
                 r.warnings.push_back(path + ": " + d.message);
@@ -64,7 +46,7 @@ namespace piper::studio
     NodePackLoadResult auto_load_node_packs(piper::NodeRegistry& reg)
     {
         NodePackLoadResult r;
-        std::string const dir = nodes_dir();
+        std::string const dir = user_path("XDG_CONFIG_HOME", "/.config", "nodes");
         if (dir.empty()) { return r; }
         std::error_code ec;
         if (not std::filesystem::is_directory(dir, ec)) { return r; }
