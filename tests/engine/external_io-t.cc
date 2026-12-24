@@ -1,82 +1,30 @@
 #include <gtest/gtest.h>
 
-#include <memory>
+#include <string>
+#include <utility>
 
-#include "piper/builtin_nodes.h"
-#include "piper/graph.h"
-#include "piper/node_type.h"
-#include "piper/registry.h"
-#include "piper/stage.h"
-
-#include "piper/engine/builtin_steps.h"
-#include "piper/engine/engine.h"
-#include "piper/engine/registry.h"
+#include "engine_rig.h"
+#include "test_helpers.h"
 
 using piper::AttributeSpec;
-using piper::Graph;
-using piper::Link;
-using piper::NodeRegistry;
 using piper::NodeType;
-using piper::PinRef;
-using piper::Point;
 using piper::engine::BuildDiagnostic;
-using piper::engine::Engine;
 using piper::engine::EngineError;
-using piper::engine::StepRegistry;
 
-namespace
+namespace piper_engine_test
 {
-    Graph build_external_passthrough()
+    // external_input "target" -> low_pass -> external_output "measured"
+    struct PassthroughRig : EngineRig
     {
-        NodeRegistry nr;
-        piper::register_builtin_nodes(nr);
-
-        Graph g;
-        g.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
-
-        auto const* in_t  = nr.find("external_input<float>");
-        auto const* out_t = nr.find("external_output<float>");
-        auto const* lp_t  = nr.find("low_pass<float>");
-
-        auto in_id  = g.add_node(*in_t,  "ipc_in",  "control", Point{ 0.0f, 0.0f });
-        auto lp_id  = g.add_node(*lp_t,  "filter",  "control", Point{ 1.0f, 0.0f });
-        auto out_id = g.add_node(*out_t, "ipc_out", "control", Point{ 2.0f, 0.0f });
-
-        g.set_attr_value(in_id,  "value",  "target");
-        g.set_attr_value(lp_id,  "cutoff", "100.0");
-        g.set_attr_value(out_id, "value",  "measured");
-
-        EXPECT_TRUE(g.add_link(PinRef{ in_id,  "out" }, PinRef{ lp_id,  "in" }, "float"));
-        EXPECT_TRUE(g.add_link(PinRef{ lp_id,  "out" }, PinRef{ out_id, "in" }, "float"));
-
-        return g;
-    }
-
-    Graph build_external_passthrough_double()
-    {
-        NodeRegistry nr;
-        piper::register_builtin_nodes(nr);
-
-        Graph g;
-        g.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
-
-        auto const* in_t  = nr.find("external_input<double>");
-        auto const* out_t = nr.find("external_output<double>");
-        auto const* lp_t  = nr.find("low_pass<double>");
-
-        auto in_id  = g.add_node(*in_t,  "ipc_in",  "control", Point{ 0.0f, 0.0f });
-        auto lp_id  = g.add_node(*lp_t,  "filter",  "control", Point{ 1.0f, 0.0f });
-        auto out_id = g.add_node(*out_t, "ipc_out", "control", Point{ 2.0f, 0.0f });
-
-        g.set_attr_value(in_id,  "value",  "target");
-        g.set_attr_value(lp_id,  "cutoff", "100.0");
-        g.set_attr_value(out_id, "value",  "measured");
-
-        EXPECT_TRUE(g.add_link(PinRef{ in_id,  "out" }, PinRef{ lp_id,  "in" }, "double"));
-        EXPECT_TRUE(g.add_link(PinRef{ lp_id,  "out" }, PinRef{ out_id, "in" }, "double"));
-
-        return g;
-    }
+        PassthroughRig(std::string const& type)
+        {
+            auto const in     = add("external_input<" + type + ">",  "ipc_in",  { { "value", "target" } });
+            auto const filter = add("low_pass<" + type + ">",        "filter",  { { "cutoff", "100.0" } });
+            auto const out    = add("external_output<" + type + ">", "ipc_out", { { "value", "measured" } });
+            link({ in, "out" }, { filter, "in" });
+            link({ filter, "out" }, { out, "in" });
+        }
+    };
 
     class Device final : public piper::engine::Step
     {
@@ -106,17 +54,14 @@ namespace
         int32_t ticks_{0};
     };
 
-    NodeType device_meta()
+    NodeType device_type()
     {
-        NodeType nt;
-        nt.type       = "device";
-        nt.attributes = {
+        return make_type("device", {
             { "cmd",    "float",   AttributeSpec::Role::ExternalInput,  "" },
             { "gain",   "int32_t", AttributeSpec::Role::ExternalInput,  "" },
             { "scaled", "float",   AttributeSpec::Role::ExternalOutput, "" },
             { "ticks",  "int32_t", AttributeSpec::Role::ExternalOutput, "" },
-        };
-        return nt;
+        });
     }
 
     // The graph expects an external attribute, but the step declares a pin.
@@ -146,390 +91,227 @@ namespace
         std::error_code compute(piper::engine::HashedString) override { return {}; }
     };
 
-    NodeType single_attr_meta(std::string type, AttributeSpec::Role role)
+    // A node with one attribute "value", run by the step S.
+    template<typename S>
+    struct SingleAttrRig : EngineRig
     {
-        NodeType nt;
-        nt.type       = std::move(type);
-        nt.attributes = { { "value", "float", role, "" } };
-        return nt;
-    }
-
-    bool has_conflict(Engine::BuildResult const& res, std::string const& needle)
-    {
-        for (auto const& d : res.diagnostics)
+        SingleAttrRig(std::string const& data_type, AttributeSpec::Role role)
         {
-            if (d.kind == BuildDiagnostic::Kind::ExternalIoConflict
-                and d.message.find(needle) != std::string::npos)
+            add_step<S>("custom");
+            add(make_type("custom", { { "value", data_type, role, "" } }), "node", { { "value", "v" } });
+        }
+    };
+
+    bool has_conflict(EngineRig const& rig, std::string const& needle)
+    {
+        for (auto const& d : piper::fixtures::of_kind(rig.diagnostics, BuildDiagnostic::Kind::ExternalIoConflict))
+        {
+            if (d.message.find(needle) != std::string::npos)
             {
                 return true;
             }
         }
         return false;
     }
-
-    std::string first_message(Engine::BuildResult const& res)
-    {
-        if (res.diagnostics.empty())
-        {
-            return {};
-        }
-        return res.diagnostics.front().message;
-    }
-
-    template<typename S>
-    void register_step(StepRegistry& sr, std::string const& type)
-    {
-        sr.add(type, [] { return std::make_shared<S>(); });
-    }
 }
 
+using namespace piper_engine_test;
 
 TEST(EngineExternalIO, SetInputFlowsThroughPipelineToOutput)
 {
-    Graph g = build_external_passthrough();
+    PassthroughRig rig("float");
+    ASSERT_TRUE(rig.build());
 
-    StepRegistry sr;
-    piper::engine::register_builtin_steps(sr);
-
-    Engine e;
-    auto res = e.build(g, sr);
-    ASSERT_TRUE(res.ok) << first_message(res);
-
-    float*       target   = e.input<float>("target").value_or(nullptr);
-    float const* measured = e.output<float>("measured").value_or(nullptr);
+    float*       target   = rig.engine.input<float>("target").value_or(nullptr);
+    float const* measured = rig.engine.output<float>("measured").value_or(nullptr);
     ASSERT_NE(target, nullptr);
     ASSERT_NE(measured, nullptr);
 
     *target = 1.0f;
     for (int i = 0; i < 1000; ++i)
     {
-        e.play();
+        rig.engine.play();
     }
     EXPECT_NEAR(*measured, 1.0f, 1e-3f);
 
     *target = -2.5f;
     for (int i = 0; i < 1000; ++i)
     {
-        e.play();
+        rig.engine.play();
     }
     EXPECT_NEAR(*measured, -2.5f, 1e-3f);
 }
 
 TEST(EngineExternalIO, DoubleSetInputFlowsThroughPipelineToOutput)
 {
-    Graph g = build_external_passthrough_double();
+    PassthroughRig rig("double");
+    ASSERT_TRUE(rig.build());
 
-    StepRegistry sr;
-    piper::engine::register_builtin_steps(sr);
-
-    Engine e;
-    auto res = e.build(g, sr);
-    ASSERT_TRUE(res.ok) << first_message(res);
-
-    double*       target   = e.input<double>("target").value_or(nullptr);
-    double const* measured = e.output<double>("measured").value_or(nullptr);
+    double*       target   = rig.engine.input<double>("target").value_or(nullptr);
+    double const* measured = rig.engine.output<double>("measured").value_or(nullptr);
     ASSERT_NE(target, nullptr);
     ASSERT_NE(measured, nullptr);
 
     *target = 1.0;
     for (int i = 0; i < 1000; ++i)
     {
-        e.play();
+        rig.engine.play();
     }
     EXPECT_NEAR(*measured, 1.0, 1e-3);
 }
 
 TEST(EngineExternalIO, UnknownNameOrWrongTypeReturnsNullptr)
 {
-    Graph g = build_external_passthrough();
-    StepRegistry sr;
-    piper::engine::register_builtin_steps(sr);
-    Engine e;
-    ASSERT_TRUE(e.build(g, sr).ok);
+    PassthroughRig rig("float");
+    ASSERT_TRUE(rig.build());
 
-    EXPECT_EQ(e.input<float>("does_not_exist").error(),  EngineError::UnknownExternal);
-    EXPECT_EQ(e.output<float>("does_not_exist").error(), EngineError::UnknownExternal);
-    EXPECT_EQ(e.input<int32_t>("target").error(),        EngineError::WrongType);
-    EXPECT_EQ(e.input<double>("target").error(),         EngineError::WrongType);   // wrong width
-    EXPECT_EQ(e.output<double>("measured").error(),      EngineError::WrongType);
+    EXPECT_EQ(rig.engine.input<float>("does_not_exist").error(),  EngineError::UnknownExternal);
+    EXPECT_EQ(rig.engine.output<float>("does_not_exist").error(), EngineError::UnknownExternal);
+    EXPECT_EQ(rig.engine.input<int32_t>("target").error(),        EngineError::WrongType);
+    EXPECT_EQ(rig.engine.input<double>("target").error(),         EngineError::WrongType);   // wrong width
+    EXPECT_EQ(rig.engine.output<double>("measured").error(),      EngineError::WrongType);
     // Directions are separate namespaces.
-    EXPECT_EQ(e.output<float>("target").error(),         EngineError::UnknownExternal);
-    EXPECT_EQ(e.input<float>("measured").error(),        EngineError::UnknownExternal);
+    EXPECT_EQ(rig.engine.output<float>("target").error(),         EngineError::UnknownExternal);
+    EXPECT_EQ(rig.engine.input<float>("measured").error(),        EngineError::UnknownExternal);
 }
 
 TEST(EngineExternalIO, StepWithSeveralExternalInputsAndOutputs)
 {
-    Graph g;
-    g.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
-    auto id = g.add_node(device_meta(), "dev", "control", Point{});
-    g.set_attr_value(id, "cmd",    "dev.cmd");
-    g.set_attr_value(id, "gain",   "dev.gain");
-    g.set_attr_value(id, "scaled", "dev.scaled");
-    g.set_attr_value(id, "ticks",  "dev.ticks");
+    EngineRig rig;
+    rig.add_step<Device>("device");
+    auto const id = rig.add(device_type(), "dev", { { "cmd", "dev.cmd" }, { "gain", "dev.gain" },
+                                                    { "scaled", "dev.scaled" }, { "ticks", "dev.ticks" } });
+    ASSERT_TRUE(rig.build());
 
-    StepRegistry sr;
-    register_step<Device>(sr, "device");
-
-    Engine e;
-    auto res = e.build(g, sr);
-    ASSERT_TRUE(res.ok) << first_message(res);
-
-    float*         cmd    = e.input<float>("dev.cmd").value_or(nullptr);
-    int32_t*       gain   = e.input<int32_t>("dev.gain").value_or(nullptr);
-    float const*   scaled = e.output<float>("dev.scaled").value_or(nullptr);
-    int32_t const* ticks  = e.output<int32_t>("dev.ticks").value_or(nullptr);
+    float*         cmd    = rig.engine.input<float>("dev.cmd").value_or(nullptr);
+    int32_t*       gain   = rig.engine.input<int32_t>("dev.gain").value_or(nullptr);
+    float const*   scaled = rig.engine.output<float>("dev.scaled").value_or(nullptr);
+    int32_t const* ticks  = rig.engine.output<int32_t>("dev.ticks").value_or(nullptr);
     ASSERT_NE(cmd, nullptr);
     ASSERT_NE(gain, nullptr);
     ASSERT_NE(scaled, nullptr);
     ASSERT_NE(ticks, nullptr);
 
     // The host writes directly to the step's field.
-    auto const* dev = dynamic_cast<Device const*>(e.step_for(id));
+    auto const* dev = dynamic_cast<Device const*>(rig.engine.step_for(id));
     ASSERT_NE(dev, nullptr);
     EXPECT_EQ(cmd, dev->cmd_addr());
 
     *cmd  = 1.5f;
     *gain = 4;
-    e.play();
+    rig.engine.play();
     EXPECT_FLOAT_EQ(*scaled, 6.0f);
     EXPECT_EQ(*ticks, 1);
 
     *gain = -2;
-    e.play();
+    rig.engine.play();
     EXPECT_FLOAT_EQ(*scaled, -3.0f);
     EXPECT_EQ(*ticks, 2);
 }
 
 TEST(EngineExternalIO, InputAndOutputMayShareAName)
 {
-    Graph g;
-    g.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
-    auto id = g.add_node(device_meta(), "dev", "control", Point{});
-    g.set_attr_value(id, "cmd",    "x");
-    g.set_attr_value(id, "gain",   "gain");
-    g.set_attr_value(id, "scaled", "x");
-
-    StepRegistry sr;
-    register_step<Device>(sr, "device");
-
-    Engine e;
-    auto res = e.build(g, sr);
-    ASSERT_TRUE(res.ok) << first_message(res);
-    EXPECT_TRUE(e.input<float>("x"));
-    EXPECT_TRUE(e.output<float>("x"));
+    EngineRig rig;
+    rig.add_step<Device>("device");
+    rig.add(device_type(), "dev", { { "cmd", "x" }, { "gain", "gain" }, { "scaled", "x" } });
+    ASSERT_TRUE(rig.build());
+    EXPECT_TRUE(rig.engine.input<float>("x"));
+    EXPECT_TRUE(rig.engine.output<float>("x"));
 }
 
 TEST(EngineExternalIO, EmptyOutputNameIsNotExportedButStillTicks)
 {
-    NodeRegistry nr;
-    piper::register_builtin_nodes(nr);
+    EngineRig rig;
+    auto const src  = rig.add("constant<float>", "src", { { "value", "2.0" } });
+    auto const sink = rig.add("external_output<float>", "sink");
+    rig.link({ src, "out" }, { sink, "in" });
+    ASSERT_TRUE(rig.build());
 
-    Graph g;
-    g.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
+    rig.engine.tick("control");
 
-    auto const* cf    = nr.find("constant<float>");
-    auto const* out_t = nr.find("external_output<float>");
-    auto src_id  = g.add_node(*cf,    "src",  "control", Point{ 0.0f, 0.0f });
-    auto sink_id = g.add_node(*out_t, "sink", "control", Point{ 1.0f, 0.0f });
-    g.set_attr_value(src_id, "value", "2.0");
-    EXPECT_TRUE(g.add_link(PinRef{ src_id, "out" }, PinRef{ sink_id, "in" }, "float"));
-
-    StepRegistry sr;
-    piper::engine::register_builtin_steps(sr);
-
-    Engine e;
-    auto res = e.build(g, sr);
-    ASSERT_TRUE(res.ok) << first_message(res);
-
-    e.tick("control");
-
-    EXPECT_FALSE(e.output<float>(""));
-    auto const* by_id = e.step_for(sink_id);
-    ASSERT_NE(by_id, nullptr);
-    EXPECT_FLOAT_EQ(*by_id->input<float>("in"), 2.0f);
+    EXPECT_FALSE(rig.engine.output<float>(""));
+    EXPECT_FLOAT_EQ(*rig.engine.step_for(sink)->input<float>("in"), 2.0f);
 }
 
 TEST(EngineExternalIO, EmptyInputNameIsNotExportedButStillTicks)
 {
-    NodeRegistry nr;
-    piper::register_builtin_nodes(nr);
-
-    Graph g;
-    g.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
-    auto in_id   = g.add_node(*nr.find("external_input<float>"),  "in",   "control", Point{});
-    auto sink_id = g.add_node(*nr.find("external_output<float>"), "sink", "control",
-                              Point{ 1.0f, 0.0f });
-    g.set_attr_value(sink_id, "value", "measured");
-    EXPECT_TRUE(g.add_link(PinRef{ in_id, "out" }, PinRef{ sink_id, "in" }, "float"));
-
-    StepRegistry sr;
-    piper::engine::register_builtin_steps(sr);
-
-    Engine e;
-    auto res = e.build(g, sr);
-    ASSERT_TRUE(res.ok) << first_message(res);
-    EXPECT_FALSE(e.input<float>(""));
+    EngineRig rig;
+    auto const in   = rig.add("external_input<float>", "in");
+    auto const sink = rig.add("external_output<float>", "sink", { { "value", "measured" } });
+    rig.link({ in, "out" }, { sink, "in" });
+    ASSERT_TRUE(rig.build());
+    EXPECT_FALSE(rig.engine.input<float>(""));
 
     // The unnamed input keeps its default value, like an unwired pin.
-    e.tick("control");
-    auto const* measured = e.output<float>("measured").value_or(nullptr);
+    rig.engine.tick("control");
+    auto const* measured = rig.engine.output<float>("measured").value_or(nullptr);
     ASSERT_NE(measured, nullptr);
     EXPECT_FLOAT_EQ(*measured, 0.0f);
 }
 
 TEST(EngineExternalIO, DuplicateInputNameFailsBuild)
 {
-    NodeRegistry nr;
-    piper::register_builtin_nodes(nr);
-
-    Graph g;
-    g.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
-    auto const* in_t = nr.find("external_input<double>");
-    auto a_id = g.add_node(*in_t, "in_a", "control", Point{ 0.0f, 0.0f });
-    auto b_id = g.add_node(*in_t, "in_b", "control", Point{ 1.0f, 0.0f });
-    g.set_attr_value(a_id, "value", "target");
-    g.set_attr_value(b_id, "value", "target");
-
-    StepRegistry sr;
-    piper::engine::register_builtin_steps(sr);
-
-    Engine e;
-    auto res = e.build(g, sr);
-    EXPECT_FALSE(res.ok);
-    EXPECT_TRUE(has_conflict(res, "duplicate external input name 'target'"));
-}
-
-TEST(EngineExternalIO, DuplicateNameAcrossTypesFailsBuild)
-{
-    NodeRegistry nr;
-    piper::register_builtin_nodes(nr);
-
-    Graph g;
-    g.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
-    auto a_id = g.add_node(*nr.find("external_input<float>"),  "a", "control", Point{});
-    auto b_id = g.add_node(*nr.find("external_input<double>"), "b", "control", Point{});
-    g.set_attr_value(a_id, "value", "target");
-    g.set_attr_value(b_id, "value", "target");
-
-    StepRegistry sr;
-    piper::engine::register_builtin_steps(sr);
-
-    Engine e;
-    auto res = e.build(g, sr);
-    EXPECT_FALSE(res.ok);
-    EXPECT_TRUE(has_conflict(res, "duplicate external input name 'target'"));
+    using Types = std::pair<char const*, char const*>;
+    for (auto const& [first, second] : { Types{ "external_input<double>", "external_input<double>" },
+                                         Types{ "external_input<float>",  "external_input<double>" } })
+    {
+        EngineRig rig;
+        rig.add(first,  "a", { { "value", "target" } });
+        rig.add(second, "b", { { "value", "target" } });
+        EXPECT_FALSE(rig.build()) << first;
+        EXPECT_TRUE(has_conflict(rig, "duplicate external input name 'target'")) << first;
+    }
 }
 
 TEST(EngineExternalIO, DuplicateOutputNameFailsBuild)
 {
-    Graph g;
-    g.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
-    auto id = g.add_node(device_meta(), "dev", "control", Point{});
-    g.set_attr_value(id, "cmd",    "cmd");
-    g.set_attr_value(id, "gain",   "gain");
-    g.set_attr_value(id, "scaled", "out");
-    g.set_attr_value(id, "ticks",  "out");
+    EngineRig rig;
+    rig.add_step<Device>("device");
+    rig.add(device_type(), "dev", { { "cmd", "cmd" }, { "gain", "gain" }, { "scaled", "out" }, { "ticks", "out" } });
 
-    StepRegistry sr;
-    register_step<Device>(sr, "device");
-
-    Engine e;
-    auto res = e.build(g, sr);
-    EXPECT_FALSE(res.ok);
-    EXPECT_TRUE(has_conflict(res, "duplicate external output name 'out'"));
+    EXPECT_FALSE(rig.build());
+    EXPECT_TRUE(has_conflict(rig, "duplicate external output name 'out'"));
 }
 
 TEST(EngineExternalIO, AttributeNotDeclaredByStepFailsBuild)
 {
-    Graph g;
-    g.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
-    auto id = g.add_node(single_attr_meta("silent", AttributeSpec::Role::ExternalInput),
-                         "s", "control", Point{});
-    g.set_attr_value(id, "value", "v");
-
-    StepRegistry sr;
-    register_step<SilentStep>(sr, "silent");
-
-    Engine e;
-    auto res = e.build(g, sr);
-    EXPECT_FALSE(res.ok);
-    EXPECT_TRUE(has_conflict(res, "is not declared by the step"));
+    SingleAttrRig<SilentStep> rig("float", AttributeSpec::Role::ExternalInput);
+    EXPECT_FALSE(rig.build());
+    EXPECT_TRUE(has_conflict(rig, "is not declared by the step"));
 }
 
 TEST(EngineExternalIO, ExternalAttributeDeclaredAsPinFailsBuild)
 {
-    Graph g;
-    g.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
-    auto id = g.add_node(single_attr_meta("wrong_kind", AttributeSpec::Role::ExternalOutput),
-                         "w", "control", Point{});
-    g.set_attr_value(id, "value", "v");
-
-    StepRegistry sr;
-    register_step<WrongKindStep>(sr, "wrong_kind");
-
-    Engine e;
-    auto res = e.build(g, sr);
-    EXPECT_FALSE(res.ok);
-    EXPECT_TRUE(has_conflict(res, "declared by the step as a linkable pin"));
-    EXPECT_FALSE(e.output<float>("v"));
+    SingleAttrRig<WrongKindStep> rig("float", AttributeSpec::Role::ExternalOutput);
+    EXPECT_FALSE(rig.build());
+    EXPECT_TRUE(has_conflict(rig, "declared by the step as a linkable pin"));
+    EXPECT_FALSE(rig.engine.output<float>("v"));
 }
 
 TEST(EngineExternalIO, ExternalDeclarationOnNonExternalAttributeFailsBuild)
 {
-    Graph g;
-    g.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
-    g.add_node(single_attr_meta("wrong_role", AttributeSpec::Role::Member),
-               "w", "control", Point{});
-
-    StepRegistry sr;
-    register_step<WrongRoleStep>(sr, "wrong_role");
-
-    Engine e;
-    auto res = e.build(g, sr);
-    EXPECT_FALSE(res.ok);
-    EXPECT_TRUE(has_conflict(res, "step declares external input 'value'"));
+    SingleAttrRig<WrongRoleStep> rig("float", AttributeSpec::Role::Member);
+    EXPECT_FALSE(rig.build());
+    EXPECT_TRUE(has_conflict(rig, "step declares external input 'value'"));
 }
 
 TEST(EngineExternalIO, DataTypeMismatchBetweenGraphAndStepFailsBuild)
 {
     // The graph says double, the step exposes float: the build fails
     // instead of handing out a nullptr for input<double>.
-    NodeType nt = single_attr_meta("wrong_role", AttributeSpec::Role::ExternalInput);
-    nt.attributes[0].data_type = "double";
-
-    Graph g;
-    g.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
-    auto id = g.add_node(nt, "w", "control", Point{});
-    g.set_attr_value(id, "value", "command");
-
-    StepRegistry sr;
-    register_step<WrongRoleStep>(sr, "wrong_role");
-
-    Engine e;
-    auto res = e.build(g, sr);
-    EXPECT_FALSE(res.ok);
-    EXPECT_TRUE(has_conflict(res, "is declared as 'double' in the graph, but the step exposes 'float'"));
-    EXPECT_FALSE(e.input<float>("command"));
+    SingleAttrRig<WrongRoleStep> rig("double", AttributeSpec::Role::ExternalInput);
+    EXPECT_FALSE(rig.build());
+    EXPECT_TRUE(has_conflict(rig, "is declared as 'double' in the graph, but the step exposes 'float'"));
+    EXPECT_FALSE(rig.engine.input<float>("v"));
 }
 
 TEST(EngineExternalIO, HandBuiltLinkToExternalAttributeFailsBuild)
 {
-    NodeRegistry nr;
-    piper::register_builtin_nodes(nr);
+    EngineRig rig;
+    auto const src = rig.add("constant<float>", "src");
+    auto const in  = rig.add("external_input<float>", "in", { { "value", "target" } });
+    rig.link({ src, "out" }, { in, "value" });
 
-    Graph g;
-    g.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
-    auto src_id = g.add_node(*nr.find("constant<float>"),       "src", "control", Point{});
-    auto in_id  = g.add_node(*nr.find("external_input<float>"), "in",  "control", Point{});
-    g.set_attr_value(in_id, "value", "target");
-
-    // Bypass editor validation to check that the engine rejects this link.
-    EXPECT_TRUE(g.add_link(PinRef{ src_id, "out" }, PinRef{ in_id, "value" }, "float"));
-
-    StepRegistry sr;
-    piper::engine::register_builtin_steps(sr);
-
-    Engine e;
-    auto res = e.build(g, sr);
-    EXPECT_FALSE(res.ok);
+    EXPECT_FALSE(rig.build());
+    EXPECT_TRUE(piper::fixtures::any_of_kind(rig.diagnostics, BuildDiagnostic::Kind::UnresolvedInput));
 }

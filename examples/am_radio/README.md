@@ -37,7 +37,7 @@ purely visual (see `docs/architecture.md` "Engine execution model").
 ```
 cmake --build build -j
 ./build/examples/am_radio/am_radio                  # writes ./am_radio.csv
-python examples/am_radio/plot.py am_radio.csv       # writes ./am_radio.png
+python examples/common/plot.py am_radio.csv         # writes ./am_radio.png
 ```
 
 The binary reads the six `external_output<float>` probes by their

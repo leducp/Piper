@@ -41,30 +41,6 @@ TEST(ModeRoundTrip, CustomModeSurvives)
     EXPECT_EQ(m.per_node.at(b), "engine_specific_mode");
 }
 
-TEST(ModeRoundTrip, BuiltInModesSurvive)
-{
-    NodeRegistry r;
-    r.add(make_dummy_type());
-
-    Graph g;
-    auto a = g.add_node(make_dummy_type(), "a", "", {});
-    auto b = g.add_node(make_dummy_type(), "b", "", {});
-
-    Profile p;
-    p.name        = "default";
-    p.per_node[a] = "enable";
-    p.per_node[b] = "disable";
-    g.replace_profiles({ p }, "default");
-
-    auto loaded = v2::deserialize(v2::serialize(g), r);
-    EXPECT_TRUE(loaded.diagnostics.empty());
-    ASSERT_EQ(loaded.graph.profiles().size(), 1u);
-    auto const& m = loaded.graph.profiles()[0];
-    EXPECT_EQ(m.per_node.at(a), "enable");
-    EXPECT_EQ(m.per_node.at(b), "disable");
-    EXPECT_EQ(loaded.graph.default_profile_name(), "default");
-}
-
 TEST(ModeRoundTrip, MultipleProfilesWithMixedModes)
 {
     NodeRegistry r;

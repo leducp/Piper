@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+
 #include "piper/color.h"
 #include "piper/rgba_io.h"
 
@@ -39,10 +41,15 @@ TEST(PastelFromHueIndex, RespectsSaturationAndValueArgs)
     EXPECT_NEAR(gray.r(), 128, 2);
 }
 
-TEST(PastelFromHueIndex, NegativeIndexStillProducesValidColor)
+TEST(PastelFromHueIndex, NegativeIndexKeepsSaturationAndValue)
 {
-    rgba const c = pastel_from_hue_index(-3);
-    EXPECT_EQ(c.a(), 0xFFu);
+    rgba const reference = pastel_from_hue_index(0);
+    for (int index = -8; index < 0; ++index)
+    {
+        rgba const c = pastel_from_hue_index(index);
+        EXPECT_EQ(std::max({ c.r(), c.g(), c.b() }), reference.r()) << index;
+        EXPECT_EQ(std::min({ c.r(), c.g(), c.b() }), reference.b()) << index;
+    }
 }
 
 TEST(ParseRgba, MalformedTextIsAnInvalidArgument)

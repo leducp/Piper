@@ -11,6 +11,7 @@ add_executable(piper_app_test
     load_diagnostics-t.cc
     main_window_files-t.cc
     map_view-t.cc
+    node_packs-t.cc
     probe_overlay-t.cc
     probes-t.cc
     profile_summary-t.cc
@@ -27,6 +28,9 @@ target_link_libraries(piper_app_test PRIVATE
     piper_studio
     GTest::gtest
     GTest::gtest_main
+)
+target_compile_definitions(piper_app_test PRIVATE
+    PIPER_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
 )
 
 gtest_discover_tests(piper_app_test

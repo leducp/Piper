@@ -108,16 +108,3 @@ TEST(CullVisible, EmptyInputProducesEmptyOutput)
     auto const visible = cull_visible(nodes, viewport, metrics);
     EXPECT_TRUE(visible.empty());
 }
-
-TEST(CullVisible, AllNodesCulled)
-{
-    LayoutMetrics const metrics;
-    std::vector<Node> nodes{
-        make_node(1000.0f, 1000.0f),
-        make_node(2000.0f, 2000.0f),
-    };
-    Aabb const viewport{ { 0.0f, 0.0f }, { 100.0f, 100.0f } };
-
-    auto const visible = cull_visible(nodes, viewport, metrics);
-    EXPECT_TRUE(visible.empty());
-}

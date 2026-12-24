@@ -2,18 +2,6 @@
 
 namespace piper::fixtures
 {
-    bool any_of_kind(std::vector<Diagnostic> const& diags, Diagnostic::Kind k)
-    {
-        for (auto const& d : diags)
-        {
-            if (d.kind == k)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
     NodeType make_adder()
     {
         NodeType nt;

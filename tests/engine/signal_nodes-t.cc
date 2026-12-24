@@ -2,58 +2,27 @@
 
 #include <algorithm>
 #include <cmath>
-#include <fstream>
 #include <numbers>
-#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
 
-#include "piper/builtin_nodes.h"
-#include "piper/graph.h"
-#include "piper/registry.h"
-#include "piper/serialize_v2.h"
-#include "piper/stage.h"
+#include "engine_rig.h"
 
-#include "piper/engine/builtin_steps.h"
-#include "piper/engine/engine.h"
-#include "piper/engine/registry.h"
-
-using piper::Graph;
-using piper::NodeRegistry;
-using piper::PinRef;
-using piper::Point;
-using piper::engine::Engine;
-using piper::engine::StepRegistry;
+using piper_engine_test::EngineRig;
 
 namespace piper_engine_test
 {
-    std::vector<double> run_generator(char const* type, std::vector<std::pair<char const*, char const*>> const& members,
-                                      int ticks)
+    std::vector<double> run_generator(std::string const& type, Members const& members, int ticks)
     {
-        NodeRegistry nodes;
-        piper::register_builtin_nodes(nodes);
-        StepRegistry steps;
-        piper::engine::register_builtin_steps(steps);
-
-        Graph g;
-        g.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
-        auto const gen = g.add_node(*nodes.find(type), "gen", "control", Point{ 0.0f, 0.0f });
-        for (auto const& [name, value] : members)
-        {
-            g.set_attr_value(gen, name, value);
-        }
-        auto const probe = g.add_node(*nodes.find("external_output<double>"), "probe", "control", Point{ 1.0f, 0.0f });
-        g.set_attr_value(probe, "value", "out");
-        EXPECT_TRUE(g.add_link(PinRef{ gen, "out" }, PinRef{ probe, "in" }, "double"));
-
-        Engine e;
-        EXPECT_TRUE(e.build(g, steps).ok);
-        auto const* out = e.output<double>("out").value_or(nullptr);
+        EngineRig rig;
+        auto const gen = rig.add(type, "gen", members);
+        EXPECT_TRUE(rig.build());
+        auto const* out = rig.engine.output<double>(gen, "out").value_or(nullptr);
         std::vector<double> samples;
         for (int i = 0; i < ticks; ++i)
         {
-            e.play();
+            rig.engine.play();
             samples.push_back(*out);
         }
         return samples;
@@ -116,60 +85,31 @@ TEST(Generators, CyclicErrorWrapsToOneTurn)
 
 TEST(Quantize, RoundsToNearestStep)
 {
-    NodeRegistry nodes;
-    piper::register_builtin_nodes(nodes);
-    StepRegistry steps;
-    piper::engine::register_builtin_steps(steps);
+    EngineRig rig;
+    auto const in = rig.add("external_input<double>", "in", { { "value", "in" } });
+    auto const q  = rig.add("quantize<double>", "q", { { "step", "0.1" } });
+    rig.link({ in, "out" }, { q, "in" });
+    auto const rounded = [&](double value)
+    {
+        **rig.engine.input<double>("in") = value;
+        rig.engine.play();
+        return **rig.engine.output<double>(q, "out");
+    };
 
-    Graph g;
-    g.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
-    auto const in = g.add_node(*nodes.find("external_input<double>"), "in", "control", Point{ 0.0f, 0.0f });
-    g.set_attr_value(in, "value", "in");
-    auto const q = g.add_node(*nodes.find("quantize<double>"), "q", "control", Point{ 1.0f, 0.0f });
-    g.set_attr_value(q, "step", "0.1");
-    auto const probe = g.add_node(*nodes.find("external_output<double>"), "probe", "control", Point{ 2.0f, 0.0f });
-    g.set_attr_value(probe, "value", "out");
-    EXPECT_TRUE(g.add_link(PinRef{ in, "out" }, PinRef{ q, "in" }, "double"));
-    EXPECT_TRUE(g.add_link(PinRef{ q, "out" }, PinRef{ probe, "in" }, "double"));
+    ASSERT_TRUE(rig.build());
+    EXPECT_NEAR(rounded(0.26),  0.3,  1e-12);
+    EXPECT_NEAR(rounded(-0.24), -0.2, 1e-12);
 
-    Engine e;
-    ASSERT_TRUE(e.build(g, steps).ok);
-    double* value = e.input<double>("in").value_or(nullptr);
-    auto const* out = e.output<double>("out").value_or(nullptr);
-    ASSERT_NE(value, nullptr);
-    ASSERT_NE(out, nullptr);
-
-    *value = 0.26;
-    e.play();
-    EXPECT_NEAR(*out, 0.3, 1e-12);
-    *value = -0.24;
-    e.play();
-    EXPECT_NEAR(*out, -0.2, 1e-12);
-
-    g.set_attr_value(q, "step", "0.0");
-    ASSERT_TRUE(e.build(g, steps).ok);
-    value = e.input<double>("in").value_or(nullptr);
-    out   = e.output<double>("out").value_or(nullptr);
-    *value = 0.26;
-    e.play();
-    EXPECT_DOUBLE_EQ(*out, 0.26);
+    rig.graph.set_attr_value(q, "step", "0.0");
+    ASSERT_TRUE(rig.build());
+    EXPECT_DOUBLE_EQ(rounded(0.26), 0.26);
 }
 
 TEST(SignalsExample, RunsInTheEngine)
 {
-    std::string const path = std::string{ PIPER_SOURCE_DIR } + "/examples/signals/signals.piper";
-    std::ifstream in(path);
-    ASSERT_TRUE(in) << path;
-    std::ostringstream text;
-    text << in.rdbuf();
-
-    NodeRegistry nodes;
-    piper::register_builtin_nodes(nodes);
-    StepRegistry steps;
-    piper::engine::register_builtin_steps(steps);
-    auto const loaded = piper::v2::deserialize(text.str(), nodes);
-    Engine e;
-    ASSERT_TRUE(e.build(loaded.graph, steps).ok);
+    EngineRig rig;
+    ASSERT_TRUE(rig.load("signals/signals.piper"));
+    ASSERT_TRUE(rig.build());
 
     // Over one 2 s period: the generators reach their amplitude, and the gear
     // error stays within its harmonics plus half an encoder count.
@@ -179,13 +119,13 @@ TEST(SignalsExample, RunsInTheEngine)
     std::vector<double const*> outputs;
     for (auto const& [name, limit] : peaks)
     {
-        outputs.push_back(e.output<double>(name).value_or(nullptr));
+        outputs.push_back(rig.engine.output<double>(name).value_or(nullptr));
         ASSERT_NE(outputs.back(), nullptr) << name;
     }
     std::vector<double> peak(peaks.size(), 0.0);
     for (int i = 0; i < 2000; ++i)
     {
-        e.play();
+        rig.engine.play();
         for (std::size_t k = 0; k < outputs.size(); ++k)
         {
             peak[k] = std::max(peak[k], std::abs(*outputs[k]));

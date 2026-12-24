@@ -34,8 +34,8 @@ atomically.
 
 | profile | kp  | ki  | kd  | comment                                       |
 |---------|-----|-----|-----|-----------------------------------------------|
-| tight   | 5.0 | 2.0 | 0.1 | snappy tracking, small steady error           |
-| loose   | 1.0 | 0.2 | 0   | slow tracking, larger overshoot               |
+| tight   | 5.0 | 2.0 | 0.1 | fast tracking, smallest error                 |
+| loose   | 1.0 | 0.2 | 0   | slower tracking, about half the setpoint      |
 | bypass  | 0.1 | 0.0 | 0   | very weak P, plant dominates                  |
 
 The bundled `pid<T>` step takes the derivative on the *measurement*
@@ -48,7 +48,7 @@ velocity.
 ```
 cmake --build build -j
 ./build/examples/pid_demo/pid_demo                       # writes ./pid_demo.csv
-python examples/pid_demo/plot.py pid_demo.csv            # writes ./pid_demo.png
+python examples/common/plot.py pid_demo.csv              # writes ./pid_demo.png
 ```
 
 The binary drives the host-side `external_input<float>` whose
@@ -61,9 +61,9 @@ The binary takes optional positional args:
 pid_demo [pipeline.piper [output.csv]]
 ```
 
-It runs 4000 ticks (4 s of simulation at the engine's 1 kHz
-`tick_period`), driving `command` with a ±1 square wave (period 2 s)
-and switching profiles every 1 s of sim time:
+It runs 4000 ticks: 4 s of simulation with 1 ms per tick, the default
+`dt` member of the `pid` and `low_pass` nodes. It drives `command` with
+a ±1 square wave (period 2 s) and switches profiles every 1 s of sim time:
 `tight (0) → loose (1) → bypass (2) → tight (0)`. The CSV gets a
 `profile` integer column; `plot.py` shades time regions by profile.
 
@@ -71,17 +71,19 @@ and switching profiles every 1 s of sim time:
 
 On `probe_measured` (the plant output):
 
-- **tight (profile 0)**: plant rises to ~0.85 of the setpoint inside
-  the first ~50 ms after each step, then converges.
-- **loose (profile 1)**: visibly slower, settles at a smaller fraction
-  of the setpoint within the second.
-- **bypass (profile 2)**: plant barely moves; the very low gain barely
-  drives the loop.
+- **tight (profile 0)**: from rest, the plant reaches 0.68 of the setpoint
+  in 50 ms and 0.85 in about 0.2 s; the integral then closes the gap
+  slowly (0.89 after 1 s).
+- **loose (profile 1)**: settles at about half the setpoint (0.54 after
+  1 s).
+- **bypass (profile 2)**: the plant ends at 0.09 of the setpoint; the
+  very low gain barely drives the loop.
+
+No profile overshoots.
 
 `probe_pid_out` shows the controller working hardest in `tight` and
-almost idle in `bypass`. The discontinuities at each 1-second
-boundary on `probe_pid_out` come from the gain change, not from
-the setpoint (which only flips at even seconds).
+almost idle in `bypass`. It jumps at each second, when the setpoint flips
+and the gains change together.
 
 ## Regenerating the .piper
 

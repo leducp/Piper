@@ -6,13 +6,14 @@ add_executable(piper_engine_test
     cross_stage_link-t.cc
     cycle-t.cc
     declare_io_failure-t.cc
+    engine_rig.cc
     external_io-t.cc
+    filter_demo-t.cc
     input_handle-t.cc
     label_resolver-t.cc
     missing_factory-t.cc
     name_lookup-t.cc
     profile_gating-t.cc
-    motor_control_smoke-t.cc
     multi_stage_tick-t.cc
     optional_input-t.cc
     pin_active-t.cc

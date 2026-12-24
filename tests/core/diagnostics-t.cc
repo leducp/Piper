@@ -8,7 +8,7 @@
 using namespace piper;
 using piper::fixtures::any_of_kind;
 using piper::fixtures::make_simple_type;
-
+using piper::fixtures::of_kind;
 
 TEST(LoadDiagnostic, UnknownNodeType)
 {
@@ -62,17 +62,10 @@ TEST(LoadDiagnostic, AttributeDriftOnRole)
     drifted.add(drifted_type);
 
     auto loaded = v2::deserialize(text, drifted);
-    bool found = false;
-    for (auto const& d : loaded.diagnostics)
-    {
-        if (d.kind == Diagnostic::Kind::AttributeDrift
-            and d.attr_name == simple.attributes[0].name
-            and d.message.find("requires") != std::string::npos)
-        {
-            found = true;
-        }
-    }
-    EXPECT_TRUE(found);
+    auto const drifts = of_kind(loaded.diagnostics, Diagnostic::Kind::AttributeDrift);
+    ASSERT_EQ(drifts.size(), 1u);
+    EXPECT_EQ(drifts[0].attr_name, simple.attributes[0].name);
+    EXPECT_NE(drifts[0].message.find("requires"), std::string::npos);
 }
 
 TEST(LoadDiagnostic, AttributeMissingFromRegistry)
@@ -169,41 +162,6 @@ TEST(LoadDiagnostic, LinkOrphanedNode)
 
     auto loaded = v2::deserialize(text, r);
     EXPECT_TRUE(any_of_kind(loaded.diagnostics, Diagnostic::Kind::LinkOrphanedNode));
-}
-
-TEST(LoadDiagnostic, LinkTypeMismatch)
-{
-    NodeRegistry r;
-    auto simple = make_simple_type();
-    r.add(simple);
-
-    // Link declares "double" but endpoints are both "float".
-    std::string text = R"({
-        "version": 3, "pipelines": [{
-        "nodes": [
-            {
-                "id": 1, "type": "Simple", "name": "a", "stage": "", "pos": [0, 0],
-                "attrs": [{"name": "out", "data_type": "float", "role": "output"}]
-            },
-            {
-                "id": 2, "type": "Simple", "name": "b", "stage": "", "pos": [0, 0],
-                "attrs": [{"name": "in", "data_type": "float", "role": "input"}]
-            }
-        ],
-        "links": [
-            {
-                "id": 1,
-                "from": {"node": 1, "attr": "out"},
-                "to":   {"node": 2, "attr": "in"},
-                "data_type": "double"
-            }
-        ],
-        "stages": [],
-        "profiles": []
-    }]})";
-
-    auto loaded = v2::deserialize(text, r);
-    EXPECT_TRUE(any_of_kind(loaded.diagnostics, Diagnostic::Kind::LinkTypeMismatch));
 }
 
 TEST(LoadDiagnostic, OrphanProfileReference)

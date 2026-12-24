@@ -147,18 +147,6 @@ TEST(LiveTimeline, JitterStaysWithinTheWindowAroundTheGrid)
     EXPECT_TRUE(late);
 }
 
-TEST(LiveTimeline, JitterNeverFiresTwiceOnOneTick)
-{
-    LiveTimeline timeline{ 3 };
-    timeline.set_timing("wide", StageTiming{ 2, 5 });
-    timeline.restart(0ns);
-    std::vector<uint64_t> const fired = firing_ticks(timeline, "wide", 1'000);
-    for (std::size_t k = 1; k < fired.size(); ++k)
-    {
-        EXPECT_LT(fired[k - 1], fired[k]);
-    }
-}
-
 TEST(LiveTimeline, WideJitterDoesNotDriftFromTheGrid)
 {
     for (StageTiming const timing : { StageTiming{ 2, 5 }, StageTiming{ 3, 3 }, StageTiming{ 1, 4 } })

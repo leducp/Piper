@@ -1,32 +1,15 @@
 #include <gtest/gtest.h>
 
-#include <memory>
-#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <vector>
 
-#include "piper/builtin_nodes.h"
-#include "piper/graph.h"
-#include "piper/node_type.h"
-#include "piper/registry.h"
-#include "piper/stage.h"
-
-#include "piper/engine/builtin_steps.h"
-#include "piper/engine/engine.h"
-#include "piper/engine/registry.h"
-#include "piper/engine/step.h"
+#include "engine_rig.h"
 
 using piper::AttributeSpec;
-using piper::Graph;
 using piper::NodeId;
-using piper::NodeType;
-using piper::PinRef;
-using piper::Point;
-using piper::engine::Engine;
 using piper::engine::HashedString;
 using piper::engine::Step;
-using piper::engine::StepRegistry;
 
 namespace piper_engine_test
 {
@@ -62,36 +45,22 @@ namespace piper_engine_test
     };
 
     // [sample] constant -> recorder.in (staged on sample); recorder lives on control.
-    struct PinRig
+    struct PinRig : EngineRig
     {
-        Graph        graph;
-        StepRegistry steps;
-        Engine       engine;
-        NodeId       recorder{piper::invalid_node_id};
-        NodeId       external{piper::invalid_node_id};
+        NodeId recorder{piper::invalid_node_id};
+        NodeId external{piper::invalid_node_id};
 
-        PinRig(std::vector<std::string> const& in_stages)
+        PinRig(std::vector<std::string> const& in_stages) : EngineRig({ "sample", "control" })
         {
-            piper::NodeRegistry nodes;
-            piper::register_builtin_nodes(nodes);
-            piper::engine::register_builtin_steps(steps);
-            steps.add("pin_recorder", [] { return std::make_shared<PinRecorder>(); });
-
-            graph.add_stage(piper::Stage{ "sample",  0xFFFFFFFFu });
-            graph.add_stage(piper::Stage{ "control", 0xFFFFFFFFu });
-
-            NodeType nt;
-            nt.type       = "pin_recorder";
-            nt.category   = "test";
-            nt.attributes = {
+            add_step<PinRecorder>("pin_recorder");
+            auto const source = add("constant<double>", "source");
+            recorder = add(make_type("pin_recorder", {
                 { "in",  "double", AttributeSpec::Role::Input,  "" },
                 { "out", "double", AttributeSpec::Role::Output, "" },
-            };
-            auto const source = graph.add_node(*nodes.find("constant<double>"), "source", "sample", Point{ 0.0f, 0.0f });
-            recorder = graph.add_node(nt, "recorder", "control", Point{ 1.0f, 0.0f });
+            }), "recorder", {}, "control");
             graph.set_attr_stages(recorder, "in", in_stages);
-            EXPECT_TRUE(graph.add_link(PinRef{ source, "out" }, PinRef{ recorder, "in" }, "double"));
-            external = graph.add_node(*nodes.find("external_input<double>"), "external", "sample", Point{ 0.0f, 1.0f });
+            link({ source, "out" }, { recorder, "in" });
+            external = add("external_input<double>", "external");
         }
 
         PinRecorder& step()
@@ -104,7 +73,7 @@ namespace piper_engine_test
 TEST(PinActive, InputStagedOnEventStage)
 {
     piper_engine_test::PinRig rig({ "sample" });
-    ASSERT_TRUE(rig.engine.build(rig.graph, rig.steps).ok);
+    ASSERT_TRUE(rig.build());
 
     rig.engine.tick("sample");
     rig.engine.tick("control");
@@ -122,7 +91,7 @@ TEST(PinActive, InputStagedOnEventStage)
 TEST(PinActive, PinWithoutStagesFollowsTheNode)
 {
     piper_engine_test::PinRig rig({});
-    ASSERT_TRUE(rig.engine.build(rig.graph, rig.steps).ok);
+    ASSERT_TRUE(rig.build());
 
     rig.engine.tick("control");
     rig.engine.tick("sample");
@@ -134,7 +103,7 @@ TEST(PinActive, PinWithoutStagesFollowsTheNode)
 TEST(PinActive, PinOnSeveralStages)
 {
     piper_engine_test::PinRig rig({ "sample", "control" });
-    ASSERT_TRUE(rig.engine.build(rig.graph, rig.steps).ok);
+    ASSERT_TRUE(rig.build());
 
     rig.engine.play();
 
@@ -148,14 +117,14 @@ TEST(PinActive, PinOnSeveralStages)
 TEST(PinActive, KnownDuringBuildCallbacks)
 {
     piper_engine_test::PinRig rig({ "sample" });
-    ASSERT_TRUE(rig.engine.build(rig.graph, rig.steps).ok);
+    ASSERT_TRUE(rig.build());
     EXPECT_TRUE(rig.step().in_on_sample_at_build);
 }
 
 TEST(PinActive, UnknownStageIsInactive)
 {
     piper_engine_test::PinRig rig({ "sample" });
-    ASSERT_TRUE(rig.engine.build(rig.graph, rig.steps).ok);
+    ASSERT_TRUE(rig.build());
     rig.engine.tick("sample");
     EXPECT_EQ(rig.step().pin_active("in", HashedString{ "no_such_stage" }), false);
 }
@@ -163,7 +132,7 @@ TEST(PinActive, UnknownStageIsInactive)
 TEST(PinActive, UnknownPinIsAnError)
 {
     piper_engine_test::PinRig rig({ "sample" });
-    ASSERT_TRUE(rig.engine.build(rig.graph, rig.steps).ok);
+    ASSERT_TRUE(rig.build());
     rig.engine.tick("sample");
     EXPECT_EQ(rig.step().pin_active("no_such_pin", HashedString{ "sample" }).error(), std::errc::no_such_file_or_directory);
 }
@@ -171,7 +140,7 @@ TEST(PinActive, UnknownPinIsAnError)
 TEST(PinActive, ExternalAttributeIsNotAPin)
 {
     piper_engine_test::PinRig rig({ "sample" });
-    ASSERT_TRUE(rig.engine.build(rig.graph, rig.steps).ok);
+    ASSERT_TRUE(rig.build());
     rig.engine.tick("sample");
     Step& external = *rig.engine.step_for(rig.external);
     EXPECT_EQ(external.pin_active("out", HashedString{ "sample" }), true);
