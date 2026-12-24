@@ -1,9 +1,10 @@
 #include <algorithm>
-#include <array>
 #include <cerrno>
-#include <charconv>
+#include <cmath>
 #include <fstream>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 #include "piper/app/scope_csv.h"
 
@@ -55,12 +56,15 @@ namespace piper::studio::scope
         return quoted + '"';
     }
 
-    // Shortest text that reads back as the same double, in any locale.
+    // Reads back as the same double, in any locale. std::to_chars needs macOS 13.3.
     void write_number(std::ostream& out, double value)
     {
-        std::array<char, 32> text;
-        auto const [end, error] = std::to_chars(text.data(), text.data() + text.size(), value);
-        out.write(text.data(), end - text.data());
+        if (not std::isfinite(value))
+        {
+            out << value;
+            return;
+        }
+        out << nlohmann::json(value).dump();
     }
 
     void write_csv(std::ostream& out, Scope const& scope)
