@@ -9,10 +9,11 @@ command stack) and `piper_engine` (the live run).
 ```
 ./build/app/piper-editor                                 # blank document
 ./build/app/piper-editor path/to/file.piper              # open a file at startup
+./build/app/piper-editor --workspace=run file.piper      # start in Run (or check)
 ```
 
-The editor finds `data/theme.json` automatically when launched from
-the project root or from `build/`.
+The editor reads `data/theme.json` when launched from the project root,
+from `build/` or from `build/app/`; elsewhere it uses the copy built into it.
 
 [Work in the editor](../docs/editor.md) describes the workspaces, the live
 run, the mouse and the keyboard.
@@ -41,8 +42,9 @@ run, the mouse and the keyboard.
 
 `data/theme.json` is loaded at startup and watched for changes
 once a second. Edit the file (e.g. tweak `types.float` or add a
-`mode_colors.passthrough` entry), save, and the canvas restyles
-within a frame. See `docs/v2_format.md` for the full schema.
+`modes.passthrough` entry) and save: the canvas restyles. The file holds
+every key the editor reads but `font` (`path` and `size`, which
+**View → Font...** overrides).
 
 The `ui` section styles the studio chrome: `colors`
 (surfaces, text, accent and status colours), `tones` (text, border
@@ -53,34 +55,5 @@ reported in the log, as are metrics out of range (e.g.
 `disabled_alpha` outside 0 to 1, a negative padding), which keep
 their default.
 
-## Examples
-
-- `examples/filter_demo/` -- low-pass filter pipeline.
-- `examples/am_radio/` -- AM modulator + receiver chain.
-- `examples/motor_control_dual_jacobian/` -- two-channel motor
-  control with cross-stage feedback
-  (`docs/motor_control_walkthrough.md`).
-
-Each demo ships its own runner binary + plot script under
-`examples/<name>/`. See the per-demo READMEs for run commands.
-
-## Architecture
-
-```
-        canvas events                edit commands
-piper-editor (app/) ----------> CommandStack ----> piper::Graph
-       ^                                                |
-       |                                                |
-       +-- PiperCanvasGraph adapter (mirror) <----------+
-                  ^
-                  |
-           piper::canvas::Editor (rendering, selection, drag)
-```
-
-- The canvas framework is **type-agnostic**: it knows about pins,
-  nodes, links, and `type_tag` equality. Every domain rule
-  (Connect verdicts, mode/stage dimming, type colors) is host
-  policy injected through `PiperCanvasGraph`.
-- The host (this binary) bridges canvas events into `core`
-  commands so the canvas, inspector, and any future scripted edit
-  share one undo stack.
+[Architecture](../docs/architecture.md#pull-then-push-rendering) describes how
+the canvas, the commands and the graph fit together.

@@ -13,14 +13,14 @@ namespace piper::engine
         enum class Kind
         {
             UnknownStepFactory,    // graph references a type with no factory
-            UnresolvedInput,       // link references an input or output that the step did not declare
+            UnresolvedInput,       // undeclared pin, required input without a source, or broken label cluster
             TypeMismatchAtLink,    // producer pin type != consumer pin type
             CycleDetected,         // per-stage subgraph has a cycle
             UnknownStageOnPin,     // pin lists a stage that the graph does not own
             NodeNeverScheduled,    // active_stages is empty
-            StepDeclareIoFailed,   // declare_io() threw (e.g. malformed member value)
+            StepDeclareIoFailed,   // declare_io() returned an error or threw
             ExternalIoConflict,    // declaration or type mismatch, or duplicate external name
-            ModeChangeFailed,      // on_mode_change() threw for one of the node's modes
+            ModeChangeFailed,      // on_mode_change() returned an error or threw for one of the node's modes
             InvalidProfile,        // default profile missing, or a node without a mode in a profile
         };
 

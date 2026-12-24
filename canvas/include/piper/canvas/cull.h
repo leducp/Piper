@@ -12,9 +12,7 @@
 
 namespace piper::canvas
 {
-    // Layout metrics used for AABB and pin-position computation.
-    // Mirrored as render constants in editor.cc so cull, render, and
-    // hit-test agree.
+    // Layout metrics shared by cull, render and hit-test.
     struct LayoutMetrics
     {
         float header_height{24.0f};
@@ -47,8 +45,8 @@ namespace piper::canvas
         LayoutMetrics const&   metrics);
 
     // Canvas-space center of the i-th pin of the given kind on `node`.
-    // Inputs are pinned to the node's left edge, outputs to the right.
-    // Vertically: header_height + (i + 0.5) * pin_row_height.
+    // The edge is pin_on_left(); vertically, header_height
+    // + (row + 0.5) * pin_row_height, rows being counted per edge.
     ImVec2 pin_center_in_node(Node const& node,
                               PinKind kind,
                               std::size_t index,

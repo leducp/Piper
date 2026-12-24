@@ -11,7 +11,7 @@ namespace piper::engine
     // platforms, so a Step author can compare against a compile-time
     // hash of a literal name -- no runtime hashing on the hot path:
     //     static constexpr auto CONTROL = hash_name("control");
-    //     void compute(HashedString stage) override { if (stage.id == CONTROL) ... }
+    //     std::error_code compute(HashedString stage) override { if (stage.id == CONTROL) ... }
     constexpr uint64_t hash_name(std::string_view name)
     {
         uint64_t h = 0xcbf29ce484222325ULL;

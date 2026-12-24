@@ -84,9 +84,11 @@ one, so the same multiplication also works for `boost`.
 --8<-- "assets/gain_demo.cc:step"
 ```
 
-Each method returns an error when it cannot do its work. During setup the
-build fails and names the node; from `compute()`, the tick stops there and the
-host gets the error.
+A step reports an error by returning a `std::error_code`: during setup the
+build fails with a diagnostic that names the node; from `compute()`, the tick
+stops there, `tick()` or `play()` returns the error to the host, and
+`Engine::failed_node()` names the node. For a member value it does not accept, a
+step returns `invalid_member("factor")`, and the diagnostic names the member too.
 
 The engine calls `on_mode_change()` during setup to check each available
 mode. Use it to prepare settings, as the demo does when it parses the
@@ -117,4 +119,61 @@ in, what comes out, and which settings you want to tune from the Inspector.
 Then write the calculation and give the type its own name.
 
 For more detail, see the [node pack format](v2_format.md#registry-catalog-format)
-and [host inputs and outputs](architecture.md#external-io).
+and [host inputs and outputs](engine.md#external-io).
+
+## Use Piper from your own project
+
+A host program needs only `piper_core` and `piper_engine`, C++23, and
+`nlohmann_json` to build them.
+
+### With Conan
+
+Put the package in your local Conan cache from the recipe in the repository.
+
+```bash
+git clone --branch v<version> https://github.com/leducp/Piper
+conan create Piper/conan/all --version <version> --build=missing -s compiler.cppstd=23
+```
+
+Require it from your `conanfile.txt`,
+
+```ini
+[requires]
+piper/<version>
+
+[generators]
+CMakeDeps
+CMakeToolchain
+```
+
+and link the engine, which brings the core along:
+
+```cmake
+find_package(piper REQUIRED)
+add_executable(my_host main.cc)
+target_link_libraries(my_host PRIVATE piper::piper_engine)
+```
+
+```bash
+conan install . -of build --build=missing -s compiler.cppstd=23
+cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=build/conan_toolchain.cmake -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+```
+
+The recipe refuses a profile whose `compiler.cppstd` is below 23. `main.cc` can be
+the [demo program](assets/gain_demo.cc) as it is.
+
+### With CMake alone
+
+Add the sources to your tree and switch off what a host does not need.
+`find_package(nlohmann_json)` must succeed in your project.
+
+```cmake
+set(BUILD_APP      OFF)
+set(BUILD_EXAMPLES OFF)
+set(BUILD_TESTS    OFF)
+add_subdirectory(Piper)
+
+add_executable(my_host main.cc)
+target_link_libraries(my_host PRIVATE piper_engine)
+```

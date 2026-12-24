@@ -20,10 +20,8 @@ namespace piper
         // with no library tag.
         std::error_code add(NodeType const& type);
 
-        // Adds the type and records its library. Library is a
-        // registration-time sorting concern -- the editor uses it to
-        // group nodes in the palette; runtime users (engines) ignore
-        // it. NodeType itself does not carry a library field.
+        // Adds the type and records its library, a free-form tag kept in the
+        // registry catalog and read with library_of().
         std::error_code add(std::string library, NodeType const& type);
 
         NodeType const* find(std::string_view type_name) const;

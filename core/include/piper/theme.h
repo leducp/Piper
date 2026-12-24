@@ -121,13 +121,12 @@ namespace piper
         std::vector<Diagnostic> diagnostics;
     };
 
-    // Accepts versions 2 and 3; the "ui" section needs version 3.
-    // Throws std::runtime_error on read errors, malformed JSON, or
-    // unsupported version. Schema-level issues are diagnostics.
+    // Throws a std::exception on read errors, malformed JSON, a version other
+    // than 3, or a number or font value of another JSON type outside "ui".
+    // Malformed colors and "ui" entries are diagnostics.
     ThemeLoadResult load_theme(std::string_view path);
 
-    // Throws std::runtime_error on malformed JSON or unsupported
-    // version. Schema-level issues are diagnostics.
+    // The same, from memory.
     ThemeLoadResult load_theme_from_string(std::string_view json);
 }
 

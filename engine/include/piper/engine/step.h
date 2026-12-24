@@ -152,7 +152,8 @@ namespace piper::engine
 
         // Called after the node's mode changes (never for "disable"), with
         // member() already returning that mode's values. Parse members here.
-        // Build calls it once per supported mode to validate the values.
+        // Build calls it once per supported mode, then with an empty mode and
+        // the default values, to validate them.
         // A Step shared by several engines keeps the values of the last
         // engine that switched its mode.
         virtual std::error_code on_mode_change(HashedString /*new_mode*/) { return {}; }
@@ -224,7 +225,7 @@ namespace piper::engine
         // from on_mode_change() for a value the step does not accept.
         std::error_code invalid_member(std::string_view name) const;
 
-        // Active pipeline profile. Empty when no profile is selected.
+        // Active pipeline profile. Empty until build() applies the default one.
         // Equality compares hashes; the returned name is borrowed.
         result<HashedString> current_profile() const;
 
@@ -232,8 +233,8 @@ namespace piper::engine
         // step-defined ("loose", "passthrough", ...); "disable" is
         // the one reserved value the engine itself acts on (skips
         // compute() entirely, so a step never observes it). `.name`
-        // is empty when the active profile has no entry for this
-        // node or the selected profile is unknown.
+        // is empty in declare_io() and while build() checks the
+        // default member values.
         result<HashedString> current_mode() const;
 
         // The node's modes, without "disable".

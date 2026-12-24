@@ -51,9 +51,9 @@ mode to this node, enter its name under **Modes** and click **Add mode**.
 ## Choose a mode in a profile
 
 In **Edit**, each card under **Profiles** describes its profile relative to
-the ★ default, for example `loose — kp_bank: loose (value = 1.0); ...; disables
-pid`, and names every node it disables. Hover a card to outline the nodes it changes on
-the canvas.
+the ★ default, for example `loose — kp_bank: loose (value = 1.0); ki_bank:
+loose (value = 0.2); ...`, and names every node it disables. Hover a card to
+outline the nodes it changes on the canvas.
 
 In the `loose` card, set `kp_bank` to `tight`. Running `loose` now gives
 `kp_bank` the `tight` value while `ki_bank` and `kd_bank` still use `loose`.
@@ -246,7 +246,10 @@ the node runs at; on several stages, that is the mean over all their runs.
 | left-drag on a pin           | drag-to-connect; the wire's colour    |
 |                              | says whether the target accepts it    |
 | right-click on node          | per-node menu (Set stage, Set mode)   |
-| right-click on empty canvas  | Add node menu                         |
+| middle-click on a pin        | move it to the other side of the node |
+| double-click                 | edit a name, or an annotation's text  |
+| right-click on empty canvas  | add a node, a label (a named jump     |
+|                              | between wires) or an annotation       |
 | `Escape` over the scope      | reset its view                        |
 | hover / click a wire (Run)   | probe tip and live value / probe it   |
 | drag an output pin to scope  | probe it                              |

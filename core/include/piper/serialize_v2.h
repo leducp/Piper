@@ -29,7 +29,7 @@ namespace piper::v2
     struct BundleLoadResult
     {
         std::vector<Pipeline>   pipelines;
-        std::vector<Diagnostic> diagnostics; // top-level (version, schema)
+        std::vector<Diagnostic> diagnostics; // entries of "pipelines" that are not objects
     };
 
     // Convenience type for the common single-pipeline case. Equivalent
@@ -60,8 +60,7 @@ namespace piper::v2
     std::string join_bundles(std::vector<std::string> const& bundles);
 
     // Throws std::runtime_error only on malformed JSON, another version or
-    // no "pipelines" array. All structural drift is reported via per-pipeline
-    // diagnostics (or top-level diagnostics for bundle-shape errors).
+    // no "pipelines" array. Everything else is reported via diagnostics.
     BundleLoadResult deserialize_bundle(std::string_view json,
                                          NodeRegistry const& registry);
 
@@ -79,14 +78,12 @@ namespace piper::v2
         std::vector<Diagnostic> diagnostics;
     };
 
-    // Always succeeds for any well-formed NodeRegistry. Type ordering
-    // is implementation-defined -- the registry stores types in a hash
-    // map, so emit order doesn't match insertion order.
+    // Types are sorted by name.
     std::string serialize_registry(NodeRegistry const& reg);
 
-    // Same throw contract as deserialize: malformed JSON / wrong
-    // version throws; everything else (duplicate type names, unknown
-    // roles, missing fields) is reported via diagnostics.
+    // Throws std::runtime_error on malformed JSON or another version;
+    // everything else (duplicate type names, unknown roles, missing
+    // fields) is reported via diagnostics.
     RegistryLoadResult deserialize_registry(std::string_view json);
 
     // Walks `node` against `spec`: saved-attr-not-in-spec ->
