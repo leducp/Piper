@@ -1,8 +1,10 @@
 add_executable(piper_app_test
     actions-t.cc
     app_folder.cc
+    autosave-t.cc
     canvas_edit-t.cc
     canvas_input-t.cc
+    clipboard-t.cc
     document_files-t.cc
     edit_popups-t.cc
     inspector-t.cc
@@ -21,6 +23,7 @@ add_executable(piper_app_test
     scope_csv-t.cc
     session_log-t.cc
     settings-t.cc
+    settings_backup-t.cc
     stages_panel-t.cc
     window_test.cc
 )

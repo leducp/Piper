@@ -19,7 +19,12 @@ the other pipelines as last saved. The version before the save is kept as
 
 Unsaved work is autosaved every 30 seconds. After a crash, the next start
 offers it: it opens as an untitled tab, and its autosave stays until you save
-or discard it.
+or discard it. The autosaves of another studio that is still running are not
+offered.
+
+Your settings live in `~/.config/piper/settings.json`. When that file cannot be
+read, the studio starts with its defaults, says so in the log, and keeps the file
+as `settings.json.bad` before it writes a new one.
 
 ## Pick a workspace
 
@@ -258,7 +263,9 @@ the node runs at; on several stages, that is the mean over all their runs.
 
 **Help → Shortcuts...** lists every key; menus and the command palette show
 them too. The edit keys (undo, copy, paste, delete...), `F` and `M` act while the
-mouse is over the canvas; `Ctrl+V` pastes at the mouse.
+mouse is over the canvas; `Ctrl+V` pastes at the mouse. A pasted external input or
+output keeps its external name, unless the pipeline already uses it: it is then
+left empty, and the log says so.
 
 When you need an operation beyond the available node types,
 [write a custom step](custom_step.md).

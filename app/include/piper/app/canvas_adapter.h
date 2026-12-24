@@ -18,7 +18,7 @@
 
 namespace piper::studio
 {
-    // The first annotation of the graph under `at`; null when none.
+    // The annotation drawn on top at `at`, the last of the graph; null when none.
     Annotation const* annotation_at(piper::Graph const& graph, ImVec2 at);
 
     // A pin run on other stages than its node.

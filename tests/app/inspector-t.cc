@@ -41,6 +41,25 @@ TEST_F(MainWindowTest, NoteIsKeptWhenEmptyCanvasIsClicked)
     EXPECT_EQ(doc().graph.find_node(one)->note, "kept");
 }
 
+TEST_F(MainWindowTest, EscapeInANoteLeavesNoUndoStep)
+{
+    NodeId const one = add_node("sin_wave<float>", "one", Point{ 0.0f, 0.0f });
+    doc().edit(std::make_unique<SetNodeNoteCommand>(one, "kept"));
+    add_node("sin_wave<float>", "two", Point{ 300.0f, 0.0f });
+    doc().command_stack.undo(doc().graph);
+    select({ one });
+    ASSERT_TRUE(focus_note());
+    std::size_t const before = undo_size();
+    type("dropped");
+    type(" too");
+    ASSERT_NE(doc().graph.find_node(one)->note, "kept");
+    key(ImGuiKey_Escape);
+    EXPECT_EQ(doc().graph.find_node(one)->note, "kept");
+    EXPECT_FALSE(doc().command_stack.group_open());
+    EXPECT_EQ(undo_size(), before);
+    EXPECT_TRUE(doc().command_stack.can_redo());
+}
+
 TEST_F(MainWindowTest, NoteStaysInItsTab)
 {
     NodeId const a = add_node("sin_wave<float>", "a", Point{ 0.0f, 0.0f });

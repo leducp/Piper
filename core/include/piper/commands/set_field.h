@@ -45,6 +45,8 @@ namespace piper
 
         bool affects_execution() const override { return affects == Affects::Execution; }
 
+        bool changes_nothing() const override { return old_value_ == new_value_; }
+
         bool try_merge(Command const& next) override
         {
             if (merge == Merge::No or next.merge_tag() != merge_tag())

@@ -1,4 +1,5 @@
 #include <functional>
+#include <ranges>
 
 #include <imgui.h>
 
@@ -65,7 +66,7 @@ namespace piper::studio
 
     Annotation const* annotation_at(piper::Graph const& graph, ImVec2 at)
     {
-        for (Annotation const& a : graph.annotations())
+        for (Annotation const& a : std::views::reverse(graph.annotations()))
         {
             if (at.x >= a.pos.x and at.x < a.pos.x + a.size.x and at.y >= a.pos.y and at.y < a.pos.y + a.size.y)
             {

@@ -1,6 +1,5 @@
 #include <algorithm>
 #include <cstddef>
-#include <cstdio>
 #include <limits>
 #include <memory>
 #include <span>
@@ -13,6 +12,7 @@
 #include <imgui.h>
 
 #include "piper/app/main_window.h"
+#include "piper/app/problem_fix.h"
 #include "piper/canvas/cull.h"
 #include "piper/commands.h"
 #include "piper/modes.h"
@@ -205,10 +205,19 @@ namespace piper::studio
             NodeType const* nt = registry_.find(e.node.type);
             if (nt == nullptr)
             {
-                std::fprintf(stderr,
-                             "paste: skipping node of unknown type '%s'\n",
-                             e.node.type.c_str());
+                log(Diagnostic::Severity::Warning,
+                    "'" + e.node.name + "' not pasted: unknown type '" + e.node.type + "'");
                 continue;
+            }
+            std::vector<Attribute> attrs = e.node.attrs;
+            for (Attribute& a : attrs)
+            {
+                if (is_external(a.role) and not a.value.empty() and external_name_used(doc.graph, a.role, a.value))
+                {
+                    log(Diagnostic::Severity::Warning, "'" + e.node.name + "' pasted without its external name: '"
+                                                           + a.value + "' is already used");
+                    a.value.clear();
+                }
             }
             auto cmd = std::make_unique<AddNodeCommand>(
                 *nt, e.node.name, e.node.stage, pasted_at(e.node.pos));
@@ -222,9 +231,14 @@ namespace piper::studio
                 doc.command_stack.push(std::make_unique<SetNodeModesCommand>(new_id, e.node.modes), doc.graph);
             }
 
-            for (auto const& a : e.node.attrs)
+            if (not e.node.note.empty())
             {
-                if (a.role == AttributeSpec::Role::Member)
+                doc.command_stack.push(std::make_unique<SetNodeNoteCommand>(new_id, e.node.note), doc.graph);
+            }
+
+            for (auto const& a : attrs)
+            {
+                if (a.role == AttributeSpec::Role::Member or is_external(a.role))
                 {
                     Node const*      live = doc.graph.find_node(new_id);
                     Attribute const* now  = nullptr;

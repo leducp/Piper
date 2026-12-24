@@ -78,6 +78,7 @@ namespace piper
         {
             return;
         }
+        std::erase_if(group_, [](auto const& cmd) { return cmd->changes_nothing(); });
         if (group_.empty())
         {
             return;

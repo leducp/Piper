@@ -12,6 +12,7 @@
 #include <imgui.h>
 #include <portable-file-dialogs.h>
 
+#include "piper/app/autosave.h"
 #include "piper/app/load_diagnostics.h"
 #include "piper/app/main_window.h"
 #include "piper/app/node_packs.h"
@@ -60,9 +61,14 @@ namespace piper::studio
 
     void MainWindow::store_settings(Settings const& settings)
     {
+        bool const unusable = bool(check_settings());
         if (std::error_code const error = save_settings(settings))
         {
             log(Diagnostic::Severity::Warning, "Settings not saved: " + error.message());
+        }
+        else if (unusable)
+        {
+            log(Diagnostic::Severity::Warning, "The settings could not be read: kept as " + settings_path() + ".bad");
         }
     }
 
@@ -182,6 +188,11 @@ namespace piper::studio
 
     std::error_code MainWindow::recover_autosave(std::string const& path)
     {
+        auto const lock = lock_autosave(path);
+        if (not lock)
+        {
+            return lock.error();
+        }
         result<PipelineFile> read = read_pipelines(path);
         if (not read)
         {
@@ -198,6 +209,7 @@ namespace piper::studio
             {
                 doc->dirty         = true;
                 doc->autosave_path = path;
+                doc->autosave_lock = *lock;
             }
         }
         return {};

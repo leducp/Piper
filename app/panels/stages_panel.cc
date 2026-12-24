@@ -112,7 +112,7 @@ namespace piper::studio
         }
 
         // Drop zone past the last row to drop "to the end".
-        ImGui::Dummy(ImVec2{ 0.0f, 6.0f });
+        ImGui::Dummy(ImVec2{ ImGui::GetContentRegionAvail().x, ui::scaled(6.0f) });
         if (ImGui::BeginDragDropTarget())
         {
             if (auto const* payload = ImGui::AcceptDragDropPayload("PIPER_STAGE"))

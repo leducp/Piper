@@ -62,6 +62,23 @@ TEST_F(MainWindowTest, ClickOutsideCommitsAnAnnotation)
     EXPECT_EQ(undo_size(), before + 1);
 }
 
+TEST_F(MainWindowTest, TheTopAnnotationIsTheOneHit)
+{
+    Annotation below;
+    below.pos  = Point{ 40.0f, 40.0f };
+    below.size = Point{ 200.0f, 100.0f };
+    Annotation above = below;
+    above.pos = Point{ 60.0f, 60.0f };
+    doc().edit(std::make_unique<AddAnnotationCommand>(below));
+    doc().edit(std::make_unique<AddAnnotationCommand>(above));
+    frames(2);
+    double_click(doc().editor.canvas_to_screen(ImVec2{ 100.0f, 100.0f }));
+    type("top");
+    click(on_empty_canvas());
+    EXPECT_EQ(doc().graph.annotations()[0].text, "");
+    EXPECT_EQ(doc().graph.annotations()[1].text, "top");
+}
+
 TEST_F(MainWindowTest, TheAnnotationMenuOpensItsPopup)
 {
     Annotation note;

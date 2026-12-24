@@ -55,6 +55,8 @@ namespace piper::studio
         void align(AlignMode mode) { window->align_selection(doc(), mode); }
         void toggle_snap()         { window->toggle_snap(); }
         bool snap() const          { return window->canvas_style_.snap_to_grid; }
+        // Whether the session log holds this text.
+        bool logged(std::string_view text) const;
         void reload_theme(std::string const& path);
     };
 }

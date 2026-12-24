@@ -276,6 +276,24 @@ TEST(CommandStack, OnlyEditsOfTheSameFieldMerge)
     EXPECT_FALSE(RenameNodeCommand(1, "x").try_merge(RenameNodeCommand(1, "xy")));
 }
 
+TEST(CommandStack, AGroupThatChangesNothingKeepsRedo)
+{
+    Graph g;
+    NodeId const id = g.add_node(make_adder(), "n", "", Point{});
+    CommandStack stack;
+    stack.push(std::make_unique<RenameNodeCommand>(id, "undone"), g);
+    stack.undo(g);
+    {
+        ScopedGroup group{ stack };
+        for (char const* text : { "t", "ty", "" })
+        {
+            stack.push(std::make_unique<SetNodeNoteCommand>(id, text), g);
+        }
+    }
+    EXPECT_EQ(stack.undo_size(), 0u);
+    EXPECT_TRUE(stack.can_redo());
+}
+
 TEST(CommandStack, GroupClearsRedoStack)
 {
     Graph g;
