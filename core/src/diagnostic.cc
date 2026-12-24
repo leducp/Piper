@@ -33,6 +33,7 @@ namespace piper
             case Kind::LinkOrphanedNode:
             case Kind::LinkOrphanedAttribute:
             case Kind::LinkTypeMismatch:
+            case Kind::InputLinkedTwice:
             case Kind::UnknownMode:
             case Kind::MissingMode:
             case Kind::UnknownStageReference:

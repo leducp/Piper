@@ -19,7 +19,7 @@ namespace piper
 
     std::error_code Graph::insert_annotation_at(Annotation const& a, std::size_t index)
     {
-        if (a.id == invalid_annotation_id)
+        if (not is_valid_id(a.id))
         {
             return GraphError::InvalidId;
         }
@@ -106,7 +106,7 @@ namespace piper
 
     std::error_code Graph::insert_label_at(Label const& l, std::size_t index)
     {
-        if (l.id == invalid_label_id)
+        if (not is_valid_id(l.id))
         {
             return GraphError::InvalidId;
         }

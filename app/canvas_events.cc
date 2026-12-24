@@ -110,21 +110,11 @@ namespace piper::studio
                     {
                         break;
                     }
-                    // Authoritative domain check for node<->node links
-                    // (same-node, kind/type mismatch, fan-in). Label
-                    // endpoints resolve type/direction at build via the
-                    // label cluster, so skip the node-only validator there.
-                    bool const involves_label =
-                        doc.graph.find_label(from->node) != nullptr
-                        or doc.graph.find_label(to->node) != nullptr;
-                    if (not involves_label)
+                    // Authoritative domain check (same-node, kind/type mismatch, fan-in).
+                    piper::TypeCheck const tc;
+                    if (piper::validate_connection(doc.graph, *from, *to, tc) != piper::Connect::Allow)
                     {
-                        piper::TypeCheck const tc;
-                        if (piper::validate_connection(doc.graph, *from, *to, tc)
-                            != piper::Connect::Allow)
-                        {
-                            break;
-                        }
+                        break;
                     }
                     // Either endpoint may be a label (wildcard pin); the
                     // declared data_type comes from whichever side is a

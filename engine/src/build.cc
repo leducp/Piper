@@ -92,11 +92,20 @@ namespace piper::engine
                 continue;
             }
 
-            auto step_ptr = (*factory)();
+            std::shared_ptr<Step> step_ptr;
+            std::string           factory_failure = "returned null";
+            try
+            {
+                step_ptr = (*factory)();
+            }
+            catch (std::exception const& e)
+            {
+                factory_failure = std::string{"threw: "} + e.what();
+            }
             if (not step_ptr)
             {
                 fail(result, { BuildDiagnostic::Kind::UnknownStepFactory,
-                               "factory for type '" + node.type + "' returned null",
+                               "factory for type '" + node.type + "' " + factory_failure,
                                node.id });
                 continue;
             }
@@ -234,6 +243,14 @@ namespace piper::engine
             {
                 fail(result, { BuildDiagnostic::Kind::UnresolvedInput,
                                "link target '" + link.to.attr + "' is not a declared input",
+                               link.to.node, link.to.attr, link.id });
+                continue;
+            }
+
+            if (dst_block.inputs.count(link.to.attr) != 0)
+            {
+                fail(result, { BuildDiagnostic::Kind::UnresolvedInput,
+                               "input '" + link.to.attr + "' has more than one link",
                                link.to.node, link.to.attr, link.id });
                 continue;
             }
@@ -378,7 +395,7 @@ namespace piper::engine
             std::string failure;
             try
             {
-                if (std::error_code const error = set_profile(graph.default_profile_name()))
+                if (std::error_code const error = apply_profile(graph.default_profile_name()))
                 {
                     failure = "on_mode_change failed: " + error.message();
                 }

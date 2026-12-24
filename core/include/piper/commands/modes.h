@@ -1,6 +1,7 @@
 #ifndef PIPER_COMMANDS_MODES_H
 #define PIPER_COMMANDS_MODES_H
 
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -24,6 +25,7 @@ namespace piper
 
     private:
         Profile profile_;
+        bool    added_{false};
     };
 
     // No-op on the default profile.
@@ -79,6 +81,9 @@ namespace piper
 
     // ---- Node modes and member overloads ----
 
+    // (attribute, its overloads) for each attribute of a node.
+    using ModeOverloads = std::vector<std::pair<std::string, std::map<std::string, std::string>>>;
+
     class AddNodeModeCommand : public Command
     {
     public:
@@ -89,9 +94,10 @@ namespace piper
         void revert(Graph& g) override;
 
     private:
-        NodeId      node_id_;
-        std::string mode_;
-        bool        added_{false};
+        NodeId        node_id_;
+        std::string   mode_;
+        ModeOverloads overloads_;
+        bool          added_{false};
     };
 
     class SetNodeModesCommand : public Command
@@ -120,11 +126,11 @@ namespace piper
         void revert(Graph& g) override;
 
     private:
-        NodeId                                           node_id_;
-        std::string                                      mode_;
-        std::size_t                                      index_{0};
-        std::vector<std::pair<std::string, std::string>> overloads_;   // (member, value)
-        bool                                             removed_{false};
+        NodeId        node_id_;
+        std::string   mode_;
+        std::size_t   index_{0};
+        ModeOverloads overloads_;
+        bool          removed_{false};
     };
 
     // Undo leaves profile entries that already named `to` untouched.
@@ -142,6 +148,7 @@ namespace piper
         std::string              from_;
         std::string              to_;
         std::vector<std::string> profiles_already_to_;
+        ModeOverloads            overloads_;
         bool                     renamed_{false};
     };
 

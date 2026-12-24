@@ -26,7 +26,7 @@ namespace piper
                 case GraphError::UnknownStage:     { return "unknown stage"; }
                 case GraphError::UnknownAnnotation: { return "unknown annotation"; }
                 case GraphError::UnknownLabel:     { return "unknown label"; }
-                case GraphError::InvalidId:        { return "id 0 is reserved"; }
+                case GraphError::InvalidId:        { return "0 and the largest value are not valid ids"; }
                 case GraphError::DuplicateId:      { return "the graph already uses this id"; }
                 case GraphError::DuplicateStage:   { return "the graph already has a stage of that name"; }
                 case GraphError::DuplicateProfile: { return "the graph already has a profile of that name"; }

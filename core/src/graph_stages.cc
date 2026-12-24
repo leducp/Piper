@@ -11,10 +11,12 @@ namespace piper
             return GraphError::DuplicateStage;
         }
         Stage added = stage;
+        // Past this index, the hues give no colour that is not already below it.
+        constexpr int palette_end = 4096;
         for (int i = 0; added.color == rgba{}; ++i)
         {
             rgba const candidate = pastel_from_hue_index(i);
-            if (std::ranges::find(stages_, candidate, &Stage::color) == stages_.end())
+            if (i == palette_end or not std::ranges::contains(stages_, candidate, &Stage::color))
             {
                 added.color = candidate;
             }

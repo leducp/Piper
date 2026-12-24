@@ -145,11 +145,8 @@ namespace piper::studio
     canvas::Connect PiperCanvasGraph::can_connect(canvas::Pin const& a,
                                                   canvas::Pin const& b) const
     {
-        if (a.type_tag == any_type_tag or b.type_tag == any_type_tag)
-        {
-            return canvas::Connect::Allow;
-        }
-        if (a.type_tag != b.type_tag)
+        bool const wildcard = a.type_tag == any_type_tag or b.type_tag == any_type_tag;
+        if (a.type_tag != b.type_tag and not wildcard)
         {
             return canvas::Connect::TypeMismatch;
         }

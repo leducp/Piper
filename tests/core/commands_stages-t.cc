@@ -130,3 +130,14 @@ TEST(StageCommands, NewStagesTakeTheNextFreeColour)
     ASSERT_FALSE(g.add_stage(white));
     EXPECT_EQ(g.stages()[3].color, white.color);
 }
+
+TEST(StageCommands, UndoOfARefusedAddKeepsTheStage)
+{
+    Graph g;
+    g.add_stage({ "a", rgba{ 1 } });
+    CommandStack stack;
+    stack.push(std::make_unique<AddStageCommand>(Stage{ "a", rgba{ 2 } }), g);
+    stack.undo(g);
+    ASSERT_EQ(g.stages().size(), 1u);
+    EXPECT_EQ(g.stages()[0].color, rgba{ 1 });
+}

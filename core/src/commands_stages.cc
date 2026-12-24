@@ -4,12 +4,15 @@ namespace piper
 {
     void AddStageCommand::apply(Graph& g)
     {
-        g.add_stage(stage_);
+        added_ = not g.add_stage(stage_);
     }
 
     void AddStageCommand::revert(Graph& g)
     {
-        g.remove_stage(stage_.name);
+        if (added_)
+        {
+            g.remove_stage(stage_.name);
+        }
     }
 
     void RemoveStageCommand::apply(Graph& g)

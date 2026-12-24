@@ -8,12 +8,15 @@ namespace piper
 {
     void AddProfileCommand::apply(Graph& g)
     {
-        g.add_profile(profile_);
+        added_ = not g.add_profile(profile_);
     }
 
     void AddProfileCommand::revert(Graph& g)
     {
-        g.remove_profile(profile_.name);
+        if (added_)
+        {
+            g.remove_profile(profile_.name);
+        }
     }
 
     void RemoveProfileCommand::apply(Graph& g)
@@ -87,8 +90,39 @@ namespace piper
         g.set_node_mode(profile_, node_id_, restore);
     }
 
+    ModeOverloads mode_overloads_of(Graph const& g, NodeId id)
+    {
+        ModeOverloads overloads;
+        if (Node const* node = g.find_node(id))
+        {
+            for (Attribute const& attr : node->attrs)
+            {
+                overloads.emplace_back(attr.name, attr.mode_overloads);
+            }
+        }
+        return overloads;
+    }
+
+    void restore_mode_overloads(Graph& g, NodeId id, ModeOverloads const& saved)
+    {
+        Node* node = g.find_node_mut(id);
+        if (node == nullptr)
+        {
+            return;
+        }
+        for (auto const& [name, overloads] : saved)
+        {
+            auto const attr = std::ranges::find(node->attrs, name, &Attribute::name);
+            if (attr != node->attrs.end())
+            {
+                attr->mode_overloads = overloads;
+            }
+        }
+    }
+
     void AddNodeModeCommand::apply(Graph& g)
     {
+        overloads_ = mode_overloads_of(g, node_id_);
         added_ = not g.add_node_mode(node_id_, mode_, std::size_t(-1));
     }
 
@@ -97,6 +131,7 @@ namespace piper
         if (added_)
         {
             g.remove_node_mode(node_id_, mode_);
+            restore_mode_overloads(g, node_id_, overloads_);
         }
     }
 
@@ -133,16 +168,8 @@ namespace piper
             removed_ = false;
             return;
         }
-        index_ = std::size_t(it - node->modes.begin());
-        overloads_.clear();
-        for (auto const& attr : node->attrs)
-        {
-            auto const ov = attr.mode_overloads.find(mode_);
-            if (ov != attr.mode_overloads.end())
-            {
-                overloads_.emplace_back(attr.name, ov->second);
-            }
-        }
+        index_     = std::size_t(it - node->modes.begin());
+        overloads_ = mode_overloads_of(g, node_id_);
         removed_ = not g.remove_node_mode(node_id_, mode_);
     }
 
@@ -153,14 +180,12 @@ namespace piper
             return;
         }
         g.add_node_mode(node_id_, mode_, index_);
-        for (auto const& [attr, value] : overloads_)
-        {
-            g.set_mode_overload(node_id_, attr, mode_, value);
-        }
+        restore_mode_overloads(g, node_id_, overloads_);
     }
 
     void RenameNodeModeCommand::apply(Graph& g)
     {
+        overloads_ = mode_overloads_of(g, node_id_);
         profiles_already_to_.clear();
         for (auto const& [profile, mode] : g.node_modes(node_id_))
         {
@@ -179,6 +204,7 @@ namespace piper
             return;
         }
         g.rename_node_mode(node_id_, to_, from_);
+        restore_mode_overloads(g, node_id_, overloads_);
         for (auto const& profile : profiles_already_to_)
         {
             g.set_node_mode(profile, node_id_, to_);

@@ -31,6 +31,11 @@ namespace piper_load_recovery_test
             json pipeline = json::parse(R"({
                 "nodes": [ { "id": 1, "type": "low_pass<float>", "name": "a", "pos": [1, 2] },
                            { "id": 2, "type": "low_pass<float>", "name": "b", "pos": [3, 4] } ] })");
+            for (json& node : pipeline["nodes"])
+            {
+                node["attrs"] = json::parse(R"([ { "name": "in",  "data_type": "float", "role": "input" },
+                                                 { "name": "out", "data_type": "float", "role": "output" } ])");
+            }
             pipeline.update(json::parse(extra));
             return v2::deserialize(json{ { "version", 3 }, { "pipelines", { pipeline } } }.dump(), registry);
         }
@@ -105,6 +110,95 @@ namespace piper_load_recovery_test
             EXPECT_EQ(loaded.graph.nodes().size(), 2u);
             EXPECT_NE(v2::serialize(loaded.graph).find("\"ok\""), std::string::npos);
         }
+    }
+
+    TEST_F(LoadRecovery, MalformedColoursAreReported)
+    {
+        for (char const* extra : {
+                 R"({ "annotations": [ { "id": 1, "color": "red" } ] })",
+                 R"({ "annotations": [ { "id": 1, "color": 7 } ] })",
+                 R"({ "labels":      [ { "id": 9, "color": 7 } ] })",
+                 R"({ "stages":      [ { "name": "s", "color": 7 } ] })" })
+        {
+            SCOPED_TRACE(extra);
+            v2::LoadResult const loaded = load(extra);
+            EXPECT_EQ(of_kind(loaded.diagnostics, Diagnostic::Kind::SchemaError).size(), 1u);
+            EXPECT_EQ(loaded.graph.annotations().size() + loaded.graph.labels().size() + loaded.graph.stages().size(), 1u);
+        }
+    }
+
+    TEST_F(LoadRecovery, ReservedIdsAreRefused)
+    {
+        for (char const* id : { "0", "18446744073709551615" })
+        {
+            for (std::string const& entry : {
+                     R"("nodes":       [ { "id": ID, "type": "low_pass<float>" }, { "id": ID, "type": "low_pass<float>" } ])",
+                     R"("links":       [ { "id": ID, "from": { "node": 1, "attr": "out" }, "to": { "node": 2, "attr": "in" } },
+                                         { "id": ID, "from": { "node": 2, "attr": "out" }, "to": { "node": 1, "attr": "in" } } ])",
+                     R"("labels":      [ { "id": ID }, { "id": ID } ])",
+                     R"("annotations": [ { "id": ID }, { "id": ID } ])" })
+            {
+                std::string extra = "{" + entry + "}";
+                for (std::size_t at = extra.find("ID"); at != std::string::npos; at = extra.find("ID"))
+                {
+                    extra.replace(at, 2, id);
+                }
+                SCOPED_TRACE(extra);
+                v2::LoadResult loaded = load(extra.c_str());
+                EXPECT_EQ(of_kind(loaded.diagnostics, Diagnostic::Kind::SchemaError).size(), 2u);
+                EXPECT_EQ(loaded.graph.links().size() + loaded.graph.labels().size() + loaded.graph.annotations().size(), 0u);
+                NodeId const added = loaded.graph.add_node(*registry.find("low_pass<float>"), "new", "", Point{});
+                EXPECT_NE(loaded.graph.find_node(added), nullptr);
+            }
+        }
+    }
+
+    TEST_F(LoadRecovery, ASecondLinkIntoAnInputIsReportedAndKept)
+    {
+        v2::LoadResult const loaded = load(R"({
+            "labels": [ { "id": 3, "kind": "in", "name": "l" } ],
+            "links":  [ { "id": 1, "from": { "node": 1, "attr": "out" }, "to": { "node": 2, "attr": "in" } },
+                        { "id": 2, "from": { "node": 2, "attr": "out" }, "to": { "node": 2, "attr": "in" } },
+                        { "id": 3, "from": { "node": 1, "attr": "out" }, "to": { "node": 3, "attr": "pin" } },
+                        { "id": 4, "from": { "node": 2, "attr": "out" }, "to": { "node": 3, "attr": "pin" } } ] })");
+        EXPECT_EQ(loaded.graph.links().size(), 4u);
+        auto const twice = of_kind(loaded.diagnostics, Diagnostic::Kind::InputLinkedTwice);
+        ASSERT_EQ(twice.size(), 2u);
+        EXPECT_EQ(twice[0].node_id, 2u);
+        EXPECT_EQ(twice[0].attr_name, "in");
+        EXPECT_EQ(twice[0].link_id, 2u);
+        EXPECT_EQ(twice[1].node_id, 3u);
+        EXPECT_EQ(twice[0].severity(), Diagnostic::Severity::Error);
+    }
+
+    TEST_F(LoadRecovery, SectionsOfAnotherTypeAreReported)
+    {
+        for (char const* extra : {
+                 R"({ "nodes": {} })", R"({ "links": {} })", R"({ "stages": "s" })", R"({ "profiles": 3 })",
+                 R"({ "labels": null })", R"({ "annotations": {} })", R"({ "meta": [] })",
+                 R"({ "nodes": [ { "id": 1, "type": "low_pass<float>", "attrs": {} } ] })",
+                 R"({ "nodes": [ { "id": 1, "type": "low_pass<float>", "attrs": [
+                      { "name": "cutoff", "data_type": "float", "role": "member", "mode_overloads": [] } ] } ] })",
+                 R"({ "profiles": [ { "name": "p", "per_node": {} } ] })" })
+        {
+            SCOPED_TRACE(extra);
+            EXPECT_EQ(of_kind(load(extra).diagnostics, Diagnostic::Kind::SchemaError).size(), 1u);
+        }
+        for (char const* text : { R"({ "version": 3, "types": {} })",
+                                  R"({ "version": 3, "types": [ { "type": "t", "attributes": {} } ] })" })
+        {
+            SCOPED_TRACE(text);
+            EXPECT_EQ(v2::deserialize_registry(text).diagnostics.size(), 1u);
+        }
+    }
+
+    TEST_F(LoadRecovery, DeepNestingFails)
+    {
+        std::string const deep  = std::string(200'000, '[') + std::string(200'000, ']');
+        std::string const graph = R"({"version": 3, "pipelines": [ { "meta": { "k": )" + deep + " } } ]}";
+        EXPECT_THROW(v2::deserialize_bundle(graph, registry), std::runtime_error);
+        EXPECT_THROW(v2::split_bundle(graph), std::runtime_error);
+        EXPECT_THROW(v2::deserialize_registry(R"({"version": 3, "x": )" + deep + "}"), std::runtime_error);
     }
 
     TEST_F(LoadRecovery, UnreadableFilesFail)

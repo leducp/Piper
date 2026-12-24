@@ -3,6 +3,7 @@
 
 #include "piper/serialize_v2.h"
 
+#include "diagnostic_helpers.h"
 #include "serialize_internal.h"
 
 namespace piper::v2
@@ -60,13 +61,45 @@ namespace piper::v2
         return std::unexpected(std::make_error_code(std::errc::invalid_argument));
     }
 
+    json const* find_section(json const& owner, char const* field, json::value_t expected,
+                             std::string const& owner_name, std::vector<Diagnostic>& diags)
+    {
+        auto const it = owner.find(field);
+        if (it == owner.end())
+        {
+            return nullptr;
+        }
+        if (it->type() == expected)
+        {
+            return &*it;
+        }
+        std::string message = std::string{ "'" } + field + "' is not an " + json(expected).type_name();
+        if (not owner_name.empty())
+        {
+            message = owner_name + ": " + message;
+        }
+        diags.push_back(schema_error(message));
+        return nullptr;
+    }
+
+    // Copying and writing a JSON value recurse into it.
+    bool check_depth(int depth, json::parse_event_t, json&)
+    {
+        constexpr int max_depth = 100;
+        if (depth > max_depth)
+        {
+            throw std::runtime_error("malformed JSON: nested more than " + std::to_string(max_depth) + " deep");
+        }
+        return true;
+    }
+
     json parse_document(std::string_view text)
     {
         json doc;
         int  version = 0;
         try
         {
-            doc     = json::parse(text);
+            doc     = json::parse(text, check_depth);
             version = doc.value("version", 0);
         }
         catch (json::exception const& e)

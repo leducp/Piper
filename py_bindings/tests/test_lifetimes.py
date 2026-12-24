@@ -387,8 +387,9 @@ class TestPythonStepTypes(LifetimeTest):
                 eng.register_step_type_py(self.steps, f"bad{i}", factory)
                 self.graph = make_graph()
                 self.add(make_type(f"bad{i}"))
-                with self.assertRaisesRegex(TypeError, f"bad{i}.*piper.engine.Step"):
-                    self.engine.build(self.graph, self.steps)
+                result = self.engine.build(self.graph, self.steps)
+                self.assertFalse(result.ok)
+                self.assertRegex(result.diagnostics[0].message, f"bad{i}.*piper.engine.Step")
                 with self.assertRaisesRegex(RuntimeError, "not built"):
                     self.engine.play()
 

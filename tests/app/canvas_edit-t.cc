@@ -291,3 +291,30 @@ TEST_F(MainWindowTest, ThemeReloadKeepsTheFontAndSnap)
     float       size = 0.0f;
     EXPECT_FALSE(window->consume_font_reload(path, size));
 }
+
+TEST_F(MainWindowTest, AWireFromALabelCannotEndOnAWiredInput)
+{
+    NodeId const  source = add_node("sin_wave<float>", "a", Point{ 0.0f, 0.0f });
+    NodeId const  filter = add_node("low_pass<float>", "b", Point{ 300.0f, 0.0f });
+    LabelId const label  = add_label(LabelKind::Out, "net", Point{ 0.0f, 200.0f });
+    frames(2);
+    auto const at = [&](PinRef const& pin)
+    {
+        return *doc().editor.pin_screen_pos(*doc().adapter.ref_to_pin_id(pin));
+    };
+    auto const drag = [&](char const* input)
+    {
+        // Past the double-click delay.
+        frames(30);
+        move(at(PinRef{ label, label_pin_name }));
+        press(true);
+        move(at(PinRef{ filter, input }));
+        press(false);
+    };
+    link(PinRef{ source, "out" }, PinRef{ filter, "in" });
+    frames(2);
+    drag("in");
+    EXPECT_EQ(doc().graph.links().size(), 1u);
+    drag("dt_in");
+    EXPECT_EQ(doc().graph.links().size(), 2u);
+}

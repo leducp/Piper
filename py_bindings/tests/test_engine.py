@@ -304,6 +304,8 @@ class TestProfiles(unittest.TestCase):
         sr = eng.StepRegistry()
         eng.register_builtin_steps(sr)
         e = eng.Engine()
+        with self.assertRaisesRegex(RuntimeError, "not built"):
+            e.set_profile("default")
         self.assertTrue(e.build(g, sr).ok)
         self.assertEqual(e.current_profile(), "default")
         e.set_profile("default")

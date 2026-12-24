@@ -33,7 +33,7 @@ namespace piper
         UnknownStage,
         UnknownAnnotation,
         UnknownLabel,
-        InvalidId,          // 0 is reserved for "none"
+        InvalidId,          // 0 or the largest value, see is_valid_id()
         DuplicateId,
         DuplicateStage,
         DuplicateProfile,

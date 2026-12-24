@@ -259,3 +259,25 @@ TEST(ValidateConnection, ExternalAttributesAreNotLinkable)
     EXPECT_EQ(validate_connection(g, { d, "angle" }, { a, "a" },   tc), Connect::KindMismatch);
     EXPECT_EQ(validate_connection(g, { d, "angle" }, { d, "cmd" }, tc), Connect::SameNode);
 }
+
+TEST(ValidateConnection, LabelsHaveNoTypeButOneSource)
+{
+    Graph g;
+    NodeId const  a   = g.add_node(make_adder(), "a", "", {});
+    NodeId const  b   = g.add_node(make_adder(), "b", "", {});
+    LabelId const in  = g.add_label(LabelKind::In, "net", {});
+    LabelId const out = g.add_label(LabelKind::Out, "net", {});
+    PinRef const  into{ in, label_pin_name };
+    PinRef const  from{ out, label_pin_name };
+    TypeCheck const tc;
+    EXPECT_EQ(validate_connection(g, { a, "out" }, into, tc), Connect::Allow);
+    EXPECT_EQ(validate_connection(g, from, { b, "a" }, tc), Connect::Allow);
+    EXPECT_EQ(validate_connection(g, { a, "out" }, from, tc), Connect::KindMismatch);
+    EXPECT_EQ(validate_connection(g, into, { b, "a" }, tc), Connect::KindMismatch);
+    EXPECT_EQ(validate_connection(g, { out, "x" }, { b, "a" }, tc), Connect::UnknownPin);
+
+    ASSERT_TRUE(g.add_link({ a, "out" }, into, "float"));
+    ASSERT_TRUE(g.add_link({ a, "out" }, { b, "a" }, "float"));
+    EXPECT_EQ(validate_connection(g, { b, "out" }, into, tc), Connect::AlreadyConnected);
+    EXPECT_EQ(validate_connection(g, from, { b, "a" }, tc), Connect::AlreadyConnected);
+}

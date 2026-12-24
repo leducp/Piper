@@ -67,7 +67,7 @@ compiles `piper_core`, `piper_engine` and the nanobind module. Only Python >= 3.
 | Symbol                              | Notes |
 |---                                  |---    |
 | `v2.serialize(graph, name="")`      | Single-pipeline file. Returns JSON string. |
-| `v2.serialize_bundle(pipelines)`    | Multi-pipeline file. Argument: a list of `v2.Pipeline` objects. |
+| `v2.serialize_bundle(pipelines)`    | Multi-pipeline file. Argument: a list of `v2.Pipeline` objects or of `(name, graph)` tuples. |
 | `v2.deserialize(text, registry)`    | Returns `LoadResult { graph, diagnostics }` -- first pipeline only. |
 | `v2.deserialize_bundle(text, registry)` | Returns `BundleLoadResult { pipelines: list[Pipeline], diagnostics }`. |
 | `v2.Pipeline`                       | Fields: `name`, `graph`, `diagnostics`. |
