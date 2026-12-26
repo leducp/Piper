@@ -24,6 +24,9 @@ namespace piper
         // colours, notes, annotations and node names.
         virtual bool affects_execution() const { return true; }
 
+        // True once applied when the graph is as before, e.g. a text typed then restored.
+        virtual bool changes_nothing() const { return false; }
+
         // Coalesces consecutive same-target commands within an open group.
         // Default returns false (no merge). Override to absorb `next` --
         // CommandStack discards `next` on a successful merge.

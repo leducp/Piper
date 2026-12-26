@@ -25,6 +25,7 @@ namespace piper
             LinkOrphanedNode,           // link references a node not in the graph
             LinkOrphanedAttribute,      // link references an attribute not on the node
             LinkTypeMismatch,           // link.data_type differs from endpoint data_types
+            InputLinkedTwice,           // a second link into one input; both are kept
             OrphanProfileReference,     // profile references a node id not in the graph
             UnknownMode,                // profile assigns a mode the node does not have
             MissingMode,                // profile has no mode for a node

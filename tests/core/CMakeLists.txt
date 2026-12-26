@@ -15,6 +15,7 @@ add_executable(piper_core_test
     example_load-t.cc
     file-t.cc
     format_pass-t.cc
+    graph_limits-t.cc
     load_recovery-t.cc
     modes-t.cc
     observed-t.cc

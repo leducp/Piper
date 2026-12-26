@@ -127,3 +127,59 @@ TEST_F(LabelResolver, SourceOfAClusterOrTheReasonThereIsNone)
 
     EXPECT_FALSE(find_label_source(g, "").error().reason.empty());
 }
+
+TEST_F(LabelResolver, AWiredLabelWithoutANameFlagsError)
+{
+    auto const probe = rig.add("external_output<float>", "probe");
+    auto const in    = add_label(LabelKind::In, "");
+    auto const out   = add_label(LabelKind::Out, "");
+    EXPECT_TRUE(resolve().empty());
+    EXPECT_FALSE(has_error);
+
+    rig.link({ src, "out" }, { in, label_pin_name });
+    rig.link({ out, label_pin_name }, { probe, "in" });
+    EXPECT_TRUE(resolve().empty());
+    EXPECT_TRUE(has_error);
+    ASSERT_EQ(diags.size(), 2u);
+    EXPECT_EQ(diags[0].node_id, in);
+    EXPECT_EQ(diags[1].node_id, out);
+}
+
+TEST_F(LabelResolver, TwoLinksIntoOneInputFailTheBuild)
+{
+    auto const other = rig.add("constant<float>", "other");
+    auto const probe = rig.add("external_output<float>", "probe");
+    rig.link({ src, "out" }, { probe, "in" });
+    EXPECT_TRUE(rig.build());
+
+    // Directly, then through a label.
+    auto const second = rig.link({ other, "out" }, { probe, "in" });
+    EXPECT_FALSE(rig.build());
+    ASSERT_EQ(rig.diagnostics.size(), 1u);
+    EXPECT_EQ(rig.diagnostics[0].kind, BuildDiagnostic::Kind::UnresolvedInput);
+    EXPECT_EQ(rig.diagnostics[0].node_id, probe);
+    EXPECT_EQ(rig.diagnostics[0].attr_name, "in");
+    EXPECT_NE(rig.diagnostics[0].message.find("'in'"), std::string::npos);
+
+    EXPECT_FALSE(rig.graph.remove_link(second));
+    auto const in = add_label(LabelKind::In, "tap");
+    rig.link({ other, "out" }, { in, label_pin_name });
+    rig.link({ add_label(LabelKind::Out, "tap"), label_pin_name }, { probe, "in" });
+    EXPECT_FALSE(rig.build());
+    ASSERT_EQ(rig.diagnostics.size(), 1u);
+    EXPECT_EQ(rig.diagnostics[0].node_id, probe);
+}
+
+TEST_F(LabelResolver, TwoLinksIntoOneLabelFlagError)
+{
+    auto const other = rig.add("constant<float>", "other");
+    auto const probe = rig.add("external_output<float>", "probe");
+    auto const in    = add_label(LabelKind::In, "tap");
+    rig.link({ add_label(LabelKind::Out, "tap"), label_pin_name }, { probe, "in" });
+    rig.link({ src, "out" }, { in, label_pin_name });
+    rig.link({ other, "out" }, { in, label_pin_name });
+    resolve();
+    EXPECT_TRUE(has_error);
+    ASSERT_EQ(diags.size(), 1u);
+    EXPECT_EQ(diags[0].node_id, in);
+}

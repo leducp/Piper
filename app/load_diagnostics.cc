@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include "piper/app/load_diagnostics.h"
 
 #include "piper/app/rate_view.h"
@@ -13,6 +15,7 @@ namespace piper::studio
             case Diagnostic::Kind::AttributeAdded:
             case Diagnostic::Kind::AttributeDrift:
             case Diagnostic::Kind::LinkTypeMismatch:
+            case Diagnostic::Kind::InputLinkedTwice:
             case Diagnostic::Kind::OrphanProfileReference:
             case Diagnostic::Kind::UnknownStageReference:
             {
@@ -122,6 +125,10 @@ namespace piper::studio
                     return true;
                 }
                 return out->data_type != in->data_type;
+            }
+            case Diagnostic::Kind::InputLinkedTwice:
+            {
+                return std::ranges::count(graph.links(), PinRef{ d.node_id, d.attr_name }, &Link::to) > 1;
             }
             case Diagnostic::Kind::OrphanProfileReference:
             {

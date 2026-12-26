@@ -12,8 +12,8 @@ namespace piper::engine
     {
         enum class Kind
         {
-            UnknownStepFactory,    // graph references a type with no factory
-            UnresolvedInput,       // undeclared pin, required input without a source, or broken label cluster
+            UnknownStepFactory,    // no factory for the type, or it returned null or threw
+            UnresolvedInput,       // undeclared pin, input with no source or several, or broken label cluster
             TypeMismatchAtLink,    // producer pin type != consumer pin type
             CycleDetected,         // per-stage subgraph has a cycle
             UnknownStageOnPin,     // pin lists a stage that the graph does not own

@@ -204,6 +204,9 @@ namespace piper
         AnnotationId next_annotation_id_{1};
     };
 
+    // 0 means "none", and the largest value would wrap the counter of new ids to it.
+    bool is_valid_id(uint64_t id);
+
     // nullptr when no stage has this name.
     Stage const* find_stage(Graph const& graph, std::string_view name);
 

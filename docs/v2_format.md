@@ -18,7 +18,8 @@ The writer emits `"version": 3`; the loader throws on any other value.
 - Encoding: UTF-8.
 - Top-level value: a JSON object.
 - Numeric IDs are unsigned 64-bit integers. Zero is reserved as
-  "invalid" -- never appears as a real ID. Nodes and labels share one
+  "invalid" and the largest value is refused too: neither appears as a
+  real ID. Nodes and labels share one
   ID space; links and annotations each have their own.
 - Floats are standard JSON numbers. `pos` arrays carry IEEE-754
   values; precision below ~6 significant digits is not guaranteed to
@@ -76,9 +77,11 @@ metadata.
 | `annotations`  | array   | optional | Notes drawn behind the graph. See **Annotation**. Omitted when empty. |
 
 The deserializer throws `std::runtime_error` on a text that is not a
-JSON object, a `version` other than `3`, or a missing `pipelines` array.
+JSON object or nests more than 100 levels deep, a `version` other than `3`,
+or a missing `pipelines` array.
 All other problems are reported as diagnostics: a malformed entry is
-skipped, a malformed field keeps its default, and the rest still loads.
+skipped, a malformed field keeps its default, an array or object of another
+JSON type is read as empty, and the rest still loads.
 
 ## Node
 
@@ -204,9 +207,9 @@ A link whose endpoint does not exist is dropped. A link whose types disagree is
 ([diagnostic kinds](#diagnostic-kinds)). A label has no type, so nothing is
 checked on its links.
 
-An input takes one link. The editor refuses a second one, but the loader
-does not report it: the last link listed in the file is the one the engine
-reads.
+An input takes one link, and so does an `"in"` label. The editor refuses a
+second one. The loader keeps it and reports `InputLinkedTwice`; the engine
+does not build the graph until one of them is removed.
 
 ## Stage
 
@@ -280,8 +283,8 @@ and every `"out"` label of the same `name` hands its value on.
 A program that runs the graph replaces each cluster with direct links, from
 the source of its `"in"` label to every consumer of its `"out"` labels. The
 Piper engine does so in `build()`, and refuses a cluster that does not have
-one wired `"in"` and at least one `"out"`, or that is chained to another
-label.
+one `"in"` with one link and at least one `"out"`, or that is chained to another
+label. It also refuses a label that has a link but no name.
 
 ## Annotation
 
@@ -306,7 +309,7 @@ A rectangle with text, drawn behind the graph. It plays no part in the run.
 
 | Kind                       | Triggered by |
 |---                         |---           |
-| `SchemaError`              | Malformed entry (missing required field, bad role string, malformed `pos`, malformed color, etc.), or a label or annotation whose ID is already used. The offending entry or field is skipped; a default may apply. |
+| `SchemaError`              | Malformed entry (missing required field, bad role string, malformed `pos`, malformed color, a reserved ID, etc.), an array or object of another JSON type, or a label or annotation whose ID is already used. The offending entry or field is skipped; a default may apply. |
 | `DuplicateNodeId`          | Same node ID appears twice in `nodes[]`. The first is kept. |
 | `DuplicateLinkId`          | Same link ID appears twice in `links[]`. The first is kept. |
 | `DuplicateStageName`       | Same stage name appears twice in `stages[]`. The first is kept. |
@@ -319,6 +322,7 @@ A rectangle with text, drawn behind the graph. It plays no part in the run.
 | `LinkOrphanedNode`         | Link endpoint is neither a node nor a label. Link is dropped. |
 | `LinkOrphanedAttribute`    | Link endpoint references an attribute not on the node or label. Link is dropped. |
 | `LinkTypeMismatch`         | Link's `data_type` differs from endpoint `data_type`s, or endpoints disagree. **Link is still inserted** -- engine consumers must check diagnostics before trusting any link. |
+| `InputLinkedTwice`         | A second link ends on the same input or label. Both links are kept. |
 | `OrphanProfileReference`      | Profile `per_node` entry references a non-existent node. Entry is preserved verbatim. |
 | `UnknownStageReference`    | `Node.stage` or `Attribute.stages` references a stage not in `stages[]`. Reference preserved verbatim. |
 | `DefaultProfileRepaired`   | `default_profile` is absent or names a profile not in `profiles[]`; the first profile becomes the default. |
@@ -391,7 +395,8 @@ Each type entry:
 
 Diagnostics emitted by `deserialize_registry`:
 
-- `SchemaError` -- missing required field, malformed entry, or a `modes` list
+- `SchemaError` -- missing required field, malformed entry, `types` or
+  `attributes` that is not an array, or a `modes` list
   with `"disable"`, an empty name or a duplicate. The bad entry is skipped.
 - `DuplicateTypeName` -- same `type` name appears twice. First wins.
 

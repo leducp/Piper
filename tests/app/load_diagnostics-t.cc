@@ -102,3 +102,16 @@ TEST(LoadDiagnostics, LoaderRepairsAreHistory)
     EXPECT_EQ(count_kind(still_applying(loaded.diagnostics, loaded.graph, registry),
                          Diagnostic::Kind::DuplicateNodeId), 0);
 }
+
+TEST(LoadDiagnostics, AnInputLinkedTwiceIsAProblemUntilOneLinkGoes)
+{
+    NodeRegistry const registry = float_registry();
+    auto loaded = piper::v2::deserialize(mismatched_link, registry);
+    ASSERT_TRUE(loaded.graph.add_link({ 1, "out" }, { 2, "in" }, "float"));
+    loaded = piper::v2::deserialize(piper::v2::serialize(loaded.graph), registry);
+    EXPECT_EQ(count_kind(still_applying(loaded.diagnostics, loaded.graph, registry),
+                         Diagnostic::Kind::InputLinkedTwice), 1);
+    loaded.graph.remove_link(1);
+    EXPECT_EQ(count_kind(still_applying(loaded.diagnostics, loaded.graph, registry),
+                         Diagnostic::Kind::InputLinkedTwice), 0);
+}

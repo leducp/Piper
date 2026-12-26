@@ -52,7 +52,12 @@ namespace piper::studio
     // JSON -> empty Settings + a stderr warning.
     Settings load_settings(std::string const& path = settings_path());
 
-    // Writes the JSON to `path`, keeping what `settings` does not set.
+    // Why the file at `path` cannot be used: not readable, or not a JSON object.
+    // No error when it is missing.
+    std::error_code check_settings(std::string const& path = settings_path());
+
+    // Writes the JSON to `path`, keeping what `settings` does not set. A file that
+    // check_settings() refuses is first moved to `path`.bad.
     std::error_code save_settings(Settings const& settings, std::string const& path = settings_path());
 }
 

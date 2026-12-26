@@ -400,12 +400,18 @@ void bind_engine(nb::module_ m)
         .def("set_profile",
              [](PyEngine& self, std::string_view name) {
                  EngineUse const use{ self, false };
-                 if (auto ec = self.set_profile(name))
+                 auto const ec = self.set_profile(name);
+                 if (ec == eng::EngineError::NotBuilt)
+                 {
+                     throw std::runtime_error(ec.message());
+                 }
+                 if (ec)
                  {
                      throw nb::value_error(ec.message().c_str());
                  }
              },
-             "name"_a, "Switch the active profile; raises ValueError if unknown.")
+             "name"_a, "Switch the active profile; raises ValueError if unknown, "
+             "RuntimeError when the engine is not built or stopped.")
         .def("current_profile",
              [](PyEngine const& self) { return std::string{ self.current_profile().name }; })
         .def("tick",

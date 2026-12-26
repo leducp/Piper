@@ -27,6 +27,11 @@ namespace piper::v2
         return v.dump();
     }
 
+    Diagnostic invalid_id(char const* what, uint64_t id)
+    {
+        return schema_error(std::string{ what } + " id " + std::to_string(id) + " is missing or reserved");
+    }
+
     // `point` is kept when the field is missing or malformed; only the latter is reported.
     void parse_point(json const& entry, char const* field, std::string const& owner,
                      Point& point, std::vector<Diagnostic>& diags)
@@ -50,33 +55,35 @@ namespace piper::v2
         diags.push_back(schema_error(owner + " has malformed '" + field + "' (expected [x, y])"));
     }
 
-    // `color` is kept when the field is missing or malformed; only a bad string is reported.
+    // `color` is kept when the field is missing or malformed; only the latter is reported.
     void parse_color(json const& entry, std::string const& owner, rgba& color, std::vector<Diagnostic>& diags)
     {
         auto const it = entry.find("color");
-        if (it == entry.end() or not it->is_string())
+        if (it == entry.end())
         {
             return;
         }
-        auto const parsed = parse_rgba(it->get<std::string>());
-        if (not parsed)
+        if (it->is_string())
         {
-            diags.push_back(schema_error(owner + " has malformed color"));
-            return;
+            if (auto const parsed = parse_rgba(it->get<std::string>()))
+            {
+                color = *parsed;
+                return;
+            }
         }
-        color = *parsed;
+        diags.push_back(schema_error(owner + " has malformed color"));
     }
 
     // A malformed entry is reported and the others are still read.
     template<typename F>
     void for_each_entry(json const& owner, char const* field, std::vector<Diagnostic>& diags, F const& read)
     {
-        auto const it = owner.find(field);
-        if (it == owner.end() or not it->is_array())
+        json const* entries = find_section(owner, field, json::value_t::array, {}, diags);
+        if (entries == nullptr)
         {
             return;
         }
-        for (auto const& entry : *it)
+        for (auto const& entry : *entries)
         {
             try
             {
@@ -106,11 +113,12 @@ namespace piper::v2
             out.note  = node_json.value("note",  std::string{});
             out.modes = node_json.value("modes", std::vector<std::string>{ "enable" });
 
-            parse_point(node_json, "pos", "node " + std::to_string(out.id), out.pos, diags);
+            std::string const owner = "node " + std::to_string(out.id);
+            parse_point(node_json, "pos", owner, out.pos, diags);
 
-            if (auto attrs_it = node_json.find("attrs"); attrs_it != node_json.end() and attrs_it->is_array())
+            if (json const* attrs = find_section(node_json, "attrs", json::value_t::array, owner, diags))
             {
-                for (auto const& attr_json : *attrs_it)
+                for (auto const& attr_json : *attrs)
                 {
                     if (not attr_json.contains("name") or not attr_json.contains("data_type") or not attr_json.contains("role"))
                     {
@@ -136,9 +144,9 @@ namespace piper::v2
                     {
                         a.value = decode_attr_value(*val_it);
                     }
-                    if (auto ov_it = attr_json.find("mode_overloads"); ov_it != attr_json.end() and ov_it->is_object())
+                    if (json const* overloads = find_section(attr_json, "mode_overloads", json::value_t::object, owner, diags))
                     {
-                        for (auto const& [mode, value] : ov_it->items())
+                        for (auto const& [mode, value] : overloads->items())
                         {
                             a.mode_overloads[mode] = decode_attr_value(value);
                         }
@@ -202,9 +210,9 @@ namespace piper::v2
 
     void parse_nodes(json const& doc, NodeRegistry const& registry, Pipeline& result)
     {
-        if (auto it = doc.find("nodes"); it != doc.end() and it->is_array())
+        if (json const* nodes = find_section(doc, "nodes", json::value_t::array, {}, result.diagnostics))
         {
-            for (auto const& node_json : *it)
+            for (auto const& node_json : *nodes)
             {
                 auto parsed = parse_node(node_json, result.diagnostics);
                 if (not parsed)
@@ -243,7 +251,12 @@ namespace piper::v2
                     node.modes.push_back("enable");
                 }
 
-                if (result.graph.insert_node(node))
+                std::error_code const refused = result.graph.insert_node(node);
+                if (refused == GraphError::InvalidId)
+                {
+                    result.diagnostics.push_back(invalid_id("node", node.id));
+                }
+                else if (refused)
                 {
                     result.diagnostics.push_back({
                         .kind    = Diagnostic::Kind::DuplicateNodeId,
@@ -263,9 +276,9 @@ namespace piper::v2
             {
                 l.id = lj.at("id").get<LabelId>();
             }
-            if (l.id == invalid_label_id)
+            if (not is_valid_id(l.id))
             {
-                result.diagnostics.push_back(schema_error("label missing 'id'"));
+                result.diagnostics.push_back(invalid_id("label", l.id));
                 return;
             }
             std::string kind_str{"in"};
@@ -291,9 +304,9 @@ namespace piper::v2
 
     void parse_links(json const& doc, Pipeline& result)
     {
-        if (auto it = doc.find("links"); it != doc.end() and it->is_array())
+        if (json const* links = find_section(doc, "links", json::value_t::array, {}, result.diagnostics))
         {
-            for (auto const& link_json : *it)
+            for (auto const& link_json : *links)
             {
                 auto parsed = parse_link(link_json);
                 if (not parsed)
@@ -353,12 +366,28 @@ namespace piper::v2
                 // surfaces the diagnostic and lets the user re-route. Engine
                 // consumers must check LoadResult::diagnostics before
                 // trusting any link.
-                if (result.graph.insert_link(link))
+                bool const            second  = std::ranges::contains(result.graph.links(), link.to, &Link::to);
+                std::error_code const refused = result.graph.insert_link(link);
+                if (refused == GraphError::InvalidId)
+                {
+                    result.diagnostics.push_back(invalid_id("link", link.id));
+                }
+                else if (refused)
                 {
                     result.diagnostics.push_back({
                         .kind    = Diagnostic::Kind::DuplicateLinkId,
                         .message = "duplicate link id " + std::to_string(link.id),
                         .link_id = link.id });
+                }
+                else if (second)
+                {
+                    result.diagnostics.push_back({
+                        .kind      = Diagnostic::Kind::InputLinkedTwice,
+                        .message   = "link " + std::to_string(link.id) + " is not the only one into '" + link.to.attr
+                                   + "' of node " + std::to_string(link.to.node),
+                        .node_id   = link.to.node,
+                        .attr_name = link.to.attr,
+                        .link_id   = link.id });
                 }
             }
         }
@@ -442,22 +471,15 @@ namespace piper::v2
             {
                 a.id = an.at("id").get<AnnotationId>();
             }
-            if (a.id == invalid_annotation_id)
+            if (not is_valid_id(a.id))
             {
-                result.diagnostics.push_back(schema_error("annotation missing 'id'"));
+                result.diagnostics.push_back(invalid_id("annotation", a.id));
                 return;
             }
             std::string const owner = "annotation " + std::to_string(a.id);
             parse_point(an, "pos", owner, a.pos, result.diagnostics);
             parse_point(an, "size", owner, a.size, result.diagnostics);
-            if (auto cit = an.find("color"); cit != an.end() and cit->is_string())
-            {
-                auto parsed = parse_rgba(cit->get<std::string>());
-                if (parsed.has_value())
-                {
-                    a.color = *parsed;
-                }
-            }
+            parse_color(an, owner, a.color, result.diagnostics);
             if (auto tit = an.find("text"); tit != an.end() and tit->is_string())
             {
                 a.text = tit->get<std::string>();
@@ -479,9 +501,9 @@ namespace piper::v2
             result.name = it->get<std::string>();
         }
 
-        if (auto it = doc.find("meta"); it != doc.end() and it->is_object())
+        if (json const* meta = find_section(doc, "meta", json::value_t::object, {}, result.diagnostics))
         {
-            for (auto const& [k, v] : it->items())
+            for (auto const& [k, v] : meta->items())
             {
                 if (v.is_string())
                 {

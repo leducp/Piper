@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <memory>
+#include <stdexcept>
 #include <system_error>
 #include <vector>
 
@@ -11,7 +12,7 @@ using piper::engine::HashedString;
 
 namespace piper_engine_test
 {
-    // Fails with EPIPE where told to.
+    // Fails with EPIPE, or throws, where told to.
     class FailingStep final : public piper::engine::Step
     {
     public:
@@ -19,6 +20,10 @@ namespace piper_engine_test
         {
             if (fail_mode and mode == "other")
             {
+                if (throws)
+                {
+                    throw std::runtime_error("mode");
+                }
                 return std::make_error_code(std::errc::broken_pipe);
             }
             return {};
@@ -27,6 +32,10 @@ namespace piper_engine_test
         {
             if (fail_compute)
             {
+                if (throws)
+                {
+                    throw std::runtime_error("compute");
+                }
                 return std::make_error_code(std::errc::broken_pipe);
             }
             ++ticks;
@@ -35,6 +44,7 @@ namespace piper_engine_test
 
         bool fail_mode{false};
         bool fail_compute{false};
+        bool throws{false};
         int  ticks{0};
     };
 
@@ -95,6 +105,42 @@ TEST(EngineErrors, AFailingModeChangeStopsTheEngine)
     EXPECT_EQ(p.engine.set_profile("other"), std::errc::broken_pipe);
     EXPECT_EQ(p.engine.failed_node(), p.ids[2]);
     EXPECT_EQ(p.engine.play(), piper::engine::EngineError::NotBuilt);
+    p.made[2]->fail_mode = false;
+    EXPECT_EQ(p.engine.set_profile("default"), piper::engine::EngineError::NotBuilt);
+    ASSERT_TRUE(p.build());
+    EXPECT_FALSE(p.engine.set_profile("other"));
+    EXPECT_FALSE(p.engine.play());
+}
+
+TEST(EngineErrors, AStepThatThrowsIsTheFailedNode)
+{
+    piper_engine_test::FailingPipeline p;
+    ASSERT_TRUE(p.build());
+    p.made[0]->fail_compute = true;
+    EXPECT_EQ(p.engine.play(), std::errc::broken_pipe);
+    p.made[0]->fail_compute = false;
+
+    p.made[1]->throws       = true;
+    p.made[1]->fail_compute = true;
+    EXPECT_THROW(p.engine.play(), std::runtime_error);
+    EXPECT_EQ(p.engine.failed_node(), p.ids[1]);
+
+    p.made[2]->throws    = true;
+    p.made[2]->fail_mode = true;
+    EXPECT_THROW(p.engine.set_profile("other"), std::runtime_error);
+    EXPECT_EQ(p.engine.failed_node(), p.ids[2]);
+}
+
+TEST(EngineErrors, AThrowingFactoryFailsTheBuild)
+{
+    piper_engine_test::EngineRig rig;
+    rig.steps.add("broken", []() -> std::shared_ptr<piper::engine::Step> { throw std::runtime_error("no such motor"); });
+    piper::NodeId const id = rig.add(piper_engine_test::make_type("broken", {}), "motor");
+    ASSERT_NO_THROW(EXPECT_FALSE(rig.build()));
+    ASSERT_EQ(rig.diagnostics.size(), 1u);
+    EXPECT_EQ(rig.diagnostics[0].kind, piper::engine::BuildDiagnostic::Kind::UnknownStepFactory);
+    EXPECT_EQ(rig.diagnostics[0].node_id, id);
+    EXPECT_NE(rig.diagnostics[0].message.find("no such motor"), std::string::npos);
 }
 
 TEST(EngineErrors, CompareEqualToTheStandardConditions)

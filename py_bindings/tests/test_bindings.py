@@ -122,6 +122,13 @@ class TestRoundTrip(unittest.TestCase):
         self.assertIn("alpha", names)
         self.assertIn("beta", names)
 
+    def test_bundle_of_names_and_graphs(self):
+        g = piper.Graph()
+        g.add_node(self.reg.find("constant<float>"), "n", "", piper.Point(0, 0))
+        text = piper.v2.serialize_bundle([("alpha", g), ("beta", piper.Graph())])
+        loaded = piper.v2.deserialize_bundle(text, self.reg)
+        self.assertEqual([(p.name, len(p.graph.nodes())) for p in loaded.pipelines], [("alpha", 1), ("beta", 0)])
+
     def test_bundle_round_trip_via_loaded(self):
         # Round-trip: serialize -> deserialize -> serialize again.
         nt = self.reg.find("constant<float>")

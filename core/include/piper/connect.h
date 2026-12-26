@@ -12,11 +12,12 @@ namespace piper
         Allow,
         UnknownPin,
         SameNode,
-        KindMismatch,        // from is not Output, or to is not Input
+        KindMismatch,        // from gives no value, or to takes none
         TypeMismatch,
         AlreadyConnected,    // input pin already has an incoming link
     };
 
+    // Both ends may be labels.
     Connect validate_connection(Graph const& g,
                                 PinRef const& from,
                                 PinRef const& to,

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <map>
 #include <string>
 #include <unordered_set>
@@ -36,14 +37,23 @@ namespace piper::engine
         {
             return std::unexpected(LabelFault{ "label cluster '" + name + "' has label_in but no label_out", sources });
         }
+        piper::Link const* source = nullptr;
         for (auto const& l : graph.links())
         {
             if (l.to.node != sources.front()) { continue; }
+            if (source != nullptr)
+            {
+                return std::unexpected(LabelFault{ "label_in '" + name + "' has more than one link", sources });
+            }
             if (graph.find_label(l.from.node) != nullptr)
             {
                 return std::unexpected(LabelFault{ "label cluster '" + name + "' is fed by another label", sources });
             }
-            return &l;
+            source = &l;
+        }
+        if (source != nullptr)
+        {
+            return source;
         }
         return std::unexpected(LabelFault{ "label_in '" + name + "' has no wired source", sources });
     }
@@ -58,7 +68,16 @@ namespace piper::engine
         for (auto const& l : graph.labels())
         {
             label_ids.insert(l.id);
-            if (l.name.empty()) { continue; }
+            if (l.name.empty())
+            {
+                if (std::ranges::any_of(graph.links(), [&](auto const& link) { return link.from.node == l.id or link.to.node == l.id; }))
+                {
+                    diags.push_back({ BuildDiagnostic::Kind::UnresolvedInput,
+                                      "a label with a wire has no name", l.id, piper::label_pin_name });
+                    has_error = true;
+                }
+                continue;
+            }
             auto& sinks = sinks_by_name[l.name];
             if (l.kind == piper::LabelKind::Out) { sinks.push_back(&l); }
         }

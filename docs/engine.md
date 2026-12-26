@@ -32,7 +32,7 @@ flowchart LR
    compare.
 2. **Create steps.** For each node, the factory registered under the
    node's type creates its `Step` (`UnknownStepFactory` if there is
-   none). The node's member values and per-mode overrides are copied
+   none, or if it throws). The node's member values and per-mode overrides are copied
    into the step's I/O block, then `declare_io()` publishes the step's
    pins (`StepDeclareIoFailed` if it fails). `on_mode_change()` runs
    once per mode of the node, then once more with the default member
@@ -42,14 +42,15 @@ flowchart LR
    name are a named jump in the drawing, not a step. Each cluster is
    replaced by direct links from the producer feeding the `label_in` to
    every consumer of its `label_out`s. Labels do not exist at run time.
-   A cluster with several `label_in`s, with no `label_in` or no wired
-   source, with no `label_out`, or chained to another label is a build
-   error.
+   A cluster with several `label_in`s, with no `label_in`, with no link or
+   several into it, with no `label_out`, or chained to another label is a
+   build error, and so is a label that has a link but no name.
 4. **Wire links.** Each link connects a consumer's declared input to a
    producer's published output: the consumer stores a reference to the
    producer's storage (see [below](#data-flow-without-copies)). An
-   unknown pin is `UnresolvedInput`, and an output whose C++ type differs
-   from the type the input declared is `TypeMismatchAtLink`.
+   unknown pin or a second link into one input is `UnresolvedInput`, and an
+   output whose C++ type differs from the type the input declared is
+   `TypeMismatchAtLink`.
 5. **Index external I/O.** Every named external attribute is indexed by
    its external name, pointing at the field the step declared for it.
    A declaration that does not match the node's attributes, or an
@@ -171,7 +172,7 @@ stage in graph order, with a single clock read for the whole pass.
 When a step returns an error, the tick stops there and returns it;
 `failed_node()` says which node it was. The steps after it do not run, and
 the next tick starts again from the first step. An exception from a step
-propagates the same way.
+propagates the same way, and `failed_node()` names that step too.
 
 The engine's loop does not allocate, and neither do lookups by name:
 `input()`, `output()` and `member()` search a hash map with
@@ -209,7 +210,7 @@ changes gets that mode's member values (the default, or the mode's override),
 then `on_mode_change()`, where it reads them with `member()`. An unknown name is
 `EngineError::UnknownProfile` and changes nothing. When `on_mode_change()` fails,
 the host gets its error (or its exception), and the engine stops until the next
-`build()`. Ticking never changes a mode or a member value.
+`build()`: `tick()`, `play()` and `set_profile()` return `EngineError::NotBuilt`. Ticking never changes a mode or a member value.
 
 The engine acts on one mode only, `"disable"`: it skips the step, without calling
 `on_mode_change()`. The step decides what every other mode means, by reading
@@ -279,10 +280,10 @@ that changed its mode.
 
 | Kind | Cause |
 |---|---|
-| `UnknownStepFactory` | no factory for the node's type, or the factory returned null |
+| `UnknownStepFactory` | no factory for the node's type, or the factory returned null or threw |
 | `StepDeclareIoFailed` | `declare_io()` returned an error or threw, e.g. the same input declared twice |
 | `ModeChangeFailed` | `on_mode_change()` returned an error or threw for one of the node's modes; `attr_name` is the member, when `Step::invalid_member()` refused one |
-| `UnresolvedInput` | a link names a pin the step did not declare, or a required input is unwired |
+| `UnresolvedInput` | a link names a pin the step did not declare, an input has several links, or a required input is unwired |
 | `TypeMismatchAtLink` | producer and consumer declared different C++ types |
 | `ExternalIoConflict` | external attribute not declared by the step, declared with another type or also as a linkable pin; external declared by the step but absent from the node; or an external name used twice in the same direction |
 | `UnknownStageOnPin` | a pin lists a stage the graph does not have |

@@ -1,5 +1,7 @@
 #include "window_test.h"
 
+#include <algorithm>
+
 #include <imgui_internal.h>
 #include <implot.h>
 
@@ -204,6 +206,11 @@ namespace piper::studio
             }
         }
         return false;
+    }
+
+    bool MainWindowTest::logged(std::string_view text) const
+    {
+        return std::ranges::any_of(window->log_.entries(), [&](SessionLog::Entry const& e) { return e.text.contains(text); });
     }
 
     void MainWindowTest::reload_theme(std::string const& path)

@@ -21,6 +21,7 @@ namespace piper
 
     private:
         Stage stage_;
+        bool  added_{false};
     };
 
     class RemoveStageCommand : public Command

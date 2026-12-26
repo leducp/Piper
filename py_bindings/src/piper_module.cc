@@ -3,6 +3,7 @@
 #include <nanobind/nanobind.h>
 #include <nanobind/operators.h>
 #include <nanobind/stl/map.h>
+#include <nanobind/stl/pair.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/string_view.h>
 #include <nanobind/stl/unordered_map.h>
@@ -76,6 +77,7 @@ NB_MODULE(piper, m)
         .value("LinkOrphanedNode",       Diagnostic::Kind::LinkOrphanedNode)
         .value("LinkOrphanedAttribute",  Diagnostic::Kind::LinkOrphanedAttribute)
         .value("LinkTypeMismatch",       Diagnostic::Kind::LinkTypeMismatch)
+        .value("InputLinkedTwice",       Diagnostic::Kind::InputLinkedTwice)
         .value("OrphanProfileReference",    Diagnostic::Kind::OrphanProfileReference)
         .value("UnknownStageReference",  Diagnostic::Kind::UnknownStageReference)
         .value("UnknownMode",            Diagnostic::Kind::UnknownMode)

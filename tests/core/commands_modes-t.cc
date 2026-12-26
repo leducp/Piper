@@ -278,3 +278,44 @@ TEST(ModeCommands, UndoRenameKeepsEntriesThatAlreadyUsedTheNewName)
     EXPECT_EQ(g.find_node(id)->modes, (std::vector<std::string>{ "enable", "tight" }));
     EXPECT_EQ(g.profiles().back().per_node.at(id), "tight");
 }
+
+TEST(ProfileCommands, UndoOfARefusedAddKeepsTheProfile)
+{
+    Graph g;
+    Profile run;
+    run.name = "run";
+    g.add_profile(run);
+    CommandStack stack;
+    stack.push(std::make_unique<AddProfileCommand>(run), g);
+    stack.undo(g);
+    EXPECT_EQ(g.profiles().size(), 2u);
+}
+
+TEST(ModeCommands, UndoKeepsTheValuesStoredUnderTheNameOfAMode)
+{
+    Graph g;
+    NodeId const id = g.add_node(make_adder(), "a", "", Point{});
+    auto const overloads = [&] { return g.find_node(id)->find_attr("k")->mode_overloads; };
+    g.set_mode_overload(id, "k", "tight", "2");
+    auto const before = overloads();
+
+    CommandStack stack;
+    stack.push(std::make_unique<AddNodeModeCommand>(id, "tight"), g);
+    stack.undo(g);
+    EXPECT_EQ(overloads(), before);
+
+    // With and without a value for the mode renamed.
+    stack.push(std::make_unique<RenameNodeModeCommand>(id, "enable", "tight"), g);
+    stack.undo(g);
+    EXPECT_EQ(overloads(), before);
+
+    g.set_mode_overload(id, "k", "enable", "1");
+    auto const both = overloads();
+    stack.push(std::make_unique<RenameNodeModeCommand>(id, "enable", "tight"), g);
+    EXPECT_EQ(overloads().at("tight"), "1");
+    stack.undo(g);
+    EXPECT_EQ(overloads(), both);
+    stack.redo(g);
+    stack.undo(g);
+    EXPECT_EQ(overloads(), both);
+}

@@ -58,7 +58,7 @@ namespace piper
         Affects::Display, Merge::No, NodeId>;
     using SetNodeNoteCommand = SetFieldCommand<
         std::string, &Graph::find_node, &Node::note, &Graph::set_node_note,
-        Affects::Display, Merge::No, NodeId>;
+        Affects::Display, Merge::Yes, NodeId>;
     using SetNodeStageCommand = SetFieldCommand<
         std::string, &Graph::find_node, &Node::stage, &Graph::set_node_stage,
         Affects::Execution, Merge::No, NodeId>;

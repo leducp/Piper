@@ -65,8 +65,8 @@ namespace piper::engine
         // first step that fails, like tick().
         std::error_code play();
 
-        // Node of the last step that returned an error, from compute() or
-        // on_mode_change(); invalid_node_id when none did since build().
+        // Node of the last step that returned an error or threw, from compute()
+        // or on_mode_change(); invalid_node_id when none did since build().
         piper::NodeId failed_node() const { return failed_node_; }
 
         // Source of Step::now(), read once at the start of each build(),
@@ -82,7 +82,8 @@ namespace piper::engine
         // Nodes whose mode is "disable" in the profile are skipped on
         // subsequent ticks; their outputs hold the value from their last
         // compute() (their initial value on a fresh build). An unknown name returns
-        // EngineError::UnknownProfile and keeps the current profile.
+        // EngineError::UnknownProfile and keeps the current profile; a stopped
+        // engine returns NotBuilt.
         std::error_code set_profile(std::string_view name);
         HashedString current_profile() const { return current_profile_; }
 
@@ -170,6 +171,9 @@ namespace piper::engine
         // Internal direct-dispatch tick. Bypasses the hash compare
         // since play() already knows the index.
         std::error_code tick_at(std::size_t idx);
+
+        // set_profile(), on an engine being built too.
+        std::error_code apply_profile(std::string_view name);
 
         // Loads block.mode_buf's member values and calls on_mode_change().
         std::error_code apply_mode(IoBlock& block);

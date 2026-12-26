@@ -15,6 +15,9 @@
 
 namespace piper::studio
 {
+    // Whether an external attribute of this role has this name.
+    bool external_name_used(Graph const& graph, AttributeSpec::Role role, std::string const& name);
+
     // A fix is offered only when it has one obviously right answer.
     struct ProblemFix
     {

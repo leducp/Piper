@@ -1,4 +1,5 @@
 #include <functional>
+#include <ranges>
 
 #include <imgui.h>
 
@@ -65,7 +66,7 @@ namespace piper::studio
 
     Annotation const* annotation_at(piper::Graph const& graph, ImVec2 at)
     {
-        for (Annotation const& a : graph.annotations())
+        for (Annotation const& a : std::views::reverse(graph.annotations()))
         {
             if (at.x >= a.pos.x and at.x < a.pos.x + a.size.x and at.y >= a.pos.y and at.y < a.pos.y + a.size.y)
             {
@@ -144,11 +145,8 @@ namespace piper::studio
     canvas::Connect PiperCanvasGraph::can_connect(canvas::Pin const& a,
                                                   canvas::Pin const& b) const
     {
-        if (a.type_tag == any_type_tag or b.type_tag == any_type_tag)
-        {
-            return canvas::Connect::Allow;
-        }
-        if (a.type_tag != b.type_tag)
+        bool const wildcard = a.type_tag == any_type_tag or b.type_tag == any_type_tag;
+        if (a.type_tag != b.type_tag and not wildcard)
         {
             return canvas::Connect::TypeMismatch;
         }

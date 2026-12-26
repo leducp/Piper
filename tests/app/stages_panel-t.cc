@@ -116,3 +116,20 @@ TEST_F(StageEditor, DraggingANameMovesItsStage)
     drag(on_name("c"), on_name("b"));
     EXPECT_EQ(order(), "cba");
 }
+
+TEST_F(StageEditor, DroppingBelowTheLastRowMovesToTheEnd)
+{
+    // Down to the first row of pixels out of the last name.
+    ImVec2 below = on_name("c");
+    while (ImGui::GetCurrentContext()->HoveredIdPreviousFrame == item("c", "c"))
+    {
+        below.y += 1.0f;
+        move(below);
+    }
+    ImVec2 const a = on_name("a");
+    for (float y = 0.0f; y < 12.0f and order() == "abc"; y += 2.0f)
+    {
+        drag(a, ImVec2{ below.x, below.y + y });
+    }
+    EXPECT_EQ(order(), "bca");
+}

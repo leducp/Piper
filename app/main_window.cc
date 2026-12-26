@@ -65,6 +65,11 @@ namespace piper::studio
         }
         try_load_theme();
 
+        if (check_settings())
+        {
+            log(Diagnostic::Severity::Warning, "The settings cannot be read: the next change of a setting keeps them as "
+                                                   + settings_path() + ".bad");
+        }
         Settings const s = load_settings();
         if (s.recent_files.has_value())
         {

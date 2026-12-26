@@ -65,6 +65,19 @@ namespace piper_document_files_test
             doc.dirty = true;
         }
 
+        std::size_t autosaves()
+        {
+            std::size_t count = 0;
+            for (auto const& entry : fs::directory_iterator(autosave_dir()))
+            {
+                if (entry.path().extension() == ".piper")
+                {
+                    ++count;
+                }
+            }
+            return count;
+        }
+
         std::vector<std::string> node_names(std::string const& path)
         {
             return names_in(path, registry);
@@ -132,9 +145,9 @@ namespace piper_document_files_test
         Document& b = add_tab("B", a.file, 1);
         ASSERT_FALSE(autosave_write(a));
         ASSERT_FALSE(autosave_write(b));
-        EXPECT_EQ(scan_autosave_dir().size(), 2u);
+        EXPECT_EQ(autosaves(), 2u);
         ASSERT_FALSE(save_document(documents, a, folder.path("a.piper")));
-        EXPECT_TRUE(scan_autosave_dir().empty());
+        EXPECT_TRUE(fs::is_empty(autosave_dir()));
     }
 
     TEST_F(DocumentFiles, AutosavesNeverShareAFile)
@@ -148,7 +161,7 @@ namespace piper_document_files_test
         std::string const pending = a.autosave_path;
         ASSERT_FALSE(autosave_write(b));
         EXPECT_EQ(node_names(pending), Names{ "A: A node" });
-        EXPECT_EQ(scan_autosave_dir().size(), 2u);
+        EXPECT_EQ(autosaves(), 2u);
 
         ASSERT_FALSE(autosave_write(a));
         EXPECT_EQ(a.autosave_path, pending);

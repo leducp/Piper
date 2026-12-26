@@ -104,9 +104,9 @@ namespace piper::v2
 
         RegistryLoadResult result;
 
-        if (auto it = doc.find("types"); it != doc.end() and it->is_array())
+        if (json const* types = find_section(doc, "types", json::value_t::array, {}, result.diagnostics))
         {
-            for (auto const& type_json : *it)
+            for (auto const& type_json : *types)
             {
                 if (not type_json.contains("type"))
                 {
@@ -131,9 +131,10 @@ namespace piper::v2
                     continue;
                 }
 
-                if (auto attrs_it = type_json.find("attributes"); attrs_it != type_json.end() and attrs_it->is_array())
+                if (json const* attrs = find_section(type_json, "attributes", json::value_t::array,
+                                                     "type '" + nt.type + "'", result.diagnostics))
                 {
-                    for (auto const& attr_json : *attrs_it)
+                    for (auto const& attr_json : *attrs)
                     {
                         auto const spec = parse_attribute_spec(attr_json, nt.type);
                         if (not spec)

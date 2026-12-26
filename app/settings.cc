@@ -184,6 +184,24 @@ namespace piper::studio
         return out;
     }
 
+    std::error_code check_settings(std::string const& path)
+    {
+        result<std::string> const text = read_file(path);
+        if (not text)
+        {
+            if (text.error() == std::errc::no_such_file_or_directory)
+            {
+                return {};
+            }
+            return text.error();
+        }
+        if (not nlohmann::json::parse(*text, nullptr, false).is_object())
+        {
+            return std::make_error_code(std::errc::invalid_argument);
+        }
+        return {};
+    }
+
     std::error_code save_settings(Settings const& s, std::string const& path)
     {
         if (path.empty())
@@ -198,21 +216,20 @@ namespace piper::studio
             return ec;
         }
 
+        if (check_settings(path))
+        {
+            std::filesystem::rename(path, path + ".bad", ec);
+            if (ec)
+            {
+                return ec;
+            }
+        }
+
         nlohmann::json doc = nlohmann::json::object();
         // Read-modify-write so partial saves don't clobber other keys.
         if (result<std::string> const existing = read_file(path))
         {
-            try
-            {
-                auto parsed = nlohmann::json::parse(*existing);
-                if (parsed.is_object())
-                {
-                    doc = std::move(parsed);
-                }
-            }
-            catch (std::exception const&)
-            {
-            }
+            doc = nlohmann::json::parse(*existing);
         }
 
         if (s.font_path.has_value())

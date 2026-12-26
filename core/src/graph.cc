@@ -1,9 +1,15 @@
+#include <limits>
+
 #include "piper/graph.h"
 #include "piper/modes.h"
 
 namespace piper
 {
-    // Id 0 is reserved for "none".
+    bool is_valid_id(uint64_t id)
+    {
+        return id != 0 and id != std::numeric_limits<uint64_t>::max();
+    }
+
     template<typename Items>
     auto find_by_id(Items& items, uint64_t id) -> decltype(items.data())
     {
@@ -59,6 +65,10 @@ namespace piper
 
     std::error_code Graph::insert_node(Node const& node)
     {
+        if (not is_valid_id(node.id))
+        {
+            return GraphError::InvalidId;
+        }
         // Nodes and Labels share the NodeId space; reject collisions
         // with either kind so loaders can't produce ambiguous lookups.
         if (find_node(node.id) != nullptr or find_label(node.id) != nullptr)
@@ -142,6 +152,10 @@ namespace piper
 
     std::error_code Graph::insert_link(Link const& link)
     {
+        if (not is_valid_id(link.id))
+        {
+            return GraphError::InvalidId;
+        }
         if (find_link(link.id) != nullptr)
         {
             return GraphError::DuplicateId;

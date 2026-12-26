@@ -28,7 +28,7 @@ namespace piper::engine
     //      cluster path.
     // Synthetic links carry `invalid_link_id` so callers can tell them
     // from real links. Cluster validation diagnostics (no source,
-    // multiple sources, no consumer, chained labels) are appended to
+    // multiple sources, no consumer, no name, chained labels) are appended to
     // `diags`; type checking is left to the caller's wire-pass.
     std::vector<piper::Link>
     resolve_label_clusters(piper::Graph const&            graph,

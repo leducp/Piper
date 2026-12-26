@@ -309,6 +309,23 @@ namespace piper::studio
             ImGui::Separator();
             std::string to_open;
             std::string to_discard;
+            auto const log_kept = [&](char const* failure, std::string const& path, std::error_code error)
+            {
+                std::string reason = error.message();
+                if (error == std::errc::device_or_resource_busy)
+                {
+                    reason = "it is open in another studio";
+                }
+                log(Diagnostic::Severity::Error, failure + std::filesystem::path(path).filename().string() + ": " + reason
+                                                     + " -- autosave kept");
+            };
+            auto const discard = [&](std::string const& path)
+            {
+                if (std::error_code const error = autosave_discard(path))
+                {
+                    log_kept("Could not discard ", path, error);
+                }
+            };
             for (auto const& path : autosave_pending_)
             {
                 ImGui::PushID(path.c_str());
@@ -331,8 +348,7 @@ namespace piper::studio
             {
                 for (auto const& p : autosave_pending_)
                 {
-                    std::error_code ec;
-                    std::filesystem::remove(p, ec);
+                    discard(p);
                 }
                 autosave_pending_.clear();
                 ImGui::CloseCurrentPopup();
@@ -344,11 +360,11 @@ namespace piper::studio
             }
             if (not to_open.empty())
             {
-                std::string const fname =
-                    std::filesystem::path(to_open).filename().string();
-                if (not recover_autosave(to_open))
+                std::error_code const error = recover_autosave(to_open);
+                if (not error)
                 {
-                    log(Diagnostic::Severity::Info, "Recovered " + fname + ": save it to keep it");
+                    log(Diagnostic::Severity::Info, "Recovered " + std::filesystem::path(to_open).filename().string()
+                                                        + ": save it to keep it");
                     std::erase(autosave_pending_, to_open);
                     if (autosave_pending_.empty())
                     {
@@ -357,14 +373,12 @@ namespace piper::studio
                 }
                 else
                 {
-                    log(Diagnostic::Severity::Error,
-                        "Could not recover " + fname + " -- autosave kept");
+                    log_kept("Could not recover ", to_open, error);
                 }
             }
             if (not to_discard.empty())
             {
-                std::error_code ec;
-                std::filesystem::remove(to_discard, ec);
+                discard(to_discard);
                 std::erase(autosave_pending_, to_discard);
                 if (autosave_pending_.empty())
                 {

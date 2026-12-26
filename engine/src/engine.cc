@@ -69,6 +69,15 @@ namespace piper::engine
 
     std::error_code Engine::set_profile(std::string_view name)
     {
+        if (not ok_)
+        {
+            return EngineError::NotBuilt;
+        }
+        return apply_profile(name);
+    }
+
+    std::error_code Engine::apply_profile(std::string_view name)
+    {
         auto const profile = profile_modes_.find(std::string{ name });
         if (profile == profile_modes_.end())
         {
@@ -119,33 +128,51 @@ namespace piper::engine
         }
         block.invalid_member.clear();
         block.step->init(block);
-        std::error_code const error = block.step->on_mode_change(block.current_mode);
-        if (error)
+        try
+        {
+            std::error_code const error = block.step->on_mode_change(block.current_mode);
+            if (error)
+            {
+                failed_node_ = block.node;
+            }
+            return error;
+        }
+        catch (...)
         {
             failed_node_ = block.node;
+            throw;
         }
-        return error;
     }
 
     std::error_code Engine::tick_at(std::size_t idx)
     {
         HashedString const& stage = stage_data_[idx];
         auto const&  order = per_stage_order_[idx];
-        for (IoBlock* block : order)
+        piper::NodeId running = piper::invalid_node_id;
+        try
         {
-            if (block->disabled)
+            for (IoBlock* block : order)
             {
-                continue;
+                if (block->disabled)
+                {
+                    continue;
+                }
+                running = block->node;
+                // Rebind before compute: a step instance may be shared by
+                // several engines (hardware singletons); input()/output()
+                // must resolve against THIS engine's wiring.
+                block->step->init(*block);
+                if (std::error_code const error = block->step->compute(stage))
+                {
+                    failed_node_ = running;
+                    return error;
+                }
             }
-            // Rebind before compute: a step instance may be shared by
-            // several engines (hardware singletons); input()/output()
-            // must resolve against THIS engine's wiring.
-            block->step->init(*block);
-            if (std::error_code const error = block->step->compute(stage))
-            {
-                failed_node_ = block->node;
-                return error;
-            }
+        }
+        catch (...)
+        {
+            failed_node_ = running;
+            throw;
         }
         return {};
     }

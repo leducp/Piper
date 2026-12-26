@@ -137,6 +137,8 @@ namespace piper::studio
         // recovery), or empty if it hasn't been autosaved yet. Cleared when
         // a clean save deletes the file.
         std::string                 autosave_path;
+        // From lock_autosave().
+        std::shared_ptr<void>       autosave_lock;
         std::chrono::steady_clock::time_point last_autosave_at{};
         // Of the last attempt: a failure that repeats is logged once.
         std::error_code             autosave_error;
